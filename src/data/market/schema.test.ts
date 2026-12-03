@@ -33,6 +33,7 @@ test('parses the bundled fixture', () => {
   assert.equal(snapshot.generatedAt, raw.generated_at);
   assert.equal(snapshot.marketDate, raw.market_date);
   assert.equal(snapshot.timezone, 'Europe/Istanbul');
+  assert.equal(snapshot.refreshIntervalMinutes, 60);
   assert.equal(snapshot.defaultMarket, 'USDTRY');
   assert.deepEqual(snapshot.marketOrder, ['USDTRY', 'EURTRY', 'XAUTRY']);
   assert.deepEqual(Object.keys(snapshot.markets).sort(), ['EURTRY', 'USDTRY', 'XAUTRY']);
@@ -114,6 +115,9 @@ test('reports the path of other malformed fields', () => {
     [(raw) => (raw.market_order = ['USDTRY', 'GBPTRY']), 'market_order[1]'],
     [(raw) => (raw.default_market = 'GBPTRY'), 'default_market'],
     [(raw) => delete raw.generated_at, 'generated_at'],
+    [(raw) => (raw.generated_at = 'yesterday'), 'generated_at'],
+    [(raw) => (raw.refresh_interval_minutes = 0), 'refresh_interval_minutes'],
+    [(raw) => (raw.refresh_interval_minutes = '60'), 'refresh_interval_minutes'],
     [(raw) => (raw.markets = []), 'markets'],
   ];
   for (const [mutate, path] of cases) {
@@ -121,6 +125,12 @@ test('reports the path of other malformed fields', () => {
     mutate(raw);
     assertInvalidAt(raw, path);
   }
+});
+
+test('reads a missing refresh_interval_minutes as null', () => {
+  const raw = loadFixture();
+  delete raw.refresh_interval_minutes;
+  assert.equal(parseMarketSnapshot(raw).refreshIntervalMinutes, null);
 });
 
 test('rejects a root that is not an object', () => {
