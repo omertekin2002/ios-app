@@ -1,20 +1,34 @@
 import { useTheme } from 'expo-router';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { FlatList, StyleSheet, Text } from 'react-native';
 
-export default function HomeScreen() {
+import { ContractRow } from '../components/ContractRow.tsx';
+import { SpotHeader } from '../components/SpotHeader.tsx';
+import { bundledSnapshot } from '../data/market/bundled.ts';
+import { defaultMarketOf } from '../data/market/schema.ts';
+import { formatTimestamp } from '../lib/format.ts';
+
+const market = defaultMarketOf(bundledSnapshot);
+
+export default function FuturesBoardScreen() {
   const { colors } = useTheme();
   return (
-    <ScrollView
+    <FlatList
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.content}>
-      <Text style={[styles.body, { color: colors.text }]}>
-        The TRY futures board is coming soon.
-      </Text>
-    </ScrollView>
+      data={market.contracts}
+      keyExtractor={(contract) => contract.symbol}
+      renderItem={({ item }) => <ContractRow contract={item} priceDigits={market.priceDigits} />}
+      initialNumToRender={market.contracts.length}
+      ListHeaderComponent={<SpotHeader market={market} />}
+      ListFooterComponent={
+        <Text style={[styles.caption, { color: colors.text }]} testID="data-caption">
+          Bundled sample data, not live prices. Generated{' '}
+          {formatTimestamp(bundledSnapshot.generatedAt)}.
+        </Text>
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 20 },
-  body: { fontSize: 17 },
+  caption: { fontSize: 12, opacity: 0.6, paddingHorizontal: 20, paddingVertical: 16 },
 });

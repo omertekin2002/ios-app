@@ -5,12 +5,19 @@ Vade is a fast, offline-first iPhone app for public market data: first the TRY f
 spot and futures, with premiums and implied yields), later the TEFAS fund screener from fund-returns.
 It reads only public GitHub Pages JSON, has no backend, accounts or keys, and shows published values
 as they are. It is built with React Native, Expo (SDK 58) and Expo Router, from Linux, without a Mac.
-Right now it is only the scaffold: one screen that says the futures board is coming.
+Right now it shows the USD/TRY futures board from a bundled sample of futuresyield's `market.json`
+(labelled as sample data in the app); live data comes next.
 
 ## Layout
 
 - `src/app/`: Expo Router screens (`_layout.tsx` is the root Stack).
-- `src/lib/`: pure TypeScript logic with no React Native imports, tested with `node --test`.
+- `src/components/`: React Native components for the screens (`SpotHeader`, `ContractRow`).
+- `src/data/market/`: the typed reader for futuresyield's `market.json` (`schema.ts`, schema version 4)
+  and the bundled sample snapshot in `fixtures/market.v4.json`, a copy of
+  `https://omertekin2002.github.io/futuresyield/data/market.json`.
+- `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text).
+
+Everything except `src/app/` and `src/components/` is pure TypeScript, tested with `node --test`.
 
 ## Checks on Linux
 
@@ -19,7 +26,7 @@ Needs Node 24 (the tests use Node's built-in TypeScript type stripping).
 ```bash
 npm ci
 npm run typecheck   # tsc --noEmit
-npm test            # node --test on src/lib/**/*.test.ts
+npm test            # node --test on src/**/*.test.ts
 npm run doctor      # npx expo-doctor
 npm run export      # expo export -p ios -p web: iOS Hermes bundle and static web build in dist/
 npm start           # dev server (expo start)

@@ -1,0 +1,42 @@
+/**
+ * Text for the futures board: the sentences screen readers speak for each row and the header.
+ *
+ * Pure module: no React Native imports, so `node --test` can run it directly.
+ * Values are read as published, never recalculated.
+ */
+
+import type { Contract, Market } from '../data/market/schema.ts';
+import { formatDays, formatPercent, formatPrice, formatSignedPercent } from './format.ts';
+
+/** A contract's `status` that means it has a price. */
+export const AVAILABLE_STATUS = 'available';
+
+export function isAvailable(contract: Contract): boolean {
+  return contract.status === AVAILABLE_STATUS;
+}
+
+function orNotAvailable(text: string, value: number | null): string {
+  return value === null ? 'not available' : text;
+}
+
+/**
+ * One sentence with every value a board row shows, e.g.
+ * "Dec 2026 contract: last price 52.1200, annual yield 35.44%, 30 days to maturity."
+ */
+export function contractAccessibilityLabel(contract: Contract, priceDigits: number): string {
+  const last = orNotAvailable(formatPrice(contract.last, priceDigits), contract.last);
+  const yieldText = orNotAvailable(
+    formatPercent(contract.annualizedYieldPercent),
+    contract.annualizedYieldPercent,
+  );
+  const sentence =
+    `${contract.label} contract: last price ${last}, annual yield ${yieldText}, ` +
+    `${formatDays(contract.daysToMaturity)} to maturity.`;
+  return isAvailable(contract) ? sentence : `${sentence} Status: ${contract.status}.`;
+}
+
+/** e.g. "USD/TRY spot 50.8367, change +0.10%." */
+export function spotAccessibilityLabel(market: Market): string {
+  const change = orNotAvailable(formatSignedPercent(market.spot.changePercent), market.spot.changePercent);
+  return `${market.pair} spot ${formatPrice(market.spot.last, market.priceDigits)}, change ${change}.`;
+}
