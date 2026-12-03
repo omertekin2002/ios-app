@@ -56,6 +56,12 @@ export type Contract = {
   updatedAt: string | null;
   /** `available` or `unavailable` today; kept open so a new status shows as not available. */
   status: string;
+  /** The fields below are optional in the file: absent reads as `null`, so the board never breaks. */
+  annualizedPremiumPercent: number | null;
+  dailyYieldPercent: number | null;
+  monthlyYieldPercent: number | null;
+  /** Where the price came from, e.g. `TradingView via borsapy`. */
+  source: string | null;
 };
 
 /** The file declares a `schema_version` this app does not read. */
@@ -156,6 +162,16 @@ function timestamp(obj: JsonObject, key: string, path: string): string {
   return value;
 }
 
+/** An optional number: absent or `null` gives `null`; any other value must be a finite number. */
+function numberOrAbsent(obj: JsonObject, key: string, path: string): number | null {
+  return obj[key] === undefined ? null : numberOrNull(obj, key, path);
+}
+
+/** An optional string: absent or `null` gives `null`; any other value must be a non-empty string. */
+function stringOrAbsent(obj: JsonObject, key: string, path: string): string | null {
+  return obj[key] === undefined ? null : stringOrNull(obj, key, path);
+}
+
 /** An optional positive integer: absent or `null` gives `null`. */
 function positiveIntegerOrAbsent(obj: JsonObject, key: string, path: string): number | null {
   const value = obj[key];
@@ -198,6 +214,10 @@ function readContract(value: unknown, path: string): Contract {
     annualizedYieldPercent: numberOrNull(contract, 'annualized_yield_percent', path),
     updatedAt: stringOrNull(contract, 'updated_at', path),
     status: string(contract, 'status', path),
+    annualizedPremiumPercent: numberOrAbsent(contract, 'annualized_premium_percent', path),
+    dailyYieldPercent: numberOrAbsent(contract, 'daily_yield_percent', path),
+    monthlyYieldPercent: numberOrAbsent(contract, 'monthly_yield_percent', path),
+    source: stringOrAbsent(contract, 'source', path),
   };
 }
 

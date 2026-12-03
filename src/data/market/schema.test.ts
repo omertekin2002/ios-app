@@ -69,6 +69,10 @@ test('keeps every contract in published order with its values unchanged', () => 
       annualizedYieldPercent: source.annualized_yield_percent,
       updatedAt: source.updated_at,
       status: source.status,
+      annualizedPremiumPercent: source.annualized_premium_percent,
+      dailyYieldPercent: source.daily_yield_percent,
+      monthlyYieldPercent: source.monthly_yield_percent,
+      source: source.source,
     });
   });
 });
@@ -119,6 +123,8 @@ test('reports the path of other malformed fields', () => {
     [(raw) => (raw.refresh_interval_minutes = 0), 'refresh_interval_minutes'],
     [(raw) => (raw.refresh_interval_minutes = '60'), 'refresh_interval_minutes'],
     [(raw) => (raw.markets = []), 'markets'],
+    [(raw) => (raw.markets.USDTRY.contracts[0].daily_yield_percent = '0.08'), 'markets.USDTRY.contracts[0].daily_yield_percent'],
+    [(raw) => (raw.markets.XAUTRY.contracts[1].source = 42), 'markets.XAUTRY.contracts[1].source'],
   ];
   for (const [mutate, path] of cases) {
     const raw = loadFixture();
@@ -160,4 +166,50 @@ test('the fixture itself already has published null bids and asks', () => {
   const usd = parseMarketSnapshot(loadFixture()).markets.USDTRY;
   const quoteless = usd.contracts.filter((contract) => contract.bid === null && contract.ask === null);
   assert.ok(quoteless.length > 0);
+});
+
+test('reads the detail fields of every market in the fixture as published', () => {
+  const raw = loadFixture();
+  const snapshot = parseMarketSnapshot(raw);
+  for (const key of ['USDTRY', 'EURTRY', 'XAUTRY']) {
+    snapshot.markets[key].contracts.forEach((contract, index) => {
+      const source = raw.markets[key].contracts[index];
+      assert.equal(contract.annualizedPremiumPercent, source.annualized_premium_percent);
+      assert.equal(contract.dailyYieldPercent, source.daily_yield_percent);
+      assert.equal(contract.monthlyYieldPercent, source.monthly_yield_percent);
+      assert.equal(contract.source, source.source);
+    });
+  }
+  assert.equal(snapshot.markets.USDTRY.contracts[0].source, 'TradingView via borsapy');
+});
+
+test('accepts a contract missing the optional detail fields and reads them as null', () => {
+  const raw = loadFixture();
+  const source = raw.markets.EURTRY.contracts[0];
+  delete source.annualized_premium_percent;
+  delete source.daily_yield_percent;
+  delete source.monthly_yield_percent;
+  delete source.source;
+
+  const contract = parseMarketSnapshot(raw).markets.EURTRY.contracts[0];
+  assert.equal(contract.annualizedPremiumPercent, null);
+  assert.equal(contract.dailyYieldPercent, null);
+  assert.equal(contract.monthlyYieldPercent, null);
+  assert.equal(contract.source, null);
+  assert.equal(contract.last, source.last);
+});
+
+test('keeps published null detail fields as null, never 0', () => {
+  const raw = loadFixture();
+  const source = raw.markets.USDTRY.contracts[2];
+  source.annualized_premium_percent = null;
+  source.daily_yield_percent = null;
+  source.monthly_yield_percent = null;
+  source.source = null;
+
+  const contract = parseMarketSnapshot(raw).markets.USDTRY.contracts[2];
+  assert.equal(contract.annualizedPremiumPercent, null);
+  assert.equal(contract.dailyYieldPercent, null);
+  assert.equal(contract.monthlyYieldPercent, null);
+  assert.equal(contract.source, null);
 });

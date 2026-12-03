@@ -2,13 +2,22 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 
+import { MarketProvider } from '../hooks/useMarket.tsx';
+
 export default function RootLayout() {
   const scheme = useColorScheme();
   return (
     <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack screenOptions={{ headerLargeTitle: true }}>
-        <Stack.Screen name="index" options={{ title: 'Vade' }} />
-      </Stack>
+      {/* One market snapshot, refresh and clock for every screen. */}
+      <MarketProvider>
+        <Stack screenOptions={{ headerLargeTitle: true }}>
+          <Stack.Screen name="index" options={{ title: 'Vade' }} />
+          <Stack.Screen
+            name="contract/[market]/[symbol]"
+            options={{ title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' }}
+          />
+        </Stack>
+      </MarketProvider>
       <StatusBar style="auto" />
     </ThemeProvider>
   );
