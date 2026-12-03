@@ -38,6 +38,9 @@ price source, each exactly as published (a missing value shows "—").
   the board's loading/error/offline state in `market-state.ts`, which market the board shows in
   `market-select.ts`, the yield curve's points, scaling and spoken summary in `curve.ts`, and the
   detail screen's lookup and rows in `contract-detail.ts`).
+- `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
+  with `market.json` answered from the committed fixture, the browser clock fixed and other network
+  requests blocked (`fixture.ts`); `serve.ts` serves `dist/` on 127.0.0.1 for it.
 
 Everything except `src/app/`, `src/components/` and `src/hooks/` is pure TypeScript, tested with `node --test`.
 
@@ -51,11 +54,14 @@ npm run typecheck   # tsc --noEmit
 npm test            # node --test on src/**/*.test.ts
 npm run doctor      # npx expo-doctor
 npm run export      # expo export -p ios -p web: iOS Hermes bundle and static web build in dist/
+npx playwright install chromium   # once
+npm run e2e         # Playwright on the web build in dist/ (run `npm run export` first)
 npm start           # dev server (expo start)
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same steps on every pull request and on pushes to `main` and
-`agent/improvements`. The web build exists only for headless tests; it is not a release target.
+CI (`.github/workflows/ci.yml`) runs the same steps, then the e2e suite on the web build, on every pull
+request and on pushes to `main` and `agent/improvements`, and uploads the Playwright report when it
+fails. The web build exists only for headless tests; it is not a release target.
 
 ## Building for iOS
 
