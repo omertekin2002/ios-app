@@ -7,6 +7,7 @@ import { FreshnessBanner } from '../components/FreshnessBanner.tsx';
 import { MarketError, MarketLoading } from '../components/MarketStatus.tsx';
 import { MarketSwitcher } from '../components/MarketSwitcher.tsx';
 import { SpotHeader } from '../components/SpotHeader.tsx';
+import { YieldCurve } from '../components/YieldCurve.tsx';
 import { useMarket } from '../hooks/useMarket.tsx';
 import { useMarketPreference } from '../hooks/useMarketPreference.ts';
 import { formatTimestamp } from '../lib/format.ts';
@@ -60,6 +61,7 @@ export default function FuturesBoardScreen() {
           <MarketSwitcher tabs={marketTabsOf(snapshot, preferredKey)} onSelect={select} />
           <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
           <SpotHeader market={market} />
+          <YieldCurve market={market} />
         </>
       }
       ListFooterComponent={
