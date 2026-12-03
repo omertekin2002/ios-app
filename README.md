@@ -5,25 +5,29 @@ Vade is a fast, offline-first iPhone app for public market data: first the TRY f
 spot and futures, with premiums and implied yields), later the TEFAS fund screener from fund-returns.
 It reads only public GitHub Pages JSON, has no backend, accounts or keys, and shows published values
 as they are. It is built with React Native, Expo (SDK 58) and Expo Router, from Linux, without a Mac.
-Right now it shows the USD/TRY futures board from futuresyield's live `market.json`. It opens on the
-last copy it saved, refreshes in the background (and on pull to refresh or return to the foreground),
-works offline, and a banner says how old the data is: fresh, delayed (older than two refresh intervals
-while futuresyield should be publishing, weekdays 09:20–23:20 Istanbul time) or market closed.
+Right now it shows the futures board from futuresyield's live `market.json`: a switcher at the top
+chooses USD/TRY, EUR/TRY or XAU/TRY, and the app reopens on the market you chose last (USD/TRY, the
+file's default, on first launch or when the file no longer has it). It opens on the last copy it
+saved, refreshes in the background (and on pull to refresh or return to the foreground), works offline,
+and a banner says how old the data is: fresh, delayed (older than two refresh intervals while
+futuresyield should be publishing, weekdays 09:20–23:20 Istanbul time) or market closed.
 
 ## Layout
 
 - `src/app/`: Expo Router screens (`_layout.tsx` is the root Stack).
-- `src/components/`: React Native components for the screens (`FreshnessBanner`, `SpotHeader`,
-  `ContractRow`).
+- `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner`,
+  `SpotHeader`, `ContractRow`).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket`: AsyncStorage,
-  `fetch`, AppState).
+  `fetch`, AppState; `useMarketPreference`: the remembered market).
 - `src/data/market/`: futuresyield's `market.json`: the typed reader (`schema.ts`, schema version 4),
   the fetch with a 10 s timeout and typed errors (`fetch.ts`, which holds the URL), the offline cache
-  (`cache.ts`, a versioned AsyncStorage key) and one refresh (`load.ts`). `fixtures/market.v4.json` is
-  a copy of `https://omertekin2002.github.io/futuresyield/data/market.json` used by tests only; the
-  app never shows it.
+  (`cache.ts`, a versioned AsyncStorage key), one refresh (`load.ts`) and the market the user chose
+  (`preference.ts`, its own versioned key). `fixtures/market.v4.json` is a copy of
+  `https://omertekin2002.github.io/futuresyield/data/market.json` used by tests only; the app never
+  shows it.
 - `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text, freshness,
-  and the board's loading/error/offline state in `market-state.ts`).
+  the board's loading/error/offline state in `market-state.ts`, and which market the board shows in
+  `market-select.ts`).
 
 Everything except `src/app/`, `src/components/` and `src/hooks/` is pure TypeScript, tested with `node --test`.
 

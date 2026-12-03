@@ -4,15 +4,18 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Tex
 
 import { ContractRow } from '../components/ContractRow.tsx';
 import { FreshnessBanner } from '../components/FreshnessBanner.tsx';
+import { MarketSwitcher } from '../components/MarketSwitcher.tsx';
 import { SpotHeader } from '../components/SpotHeader.tsx';
-import { defaultMarketOf } from '../data/market/schema.ts';
 import { useMarket } from '../hooks/useMarket.ts';
+import { useMarketPreference } from '../hooks/useMarketPreference.ts';
 import { formatTimestamp } from '../lib/format.ts';
+import { marketTabsOf, selectedMarketOf } from '../lib/market-select.ts';
 import { freshnessBannerOf } from '../lib/market-state.ts';
 
 export default function FuturesBoardScreen() {
   const { colors } = useTheme();
   const { view, refresh, now } = useMarket();
+  const { preferredKey, loaded: preferenceLoaded, select } = useMarketPreference();
   const [pulling, setPulling] = useState(false);
 
   const onPull = useCallback(() => {
@@ -20,7 +23,8 @@ export default function FuturesBoardScreen() {
     void refresh().then(() => setPulling(false));
   }, [refresh]);
 
-  if (view.kind === 'loading') {
+  // The remembered market is read before the board shows, so it never opens on the wrong one first.
+  if (view.kind === 'loading' || (view.kind === 'board' && !preferenceLoaded)) {
     return (
       <View style={styles.centered} testID="market-loading">
         <ActivityIndicator accessibilityLabel="Loading market data" />
@@ -46,7 +50,7 @@ export default function FuturesBoardScreen() {
   }
 
   const { snapshot } = view;
-  const market = defaultMarketOf(snapshot);
+  const market = selectedMarketOf(snapshot, preferredKey);
   return (
     <FlatList
       contentInsetAdjustmentBehavior="automatic"
@@ -57,6 +61,7 @@ export default function FuturesBoardScreen() {
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
       ListHeaderComponent={
         <>
+          <MarketSwitcher tabs={marketTabsOf(snapshot, preferredKey)} onSelect={select} />
           <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
           <SpotHeader market={market} />
         </>
