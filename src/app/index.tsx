@@ -1,12 +1,13 @@
-import { useTheme } from 'expo-router';
+import { useRouter, useTheme } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, Text } from 'react-native';
 
 import { ContractRow } from '../components/ContractRow.tsx';
 import { FreshnessBanner } from '../components/FreshnessBanner.tsx';
+import { MarketError, MarketLoading } from '../components/MarketStatus.tsx';
 import { MarketSwitcher } from '../components/MarketSwitcher.tsx';
 import { SpotHeader } from '../components/SpotHeader.tsx';
-import { useMarket } from '../hooks/useMarket.ts';
+import { useMarket } from '../hooks/useMarket.tsx';
 import { useMarketPreference } from '../hooks/useMarketPreference.ts';
 import { formatTimestamp } from '../lib/format.ts';
 import { marketTabsOf, selectedMarketOf } from '../lib/market-select.ts';
@@ -14,6 +15,7 @@ import { freshnessBannerOf } from '../lib/market-state.ts';
 
 export default function FuturesBoardScreen() {
   const { colors } = useTheme();
+  const router = useRouter();
   const { view, refresh, now } = useMarket();
   const { preferredKey, loaded: preferenceLoaded, select } = useMarketPreference();
   const [pulling, setPulling] = useState(false);
@@ -25,28 +27,11 @@ export default function FuturesBoardScreen() {
 
   // The remembered market is read before the board shows, so it never opens on the wrong one first.
   if (view.kind === 'loading' || (view.kind === 'board' && !preferenceLoaded)) {
-    return (
-      <View style={styles.centered} testID="market-loading">
-        <ActivityIndicator accessibilityLabel="Loading market data" />
-      </View>
-    );
+    return <MarketLoading />;
   }
 
   if (view.kind === 'error') {
-    return (
-      <View style={styles.centered} testID="market-error">
-        <Text style={[styles.errorMessage, { color: colors.text }]} accessibilityRole="alert">
-          {view.message}
-        </Text>
-        <Pressable
-          onPress={() => void refresh()}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.button, { backgroundColor: colors.primary }, pressed && styles.pressed]}
-          testID="market-retry">
-          <Text style={styles.buttonText}>Try again</Text>
-        </Pressable>
-      </View>
-    );
+    return <MarketError message={view.message} onRetry={() => void refresh()} />;
   }
 
   const { snapshot } = view;
@@ -56,7 +41,18 @@ export default function FuturesBoardScreen() {
       contentInsetAdjustmentBehavior="automatic"
       data={market.contracts}
       keyExtractor={(contract) => contract.symbol}
-      renderItem={({ item }) => <ContractRow contract={item} priceDigits={market.priceDigits} />}
+      renderItem={({ item }) => (
+        <ContractRow
+          contract={item}
+          priceDigits={market.priceDigits}
+          onPress={() =>
+            router.push({
+              pathname: '/contract/[market]/[symbol]',
+              params: { market: market.key, symbol: item.symbol },
+            })
+          }
+        />
+      )}
       initialNumToRender={market.contracts.length}
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
       ListHeaderComponent={
@@ -76,10 +72,5 @@ export default function FuturesBoardScreen() {
 }
 
 const styles = StyleSheet.create({
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 20 },
-  errorMessage: { fontSize: 17, textAlign: 'center' },
-  button: { borderRadius: 10, paddingHorizontal: 20, paddingVertical: 12 },
-  buttonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
-  pressed: { opacity: 0.7 },
   caption: { fontSize: 12, opacity: 0.6, paddingHorizontal: 20, paddingVertical: 16 },
 });

@@ -1,13 +1,26 @@
 /**
- * Live market data for a screen: the cached snapshot at once, then a background refresh, a refresh
- * on demand (pull to refresh, retry) and one each time the app comes back to the foreground.
+ * Live market data for every screen: the cached snapshot at once, then a background refresh, a
+ * refresh on demand (pull to refresh, retry) and one each time the app comes back to the foreground.
  *
- * The rules live in the pure modules (`data/market/load.ts`, `lib/market-state.ts`); this hook only
- * wires them to AsyncStorage, `fetch`, AppState and a clock.
+ * `MarketProvider` holds that state once, in the root layout, so the board and the contract detail
+ * screen share one snapshot, one refresh at a time and one clock; `useMarket()` reads it.
+ *
+ * The rules live in the pure modules (`data/market/load.ts`, `lib/market-state.ts`); this module
+ * only wires them to AsyncStorage, `fetch`, AppState and a clock.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { AppState } from 'react-native';
 
 import { loadCachedMarket, refreshMarket, type MarketSources } from '../data/market/load.ts';
@@ -29,7 +42,7 @@ export type UseMarket = {
   now: number;
 };
 
-export function useMarket(): UseMarket {
+function useMarketSource(): UseMarket {
   const [state, dispatch] = useReducer(marketReducer, initialMarketState);
   const [now, setNow] = useState(() => Date.now());
   const inFlight = useRef<Promise<void> | null>(null);
@@ -84,5 +97,21 @@ export function useMarket(): UseMarket {
     return () => clearInterval(timer);
   }, []);
 
-  return { view: marketViewOf(state), refresh, now };
+  const view = useMemo(() => marketViewOf(state), [state]);
+  return useMemo(() => ({ view, refresh, now }), [view, refresh, now]);
+}
+
+const MarketContext = createContext<UseMarket | null>(null);
+
+/** Loads and refreshes market data once for every screen under it; mount it in the root layout. */
+export function MarketProvider({ children }: { children: ReactNode }) {
+  const market = useMarketSource();
+  return <MarketContext.Provider value={market}>{children}</MarketContext.Provider>;
+}
+
+/** The shared market data. Must be called under {@link MarketProvider}. */
+export function useMarket(): UseMarket {
+  const market = useContext(MarketContext);
+  if (market === null) throw new Error('useMarket must be used under <MarketProvider>');
+  return market;
 }

@@ -17,6 +17,10 @@ const contract: Contract = {
   annualizedYieldPercent: 35.43543236628539,
   updatedAt: '2026-12-01T18:09:00+03:00',
   status: 'available',
+  annualizedPremiumPercent: 30.713751182627234,
+  dailyYieldPercent: 0.08313723214516955,
+  monthlyYieldPercent: 2.5244179054217053,
+  source: 'TradingView via borsapy',
 };
 
 test('reads a row as one sentence with its values', () => {

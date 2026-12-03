@@ -11,14 +11,19 @@ file's default, on first launch or when the file no longer has it). It opens on 
 saved, refreshes in the background (and on pull to refresh or return to the foreground), works offline,
 and a banner says how old the data is: fresh, delayed (older than two refresh intervals while
 futuresyield should be publishing, weekdays 09:20–23:20 Istanbul time) or market closed.
+Tapping a contract opens its detail screen: last price, change, bid, ask, premium, annualized
+premium, daily, monthly and annual yield, maturity date, days to maturity, status, update time and
+price source, each exactly as published (a missing value shows "—").
 
 ## Layout
 
-- `src/app/`: Expo Router screens (`_layout.tsx` is the root Stack).
+- `src/app/`: Expo Router screens: `_layout.tsx` is the root Stack and mounts `MarketProvider`,
+  `index.tsx` is the futures board and `contract/[market]/[symbol].tsx` a contract's detail screen.
 - `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner`,
-  `SpotHeader`, `ContractRow`).
-- `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket`: AsyncStorage,
-  `fetch`, AppState; `useMarketPreference`: the remembered market).
+  `SpotHeader`, `ContractRow`, `DetailRow`, and `MarketStatus` for the loading and error states).
+- `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
+  `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
+  refresh; `useMarketPreference`: the remembered market).
 - `src/data/market/`: futuresyield's `market.json`: the typed reader (`schema.ts`, schema version 4),
   the fetch with a 10 s timeout and typed errors (`fetch.ts`, which holds the URL), the offline cache
   (`cache.ts`, a versioned AsyncStorage key), one refresh (`load.ts`) and the market the user chose
@@ -26,8 +31,8 @@ futuresyield should be publishing, weekdays 09:20–23:20 Istanbul time) or mark
   `https://omertekin2002.github.io/futuresyield/data/market.json` used by tests only; the app never
   shows it.
 - `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text, freshness,
-  the board's loading/error/offline state in `market-state.ts`, and which market the board shows in
-  `market-select.ts`).
+  the board's loading/error/offline state in `market-state.ts`, which market the board shows in
+  `market-select.ts`, and the detail screen's lookup and rows in `contract-detail.ts`).
 
 Everything except `src/app/`, `src/components/` and `src/hooks/` is pure TypeScript, tested with `node --test`.
 

@@ -1,20 +1,27 @@
 import { useTheme } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Contract } from '../data/market/schema.ts';
 import { contractAccessibilityLabel, isAvailable } from '../lib/board.ts';
 import { formatDays, formatPercent, formatPrice } from '../lib/format.ts';
 
-type Props = { contract: Contract; priceDigits: number };
+type Props = { contract: Contract; priceDigits: number; onPress: () => void };
 
-export function ContractRow({ contract, priceDigits }: Props) {
+/** One contract on the board; pressing it opens the contract's detail screen. */
+export function ContractRow({ contract, priceDigits, onPress }: Props) {
   const { colors } = useTheme();
   const available = isAvailable(contract);
   return (
-    <View
-      style={[styles.row, { borderBottomColor: colors.border }]}
-      accessible
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        { borderBottomColor: colors.border },
+        pressed && { backgroundColor: colors.border },
+      ]}
+      accessibilityRole="button"
       accessibilityLabel={contractAccessibilityLabel(contract, priceDigits)}
+      accessibilityHint="Shows contract details"
       testID="contract-row">
       <View style={styles.left}>
         <View style={styles.labelLine}>
@@ -39,7 +46,7 @@ export function ContractRow({ contract, priceDigits }: Props) {
           {formatPercent(contract.annualizedYieldPercent)} / yr
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
