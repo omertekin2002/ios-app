@@ -17,6 +17,8 @@ export type MarketSnapshot = {
   /** ISO date (YYYY-MM-DD). */
   marketDate: string;
   timezone: string;
+  /** How often futuresyield means to publish, in minutes; `null` when the file does not say. */
+  refreshIntervalMinutes: number | null;
   defaultMarket: string;
   /** Market keys in display order; each is a key of `markets`. */
   marketOrder: string[];
@@ -145,6 +147,25 @@ function numberOrNull(obj: JsonObject, key: string, path: string): number | null
   return value;
 }
 
+/** An ISO 8601 timestamp that `Date.parse` understands; freshness and caching compare these. */
+function timestamp(obj: JsonObject, key: string, path: string): string {
+  const value = string(obj, key, path);
+  if (Number.isNaN(Date.parse(value))) {
+    throw new InvalidMarketDataError(join(path, key), `must be an ISO 8601 timestamp, ${describe(value)}`);
+  }
+  return value;
+}
+
+/** An optional positive integer: absent or `null` gives `null`. */
+function positiveIntegerOrAbsent(obj: JsonObject, key: string, path: string): number | null {
+  const value = obj[key];
+  if (value === undefined || value === null) return null;
+  if (!Number.isInteger(value) || (value as number) <= 0) {
+    throw new InvalidMarketDataError(join(path, key), `must be an integer > 0 or absent, ${describe(value)}`);
+  }
+  return value as number;
+}
+
 function nonNegativeInteger(obj: JsonObject, key: string, path: string): number {
   const value = obj[key];
   if (!Number.isInteger(value) || (value as number) < 0) {
@@ -236,9 +257,10 @@ export function parseMarketSnapshot(json: unknown): MarketSnapshot {
 
   return {
     schemaVersion: SUPPORTED_SCHEMA_VERSION,
-    generatedAt: string(root, 'generated_at', ''),
+    generatedAt: timestamp(root, 'generated_at', ''),
     marketDate: string(root, 'market_date', ''),
     timezone: string(root, 'timezone', ''),
+    refreshIntervalMinutes: positiveIntegerOrAbsent(root, 'refresh_interval_minutes', ''),
     defaultMarket,
     marketOrder,
     markets,
