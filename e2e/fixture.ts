@@ -1,0 +1,106 @@
+/**
+ * The shared setup for every e2e spec: the app runs against the committed fixture, never the live
+ * feed, with the browser clock fixed, and a test fails on any page error or console error.
+ *
+ * - `MARKET_URL` is answered with `src/data/market/fixtures/market.v4.json` (or aborted once a test
+ *   calls `feed.goOffline()`); every other request that leaves the local web server is blocked.
+ * - `Date` is fixed with `page.clock` at `now` (by default 10 minutes after the fixture's
+ *   `generated_at`, so the data is fresh); override it with `test.use({ now })`.
+ * - `allowedConsoleErrors` lists the console errors a test expects, e.g. the browser's own
+ *   "Failed to load resource" line for a request the test aborts on purpose.
+ */
+
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { test as base, expect } from '@playwright/test';
+
+import { MARKET_URL } from '../src/data/market/fetch.ts';
+import { parseMarketSnapshot, type Market } from '../src/data/market/schema.ts';
+
+export { expect };
+
+const FIXTURE_BODY = readFileSync(
+  path.join(__dirname, '..', 'src', 'data', 'market', 'fixtures', 'market.v4.json'),
+  'utf8',
+);
+
+/** The fixture as the app reads it, for expected values. */
+export const fixture = parseMarketSnapshot(JSON.parse(FIXTURE_BODY));
+
+export const MINUTE_MS = 60 * 1000;
+
+/** The fixture's `generated_at`, in ms since the epoch. */
+export const GENERATED_AT_MS = Date.parse(fixture.generatedAt);
+
+/** One market from the fixture, e.g. `marketOf('EURTRY')`. */
+export function marketOf(key: string): Market {
+  const market = fixture.markets[key];
+  if (market === undefined) throw new Error(`The fixture has no market ${key}`);
+  return market;
+}
+
+export type Feed = {
+  /** From now on, requests for `MARKET_URL` are aborted, as if the device were offline. */
+  goOffline(): void;
+  /** How many times the app requested `MARKET_URL`. */
+  readonly requests: number;
+};
+
+type Options = {
+  /** The time the page's clock is fixed at, in ms since the epoch. */
+  now: number;
+  /** Console errors this test expects; any other console error fails it. */
+  allowedConsoleErrors: RegExp[];
+  /** Start with `MARKET_URL` aborted (no network from the first launch). */
+  startOffline: boolean;
+};
+
+export const test = base.extend<Options & { feed: Feed; guard: void }>({
+  now: [GENERATED_AT_MS + 10 * MINUTE_MS, { option: true }],
+  allowedConsoleErrors: [[], { option: true }],
+  startOffline: [false, { option: true }],
+
+  feed: async ({ page, baseURL, startOffline }, use) => {
+    const origin = new URL(baseURL ?? 'http://127.0.0.1').origin;
+    let offline = startOffline;
+    let requests = 0;
+    await page.route('**/*', async (route) => {
+      const url = route.request().url();
+      if (url === MARKET_URL) {
+        requests += 1;
+        if (offline) return route.abort('internetdisconnected');
+        return route.fulfill({ status: 200, contentType: 'application/json', body: FIXTURE_BODY });
+      }
+      if (new URL(url).origin === origin) return route.continue();
+      return route.abort('blockedbyclient');
+    });
+    await use({
+      goOffline() {
+        offline = true;
+      },
+      get requests() {
+        return requests;
+      },
+    });
+  },
+
+  // Runs for every test: fixes the clock, routes the feed, and fails the test on any error.
+  guard: [
+    async ({ page, now, allowedConsoleErrors, feed }, use) => {
+      void feed;
+      await page.clock.setFixedTime(new Date(now));
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+      page.on('console', (message) => {
+        if (message.type() !== 'error') return;
+        const text = message.text();
+        if (allowedConsoleErrors.some((pattern) => pattern.test(text))) return;
+        errors.push(`console.error: ${text}`);
+      });
+      await use();
+      expect(errors, 'the page logged errors').toEqual([]);
+    },
+    { auto: true },
+  ],
+});
