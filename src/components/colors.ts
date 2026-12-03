@@ -7,3 +7,13 @@ export function changeColor<Neutral>(value: number | null, neutral: Neutral): Ne
   if (value === null || value === 0) return neutral;
   return value > 0 ? POSITIVE : NEGATIVE;
 }
+
+/** iOS system orange, for data that should have been refreshed by now. */
+export const DELAYED = '#FF9500';
+
+/** Dot colour for the freshness banner: green fresh, orange stale, the text colour when closed. */
+export function toneColor<Neutral>(tone: 'fresh' | 'stale' | 'closed', neutral: Neutral): Neutral | string {
+  if (tone === 'fresh') return POSITIVE;
+  if (tone === 'stale') return DELAYED;
+  return neutral;
+}
