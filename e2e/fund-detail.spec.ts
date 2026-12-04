@@ -1,9 +1,14 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import type { Page } from '@playwright/test';
 
+import { FUNDS_URL } from '../src/data/funds/fetch.ts';
 import type { Fund } from '../src/data/funds/schema.ts';
 import { formatTimestamp } from '../src/lib/format.ts';
 import { findFund, FUND_NO_LONGER_LISTED, fundDetailHeader, fundDetailRows } from '../src/lib/fund-detail.ts';
 import { fundRowsOf } from '../src/lib/funds.ts';
+import { NOT_ENOUGH_PRICES, priceChartAccessibilityLabel } from '../src/lib/price-chart.ts';
 import { expect, fundsFixture, test } from './fixture.ts';
 
 function fundOf(code: string): Fund {
@@ -137,4 +142,87 @@ test('a link to a fund the file does not list says so and leads back to the Fund
   await expect(page.getByTestId('fund-row')).toHaveCount(fundsFixture.funds.length);
   // The tab shows the snapshot the link already loaded.
   expect(feed.fundsRequests).toBe(1);
+});
+
+/** The price chart's line (an SVG path). */
+function chartPath(page: Page) {
+  return page.getByTestId('price-chart-line');
+}
+
+test('a fund shows its published price history as a labelled chart between the header and the rows', async ({ page }) => {
+  await page.goto('/fund/AAL');
+  const fund = fundOf('AAL');
+  const chart = page.getByTestId('price-chart');
+  await expect(chart).toHaveAttribute('role', 'img');
+  await expect(chart).toHaveAttribute('aria-label', priceChartAccessibilityLabel(fund.priceHistory));
+  await expect(chart).toHaveAttribute(
+    'aria-label',
+    'Price history, 5 trading days from 27 Nov 2026 to 3 Dec 2026: lowest 3.784365 on 27 Nov 2026, highest 3.803447 on 3 Dec 2026.',
+  );
+  // One continuous line through all 5 prices.
+  await expect(chartPath(page)).toHaveAttribute('d', /^M[^ML]+(?: L[^ML]+){4}$/);
+  await expect(page.getByTestId('price-chart-y-label')).toHaveText(['3.803447', '3.784365']);
+  await expect(page.getByTestId('price-chart-x-label')).toHaveText(['27 Nov 2026', '3 Dec 2026']);
+  await expect(page.getByTestId('price-chart-empty')).toHaveCount(0);
+
+  // Between the header and the first row.
+  const header = await page.getByTestId('fund-detail-header').boundingBox();
+  const box = await chart.boundingBox();
+  const firstRow = await page.getByTestId('detail-row-return-1m').boundingBox();
+  if (header === null || box === null || firstRow === null) throw new Error('expected the header, chart and rows on screen');
+  expect(box.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+  expect(firstRow.y).toBeGreaterThanOrEqual(box.y + box.height - 1);
+  await expectDetail(page, fund);
+});
+
+test('a missing last price is left out of the chart, never drawn as 0', async ({ page }) => {
+  // AES's last price is null in the fixture.
+  await page.goto('/fund/AES');
+  const fund = fundOf('AES');
+  await expect(page.getByTestId('price-chart')).toHaveAttribute('aria-label', priceChartAccessibilityLabel(fund.priceHistory));
+  await expect(chartPath(page)).toHaveAttribute('d', /^M[^ML]+(?: L[^ML]+){3}$/);
+  await expect(page.getByTestId('price-chart-y-label')).toHaveText(['0.205584', '0.200535']);
+  await expect(page.getByTestId('price-chart-x-label')).toHaveText(['27 Nov 2026', '2 Dec 2026']);
+  await expectDetail(page, fund);
+});
+
+test.describe('with gaps and malformed price lists in the file', () => {
+  const raw = JSON.parse(
+    readFileSync(path.join(__dirname, '..', 'src', 'data', 'funds', 'fixtures', 'funds.trimmed.json'), 'utf8'),
+  );
+  const byCode = (code: string) => raw.funds.find((fund: { code: string }) => fund.code === code);
+  // AFO misses its middle price; BAG's prices are one shorter than priceDates; BPV has one price.
+  byCode('AFO').prices[2] = null;
+  byCode('BAG').prices = byCode('BAG').prices.slice(1);
+  byCode('BPV').prices = [null, null, null, 1.07753, null];
+  const body = JSON.stringify(raw);
+
+  test.beforeEach(async ({ page, feed }) => {
+    void feed;
+    // Registered after the shared fixture's route, so it answers FUNDS_URL first.
+    await page.route(FUNDS_URL, (route) => route.fulfill({ status: 200, contentType: 'application/json', body }));
+  });
+
+  test('a missing price inside the range breaks the line', async ({ page }) => {
+    await page.goto('/fund/AFO');
+    // Two segments: 2 points, a gap, then 2 points.
+    await expect(chartPath(page)).toHaveAttribute('d', /^M[^ML]+ L[^ML]+ M[^ML]+ L[^ML]+$/);
+    await expect(page.getByTestId('price-chart')).toHaveAttribute(
+      'aria-label',
+      'Price history, 4 published prices over 5 trading days from 27 Nov 2026 to 3 Dec 2026: lowest 1.173972 on 27 Nov 2026, highest 1.189679 on 30 Nov 2026.',
+    );
+  });
+
+  test('mismatched lists or a single price show the not-enough-prices text and the rest of the screen', async ({ page }) => {
+    for (const code of ['BAG', 'BPV']) {
+      await page.goto(`/fund/${code}`);
+      await expect(page.getByTestId('price-chart-empty')).toHaveText(NOT_ENOUGH_PRICES);
+      await expect(page.getByTestId('price-chart-line')).toHaveCount(0);
+      await expect(page.getByTestId('fund-detail-name')).toHaveText(fundOf(code).name);
+      const size = fundDetailRows(fundOf(code)).find((row) => row.key === 'size');
+      await expect(page.getByTestId('detail-value-size')).toHaveText(size?.value ?? '');
+      // Neither file gives a dated last price.
+      await expect(page.getByTestId('detail-value-latest-price')).toHaveText('—');
+    }
+  });
 });

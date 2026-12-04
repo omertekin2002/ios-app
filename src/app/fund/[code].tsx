@@ -4,6 +4,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 
 import { DetailRow } from '../../components/DetailRow.tsx';
 import { MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
+import { PriceChart } from '../../components/PriceChart.tsx';
 import { useFunds } from '../../hooks/useFunds.tsx';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
@@ -90,6 +91,7 @@ export default function FundDetailScreen() {
           <Text testID="fund-detail-risk">{header.risk}</Text>
         </Text>
       </View>
+      <PriceChart series={fund.priceHistory} />
       {fundDetailRows(fund).map((row) => (
         <DetailRow key={row.key} row={row} />
       ))}
