@@ -10,8 +10,9 @@ export default function RootLayout() {
     <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
       {/* One market snapshot, refresh and clock for every screen. */}
       <MarketProvider>
-        <Stack screenOptions={{ headerLargeTitle: true }}>
-          <Stack.Screen name="index" options={{ title: 'Vade' }} />
+        <Stack>
+          {/* The Futures and Funds tabs; each tab draws its own header. */}
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Vade' }} />
           <Stack.Screen
             name="contract/[market]/[symbol]"
             options={{ title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' }}
