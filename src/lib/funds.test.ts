@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { HttpStatusError, NetworkError, TimeoutError } from '../data/http.ts';
 import { InvalidFundsDataError, parseFundsSnapshot, type Fund } from '../data/funds/schema.ts';
 import {
+  allTypesLabelOf,
   DEFAULT_HORIZON,
   filterFunds,
   foldForSearch,
@@ -13,13 +14,21 @@ import {
   fundRowsOf,
   fundsReducer,
   fundsViewOf,
+  hasActiveFilters,
   horizonTabsOf,
   initialFundsState,
   isActiveQuery,
+  isFiltering,
+  matchesFundFilters,
   matchesFundQuery,
+  NO_FILTERS,
   noMatchText,
   RETURN_HORIZONS,
+  riskOptionsOf,
   sortFundsBy,
+  toggleRisk,
+  umbrellaOptionsOf,
+  withUmbrella,
   type FundsAction,
   type FundsState,
   type ReturnHorizon,
@@ -289,4 +298,140 @@ test('an older fetched copy does not replace a newer cached one', () => {
   const older = snapshot('2026-12-02T07:00:00Z');
   const state = run({ type: 'cache-read', cached }, { type: 'refresh-succeeded', snapshot: older });
   assert.equal(state.snapshot, FIXTURE);
+});
+
+function withUmbrellaRisk(code: string, umbrella: string | null, risk: number | null): Fund {
+  return { ...fund(code, 1), umbrella, risk };
+}
+
+test('no filters match every fund, including those with no umbrella or risk', () => {
+  assert.ok(!hasActiveFilters(NO_FILTERS));
+  for (const f of [...FIXTURE.funds, withUmbrellaRisk('X', null, null)]) assert.ok(matchesFundFilters(f, NO_FILTERS), f.code);
+});
+
+test('the umbrella filter matches only that umbrella; a fund without one passes only "All types"', () => {
+  const para = { umbrella: 'Para Piyasası Şemsiye Fonu', risks: [] };
+  assert.ok(hasActiveFilters(para));
+  assert.deepEqual(codes(FIXTURE.funds.filter((f) => matchesFundFilters(f, para))), ['AAL', 'BPV']);
+  const orphan = withUmbrellaRisk('X', null, 1);
+  assert.ok(!matchesFundFilters(orphan, para));
+  assert.ok(matchesFundFilters(orphan, { umbrella: null, risks: [1] }));
+  // The published name is matched whole, not the chip's shortened label.
+  assert.deepEqual(FIXTURE.funds.filter((f) => matchesFundFilters(f, { umbrella: 'Para Piyasası', risks: [] })), []);
+});
+
+test('the risk filter matches any selected class and hides funds with no published risk', () => {
+  const matching = (risks: number[]) =>
+    codes(sortFundsBy(FIXTURE.funds, '1y').filter((f) => matchesFundFilters(f, { umbrella: null, risks })));
+  assert.deepEqual(matching([6]), ['PTO', 'IJB', 'AFO']);
+  assert.deepEqual(matching([1, 7]), ['DHV', 'AIS', 'AAL', 'AHU', 'AES', 'BPV']);
+  assert.deepEqual(matching([2, 3, 5]), []);
+  // AJK and BIY have no published risk: shown with no class selected, hidden once one is.
+  assert.ok(!matching([1, 2, 3, 4, 5, 6, 7]).includes('AJK'));
+  assert.ok(!matching([1, 2, 3, 4, 5, 6, 7]).includes('BIY'));
+  assert.equal(matching([]).length, 12);
+  assert.ok(!matchesFundFilters(withUmbrellaRisk('X', 'Karma Şemsiye Fonu', null), { umbrella: 'Karma Şemsiye Fonu', risks: [6] }));
+});
+
+test('toggling risks keeps them lowest first and does not change the input', () => {
+  const one = toggleRisk(NO_FILTERS, 6);
+  const two = toggleRisk(one, 2);
+  assert.deepEqual(two.risks, [2, 6]);
+  assert.deepEqual(toggleRisk(two, 6).risks, [2]);
+  assert.deepEqual(toggleRisk(toggleRisk(two, 6), 2), NO_FILTERS);
+  assert.deepEqual(NO_FILTERS, { umbrella: null, risks: [] });
+  assert.deepEqual(one.risks, [6]);
+  assert.deepEqual(withUmbrella(two, 'Karma Şemsiye Fonu'), { umbrella: 'Karma Şemsiye Fonu', risks: [2, 6] });
+  assert.deepEqual(withUmbrella(withUmbrella(two, 'Karma Şemsiye Fonu'), null), two);
+});
+
+test('the umbrella options come from the snapshot, most funds first, ties by name', () => {
+  const options = umbrellaOptionsOf(FIXTURE);
+  assert.deepEqual(
+    options.map((o) => `${o.label} ${o.count}`),
+    [
+      'Hisse Senedi 2',
+      'Para Piyasası 2',
+      'Serbest 2',
+      'Borçlanma Araçları 1',
+      'Değişken 1',
+      'Fon Sepeti 1',
+      'Karma 1',
+      'Katılım 1',
+      'Kıymetli Madenler 1',
+    ],
+  );
+  assert.deepEqual(options[1], {
+    umbrella: 'Para Piyasası Şemsiye Fonu',
+    label: 'Para Piyasası',
+    accessibilityLabel: 'Para Piyasası Şemsiye Fonu, 2 funds',
+    count: 2,
+  });
+  assert.equal(options.at(-1)?.accessibilityLabel, 'Kıymetli Madenler Şemsiye Fonu, 1 fund');
+  assert.equal(allTypesLabelOf(FIXTURE), 'All types, 12 funds');
+});
+
+test('an umbrella without the suffix keeps its whole name, and funds without one get no option', () => {
+  const funds = [
+    withUmbrellaRisk('A', 'Yeni Tür', 1),
+    withUmbrellaRisk('B', 'Yeni Tür', 2),
+    withUmbrellaRisk('C', 'Şemsiye Fonu', 3),
+    withUmbrellaRisk('D', ' Şemsiye Fonu', 3),
+    withUmbrellaRisk('E', null, 3),
+    withUmbrellaRisk('F', 'Altın Şemsiye Fonu', 3),
+  ];
+  const options = umbrellaOptionsOf({ fetchedAt: FIXTURE.fetchedAt, funds, skipped: 0 });
+  assert.deepEqual(
+    options.map((o) => [o.label, o.umbrella, o.accessibilityLabel]),
+    [
+      ['Yeni Tür', 'Yeni Tür', 'Yeni Tür, 2 funds'],
+      [' Şemsiye Fonu', ' Şemsiye Fonu', ' Şemsiye Fonu, 1 fund'],
+      ['Altın', 'Altın Şemsiye Fonu', 'Altın Şemsiye Fonu, 1 fund'],
+      ['Şemsiye Fonu', 'Şemsiye Fonu', 'Şemsiye Fonu, 1 fund'],
+    ],
+  );
+  assert.equal(options.reduce((sum, o) => sum + o.count, 0), 5);
+});
+
+test('the risk options are 1 to 7 with the selected ones marked', () => {
+  const options = riskOptionsOf({ umbrella: null, risks: [2, 6] });
+  assert.deepEqual(options.map((o) => o.label), ['1', '2', '3', '4', '5', '6', '7']);
+  assert.deepEqual(options.filter((o) => o.selected).map((o) => o.risk), [2, 6]);
+  assert.equal(options[2]?.accessibilityLabel, 'Risk 3');
+  assert.ok(riskOptionsOf(NO_FILTERS).every((o) => !o.selected));
+});
+
+test('rows combine the filters, the query and the horizon, keeping the horizon order', () => {
+  const equity = { umbrella: 'Hisse Senedi Şemsiye Fonu', risks: [6] };
+  assert.deepEqual(codesOf(fundRowsOf(FIXTURE, '1y', 'pto', equity)), ['PTO']);
+  assert.deepEqual(codesOf(fundRowsOf(FIXTURE, '1y', '', { umbrella: 'Hisse Senedi Şemsiye Fonu', risks: [] })), ['PTO', 'BIY']);
+  assert.deepEqual(codesOf(fundRowsOf(FIXTURE, '1y', '', equity)), ['PTO']);
+  assert.deepEqual(codesOf(fundRowsOf(FIXTURE, '1y', 'deniz', equity)), []);
+  // Changing the horizon keeps the filters and re-sorts what they let through.
+  const low = { umbrella: null, risks: [1] };
+  assert.deepEqual(codesOf(fundRowsOf(FIXTURE, '1y', '', low)), ['AIS', 'AAL', 'AHU', 'BPV']);
+  assert.deepEqual(codesOf(fundRowsOf(FIXTURE, '1m', '', low)), ['AIS', 'BPV', 'AAL', 'AHU']);
+  assert.deepEqual(
+    fundRowsOf(FIXTURE, '1m', 'para', low).map((r) => `${r.code} ${r.returnText} ${r.horizonLabel}`),
+    ['AIS 2.96% 1 mo', 'BPV 2.77% 1 mo', 'AAL 1.36% 1 mo'],
+  );
+  assert.deepEqual(codesOf(fundRowsOf(FIXTURE, '1y', 'para', { umbrella: 'Katılım Şemsiye Fonu', risks: [] })), ['AIS']);
+  // With no filters, the rows are exactly the unfiltered ones.
+  assert.deepEqual(fundRowsOf(FIXTURE, '3m', 'portföy', NO_FILTERS), fundRowsOf(FIXTURE, '3m', 'portföy'));
+});
+
+function codesOf(rows: readonly { code: string }[]): string[] {
+  return rows.map((r) => r.code);
+}
+
+test('the empty-result text names the filters, and anything filtering shows the count', () => {
+  const some = { umbrella: null, risks: [3] };
+  assert.equal(noMatchText('xyz', NO_FILTERS), 'No funds match “xyz”.');
+  assert.equal(noMatchText('', some), 'No funds match these filters.');
+  assert.equal(noMatchText('  ', some), 'No funds match these filters.');
+  assert.equal(noMatchText(' xyz ', some), 'No funds match “xyz” with these filters.');
+  assert.ok(!isFiltering(' ', NO_FILTERS));
+  assert.ok(isFiltering('x', NO_FILTERS));
+  assert.ok(isFiltering('', some));
+  assert.ok(isFiltering('', { umbrella: 'Karma Şemsiye Fonu', risks: [] }));
 });

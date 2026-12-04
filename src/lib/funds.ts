@@ -1,5 +1,5 @@
 /**
- * The Funds tab: search, the return horizon and list order, each row's text and VoiceOver label,
+ * The Funds tab: search, the fund type and risk filters, the return horizon and list order, each row's text and VoiceOver label,
  * and what the screen shows while `funds.json` loads (the shared load reducer from `load-state.ts`).
  *
  * Pure module: no React Native imports, so `node --test` can run it directly.
@@ -143,9 +143,131 @@ export function fundCountText(shown: number, total: number): string {
   return `${format(shown)} of ${format(total)} ${total === 1 ? 'fund' : 'funds'}`;
 }
 
-/** e.g. "No funds match “xyz”." */
-export function noMatchText(query: string): string {
-  return `No funds match \u201c${query.trim()}\u201d.`;
+/**
+ * The empty-result text: e.g. "No funds match “xyz”.", or with a filter active "No funds match these
+ * filters." and "No funds match “xyz” with these filters."
+ */
+export function noMatchText(query: string, filters: FundFilters = NO_FILTERS): string {
+  if (!hasActiveFilters(filters)) return `No funds match \u201c${query.trim()}\u201d.`;
+  if (!isActiveQuery(query)) return 'No funds match these filters.';
+  return `No funds match \u201c${query.trim()}\u201d with these filters.`;
+}
+
+/**
+ * The fund type and risk filters. `umbrella` is one published umbrella name, or `null` for every
+ * type. `risks` are the selected risk classes; none selected means every fund, including those with
+ * no published risk.
+ */
+export type FundFilters = { umbrella: string | null; risks: readonly number[] };
+
+/** No filter: every fund. */
+export const NO_FILTERS: FundFilters = { umbrella: null, risks: [] };
+
+/** The TEFAS risk classes, lowest first. */
+export const RISK_CLASSES: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
+
+/** Whether either filter narrows the list. */
+export function hasActiveFilters(filters: FundFilters): boolean {
+  return filters.umbrella !== null || filters.risks.length > 0;
+}
+
+/** Whether the query or either filter narrows the list. */
+export function isFiltering(query: string, filters: FundFilters): boolean {
+  return isActiveQuery(query) || hasActiveFilters(filters);
+}
+
+/**
+ * Whether a fund passes the filters: its umbrella is the chosen one (a fund with no umbrella passes
+ * only "All types"), and its risk is one of the selected classes (a fund with no published risk
+ * passes only when no class is selected).
+ */
+export function matchesFundFilters(fund: Fund, filters: FundFilters): boolean {
+  if (filters.umbrella !== null && fund.umbrella !== filters.umbrella) return false;
+  if (filters.risks.length > 0 && (fund.risk === null || !filters.risks.includes(fund.risk))) return false;
+  return true;
+}
+
+/** The filters with `umbrella` chosen (`null` for every type). */
+export function withUmbrella(filters: FundFilters, umbrella: string | null): FundFilters {
+  return { ...filters, umbrella };
+}
+
+/** The filters with `risk` selected if it was not, or deselected if it was; classes stay lowest first. */
+export function toggleRisk(filters: FundFilters, risk: number): FundFilters {
+  const risks = filters.risks.includes(risk)
+    ? filters.risks.filter((r) => r !== risk)
+    : [...filters.risks, risk].sort((a, b) => a - b);
+  return { ...filters, risks };
+}
+
+const UMBRELLA_SUFFIX = ' Şemsiye Fonu';
+
+function fundsText(count: number): string {
+  return `${new Intl.NumberFormat('en-US').format(count)} ${count === 1 ? 'fund' : 'funds'}`;
+}
+
+/** One fund type chip. */
+export type UmbrellaOption = {
+  /** The umbrella as published, e.g. "Para Piyasası Şemsiye Fonu"; what the filter matches. */
+  umbrella: string;
+  /** The umbrella without a trailing " Şemsiye Fonu", e.g. "Para Piyasası". */
+  label: string;
+  /** e.g. "Para Piyasası Şemsiye Fonu, 52 funds", what VoiceOver speaks for the chip. */
+  accessibilityLabel: string;
+  /** How many funds in the snapshot have this umbrella. */
+  count: number;
+};
+
+/**
+ * One option per umbrella in the snapshot, most funds first, ties by label (ignoring case and
+ * Turkish letters, as search does). Read from the data, so a new umbrella needs no app update.
+ */
+export function umbrellaOptionsOf(snapshot: FundsSnapshot): UmbrellaOption[] {
+  const counts = new Map<string, number>();
+  for (const fund of snapshot.funds) {
+    if (fund.umbrella !== null) counts.set(fund.umbrella, (counts.get(fund.umbrella) ?? 0) + 1);
+  }
+  const options = [...counts].map(([umbrella, count]) => ({
+    umbrella,
+    label:
+      umbrella.endsWith(UMBRELLA_SUFFIX) && umbrella.length > UMBRELLA_SUFFIX.length
+        ? umbrella.slice(0, -UMBRELLA_SUFFIX.length)
+        : umbrella,
+    accessibilityLabel: `${umbrella}, ${fundsText(count)}`,
+    count,
+  }));
+  const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  return options.sort(
+    (a, b) =>
+      b.count - a.count ||
+      compare(foldForSearch(a.label), foldForSearch(b.label)) ||
+      compare(a.umbrella, b.umbrella),
+  );
+}
+
+/** The "All types" chip's VoiceOver label, e.g. "All types, 1,078 funds". */
+export function allTypesLabelOf(snapshot: FundsSnapshot): string {
+  return `All types, ${fundsText(snapshot.funds.length)}`;
+}
+
+/** One risk class chip. */
+export type RiskOption = {
+  risk: number;
+  /** e.g. "3". */
+  label: string;
+  /** e.g. "Risk 3". */
+  accessibilityLabel: string;
+  selected: boolean;
+};
+
+/** One chip per risk class 1–7, each selected when `filters` selects it. */
+export function riskOptionsOf(filters: FundFilters): RiskOption[] {
+  return RISK_CLASSES.map((risk) => ({
+    risk,
+    label: String(risk),
+    accessibilityLabel: `Risk ${risk}`,
+    selected: filters.risks.includes(risk),
+  }));
 }
 
 export type FundRow = {
@@ -184,13 +306,17 @@ export function fundRowOf(fund: Fund, horizon: ReturnHorizon = DEFAULT_HORIZON):
   };
 }
 
-/** The rows the list shows: funds sorted by `horizon`, then those matching `query`. */
+/** The rows the list shows: funds sorted by `horizon`, then those matching `query` and `filters`. */
 export function fundRowsOf(
   snapshot: FundsSnapshot,
   horizon: ReturnHorizon = DEFAULT_HORIZON,
   query = '',
+  filters: FundFilters = NO_FILTERS,
 ): FundRow[] {
-  return filterFunds(sortFundsBy(snapshot.funds, horizon), query).map((fund) => fundRowOf(fund, horizon));
+  const filtered = hasActiveFilters(filters)
+    ? snapshot.funds.filter((fund) => matchesFundFilters(fund, filters))
+    : snapshot.funds;
+  return filterFunds(sortFundsBy(filtered, horizon), query).map((fund) => fundRowOf(fund, horizon));
 }
 
 export type FundsState = LoadState<FundsSnapshot, FundsLoadError>;
