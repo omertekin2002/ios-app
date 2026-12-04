@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { FundRow as FundRowText } from '../lib/funds.ts';
 import { changeColor } from './colors.ts';
 
-/** One fund in the Funds tab: code, name, umbrella, risk and 1-year return, as published. */
+/** One fund in the Funds tab: code, name, umbrella, risk and the chosen horizon's return, as published. */
 export function FundRow({ row }: { row: FundRowText }) {
   const { colors } = useTheme();
   return (
@@ -25,10 +25,12 @@ export function FundRow({ row }: { row: FundRowText }) {
         </Text>
       </View>
       <View style={styles.right}>
-        <Text style={[styles.value, { color: changeColor(row.oneYearValue, colors.text) }]} testID="fund-return">
-          {row.oneYear}
+        <Text style={[styles.value, { color: changeColor(row.returnValue, colors.text) }]} testID="fund-return">
+          {row.returnText}
         </Text>
-        <Text style={[styles.secondary, { color: colors.text }]}>1 yr</Text>
+        <Text style={[styles.secondary, { color: colors.text }]} testID="fund-horizon">
+          {row.horizonLabel}
+        </Text>
       </View>
     </View>
   );
