@@ -25,8 +25,14 @@ around 10:15 Istanbul time): code, name, umbrella, risk and one published return
 published. A search field filters the list by fund code or name: case and Turkish letters are ignored
 (`deniz` finds `DENİZ`, `isik` finds `IŞIK`) and every word of the query must match; a query with no
 match says so. A picker chooses the return horizon (1 mo, 3 mo, 6 mo, YTD, 1 yr, 3 yr or 5 yr): the
-list sorts by that return, highest first and funds without one last, and each row shows it. The tab
-opens on every fund by 1-year return; the query and horizon last only until the app is closed. The file is downloaded only once the tab is first
+list sorts by that return, highest first and funds without one last, and each row shows it. Two rows
+of chips filter the list: a fund type (umbrella, e.g. Para Piyasası), one at a time or "All types",
+with the types read from the data and ordered by how many funds they have; and risk classes 1–7, any
+number at once (with none selected every fund shows, including those with no published risk; with
+any selected, funds with no published risk are hidden). Search, filters and horizon combine; while
+any of them narrows the list it shows "N of 1,078 funds", and when nothing matches it says so and
+offers "Clear filters", which keeps the query. The tab opens on every fund by 1-year return; the
+query, filters and horizon last only until the app is closed. The file is downloaded only once the tab is first
 opened, so using only the board never fetches it. The tab opens on the last copy it saved,
 refreshes in the background and on pull to refresh, and says so when it is showing a saved copy
 because the refresh failed.
@@ -39,7 +45,8 @@ because the refresh failed.
   detail screen, on the root Stack.
 - `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner`,
   `SpotHeader`, `YieldCurve` (the board's yield curve, drawn with `react-native-svg`), `ContractRow`,
-  `DetailRow`, `FundRow`, `HorizonPicker` (the Funds tab's return horizon), `TabIcons`, and `MarketStatus` for the loading and error states).
+  `DetailRow`, `FundRow`, `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
+  tab's fund type and risk chips), `TabIcons`, and `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
   refresh; `useMarketPreference`: the remembered market; `useFunds`: the Funds tab's data, loaded
@@ -61,7 +68,7 @@ because the refresh failed.
   `funds.test.ts`).
 - `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text, freshness,
   the loading/error/offline reducer every feed shares in `load-state.ts`, the board's view of it in
-  `market-state.ts`, the fund list's search, return horizons, order, rows and view in `funds.ts`, which market the board shows in
+  `market-state.ts`, the fund list's search, type and risk filters, return horizons, order, rows and view in `funds.ts`, which market the board shows in
   `market-select.ts`, the yield curve's points, scaling and spoken summary in `curve.ts`, and the
   detail screen's lookup and rows in `contract-detail.ts`).
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,

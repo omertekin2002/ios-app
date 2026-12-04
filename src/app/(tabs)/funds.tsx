@@ -2,18 +2,27 @@ import { useTheme } from 'expo-router';
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { FundFilters } from '../../components/FundFilters.tsx';
 import { FundRow } from '../../components/FundRow.tsx';
 import { HorizonPicker } from '../../components/HorizonPicker.tsx';
 import { MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
 import { useFunds } from '../../hooks/useFunds.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
+  allTypesLabelOf,
   DEFAULT_HORIZON,
   fundCountText,
   fundRowsOf,
+  hasActiveFilters,
   horizonTabsOf,
-  isActiveQuery,
+  isFiltering,
+  NO_FILTERS,
   noMatchText,
+  riskOptionsOf,
+  toggleRisk,
+  umbrellaOptionsOf,
+  withUmbrella,
+  type FundFilters as Filters,
   type FundRow as FundRowText,
   type ReturnHorizon,
 } from '../../lib/funds.ts';
@@ -30,25 +39,48 @@ export default function FundsScreen() {
   // Kept for this session only: the tab reopens on the full list by 1-year return after a relaunch.
   const [query, setQuery] = useState('');
   const [horizon, setHorizon] = useState<ReturnHorizon>(DEFAULT_HORIZON);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   // Typing stays responsive while the list catches up with the latest query.
   const deferredQuery = useDeferredValue(query);
   const list = useRef<FlatList<FundRowText>>(null);
   const snapshot = view.kind === 'list' ? view.snapshot : null;
   const rows = useMemo(
-    () => (snapshot === null ? [] : fundRowsOf(snapshot, horizon, deferredQuery)),
-    [snapshot, horizon, deferredQuery],
+    () => (snapshot === null ? [] : fundRowsOf(snapshot, horizon, deferredQuery, filters)),
+    [snapshot, horizon, deferredQuery, filters],
   );
+  const umbrellas = useMemo(() => (snapshot === null ? [] : umbrellaOptionsOf(snapshot)), [snapshot]);
 
   const onPull = useCallback(() => {
     setPulling(true);
     void refresh().then(() => setPulling(false));
   }, [refresh]);
 
-  const onSelectHorizon = useCallback((key: ReturnHorizon) => {
-    setHorizon(key);
-    // A new ranking starts at its top.
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-  }, []);
+  // A new ranking or a narrower list starts at its top.
+  const scrollToTop = useCallback(() => list.current?.scrollToOffset({ offset: 0, animated: false }), []);
+
+  const onSelectHorizon = useCallback(
+    (key: ReturnHorizon) => {
+      setHorizon(key);
+      scrollToTop();
+    },
+    [scrollToTop],
+  );
+
+  const onSelectUmbrella = useCallback(
+    (umbrella: string | null) => {
+      setFilters((current) => withUmbrella(current, umbrella));
+      scrollToTop();
+    },
+    [scrollToTop],
+  );
+
+  const onToggleRisk = useCallback(
+    (risk: number) => {
+      setFilters((current) => toggleRisk(current, risk));
+      scrollToTop();
+    },
+    [scrollToTop],
+  );
 
   if (view.kind === 'loading') return <MarketLoading label="Loading fund data" testID="funds-loading" />;
 
@@ -64,7 +96,7 @@ export default function FundsScreen() {
     );
   }
 
-  const filtering = isActiveQuery(deferredQuery);
+  const filtering = isFiltering(deferredQuery, filters);
   return (
     <View style={styles.screen}>
       <View style={styles.controls}>
@@ -96,6 +128,14 @@ export default function FundsScreen() {
           )}
         </View>
         <HorizonPicker tabs={horizonTabsOf(horizon)} onSelect={onSelectHorizon} />
+        <FundFilters
+          umbrellas={umbrellas}
+          umbrella={filters.umbrella}
+          allTypesLabel={allTypesLabelOf(view.snapshot)}
+          risks={riskOptionsOf(filters)}
+          onSelectUmbrella={onSelectUmbrella}
+          onToggleRisk={onToggleRisk}
+        />
       </View>
       <FlatList
         ref={list}
@@ -125,9 +165,21 @@ export default function FundsScreen() {
         }
         ListEmptyComponent={
           filtering ? (
-            <Text style={[styles.empty, { color: colors.text }]} testID="funds-empty">
-              {noMatchText(deferredQuery)}
-            </Text>
+            <View style={styles.emptyState}>
+              <Text style={[styles.empty, { color: colors.text }]} testID="funds-empty">
+                {noMatchText(deferredQuery, filters)}
+              </Text>
+              {hasActiveFilters(filters) ? (
+                <Pressable
+                  onPress={() => setFilters(NO_FILTERS)}
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  style={({ pressed }) => pressed && styles.pressed}
+                  testID="funds-clear-filters">
+                  <Text style={[styles.action, { color: colors.primary }]}>Clear filters</Text>
+                </Pressable>
+              ) : null}
+            </View>
           ) : undefined
         }
         ListFooterComponent={
@@ -166,6 +218,8 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   notice: { fontSize: 13, opacity: 0.8, paddingHorizontal: 20, paddingVertical: 8 },
   count: { fontSize: 13, opacity: 0.6, paddingHorizontal: 20, paddingVertical: 8 },
-  empty: { fontSize: 15, opacity: 0.8, paddingHorizontal: 20, paddingVertical: 24, textAlign: 'center' },
+  emptyState: { alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 24 },
+  empty: { fontSize: 15, opacity: 0.8, textAlign: 'center' },
+  action: { fontSize: 15, fontWeight: '600' },
   caption: { fontSize: 12, opacity: 0.6, paddingHorizontal: 20, paddingVertical: 16 },
 });
