@@ -2,10 +2,11 @@
 
 Vade is a fast, offline-first iPhone app for public market data: first the TRY futures curve that
 [futuresyield](https://github.com/omertekin2002/futuresyield) publishes (USD/TRY, EUR/TRY and XAU/TRY
-spot and futures, with premiums and implied yields), later the TEFAS fund screener from fund-returns.
+spot and futures, with premiums and implied yields) and the TEFAS fund list from
+[fund-returns](https://github.com/omertekin2002/fund-returns).
 It reads only public GitHub Pages JSON, has no backend, accounts or keys, and shows published values
 as they are. It is built with React Native, Expo (SDK 58) and Expo Router, from Linux, without a Mac.
-Right now it shows the futures board from futuresyield's live `market.json`: a switcher at the top
+It has two tabs. **Futures** shows the futures board from futuresyield's live `market.json`: a switcher at the top
 chooses USD/TRY, EUR/TRY or XAU/TRY, and the app reopens on the market you chose last (USD/TRY, the
 file's default, on first launch or when the file no longer has it). It opens on the last copy it
 saved, refreshes in the background (and on pull to refresh or return to the foreground), works offline,
@@ -18,28 +19,49 @@ Tapping a contract opens its detail screen: last price, change, bid, ask, premiu
 premium, daily, monthly and annual yield, maturity date, days to maturity, status, update time and
 price source, each exactly as published (a missing value shows "—").
 
+**Funds** lists every TEFAS fund in fund-returns' live `funds.json`
+(`https://omertekin2002.github.io/fund-returns/data/funds.json`, about 1.7 MB, updated on weekdays
+around 10:15 Istanbul time), sorted by 1-year return (funds without one last): code, name, umbrella,
+risk and 1-year return, exactly as published. The file is downloaded only once the tab is first
+opened, so using only the board never fetches it. The tab opens on the last copy it saved,
+refreshes in the background and on pull to refresh, and says so when it is showing a saved copy
+because the refresh failed.
+
 ## Layout
 
-- `src/app/`: Expo Router screens: `_layout.tsx` is the root Stack and mounts `MarketProvider`,
-  `index.tsx` is the futures board and `contract/[market]/[symbol].tsx` a contract's detail screen.
+- `src/app/`: Expo Router screens: `_layout.tsx` is the root Stack and mounts `MarketProvider`;
+  `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at `/`) and
+  `(tabs)/funds.tsx` the fund list (at `/funds`); `contract/[market]/[symbol].tsx` is a contract's
+  detail screen, on the root Stack.
 - `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner`,
   `SpotHeader`, `YieldCurve` (the board's yield curve, drawn with `react-native-svg`), `ContractRow`,
-  `DetailRow`, and `MarketStatus` for the loading and error states).
+  `DetailRow`, `FundRow`, `TabIcons`, and `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
-  refresh; `useMarketPreference`: the remembered market).
+  refresh; `useMarketPreference`: the remembered market; `useFunds`: the Funds tab's data, loaded
+  when the tab first opens; `useFeed`: the cache-then-refresh wiring both share).
+- `src/data/http.ts`: the download every feed shares: a 10 s timeout and the typed network, timeout
+  and HTTP errors.
 - `src/data/market/`: futuresyield's `market.json`: the typed reader (`schema.ts`, schema version 4),
   the fetch with a 10 s timeout and typed errors (`fetch.ts`, which holds the URL), the offline cache
   (`cache.ts`, a versioned AsyncStorage key), one refresh (`load.ts`) and the market the user chose
   (`preference.ts`, its own versioned key). `fixtures/market.v4.json` is a copy of
   `https://omertekin2002.github.io/futuresyield/data/market.json` used by tests only; the app never
   shows it.
+- `src/data/funds/`: fund-returns' `funds.json`, mirroring `src/data/market/`: the reader
+  (`schema.ts`, which has no schema version to check: a malformed top level is an
+  `InvalidFundsDataError`, a single malformed fund is skipped), the fetch (`fetch.ts`, which holds the
+  URL), the cache (`cache.ts`, key `vade.funds.v1`; a refused write, e.g. a full localStorage, is
+  tolerated) and one refresh (`load.ts`). `fixtures/funds.trimmed.json` is a trimmed real copy of the
+  live file for tests (12 unchanged funds, `prices` and `priceDates` cut to their last 5 values; see
+  `funds.test.ts`).
 - `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text, freshness,
-  the board's loading/error/offline state in `market-state.ts`, which market the board shows in
+  the loading/error/offline reducer every feed shares in `load-state.ts`, the board's view of it in
+  `market-state.ts`, the fund list's order, rows and view in `funds.ts`, which market the board shows in
   `market-select.ts`, the yield curve's points, scaling and spoken summary in `curve.ts`, and the
   detail screen's lookup and rows in `contract-detail.ts`).
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
-  with `market.json` answered from the committed fixture, the browser clock fixed and other network
+  with `market.json` and `funds.json` answered from the committed fixtures, the browser clock fixed and other network
   requests blocked (`fixture.ts`); `serve.ts` serves `dist/` on 127.0.0.1 for it.
 
 Everything except `src/app/`, `src/components/` and `src/hooks/` is pure TypeScript, tested with `node --test`.
