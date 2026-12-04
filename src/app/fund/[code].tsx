@@ -5,8 +5,10 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { DetailRow } from '../../components/DetailRow.tsx';
 import { FreshnessBanner } from '../../components/FreshnessBanner.tsx';
 import { MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
+import { PinButton } from '../../components/PinButton.tsx';
 import { PriceChart } from '../../components/PriceChart.tsx';
 import { useFunds } from '../../hooks/useFunds.tsx';
+import { usePins } from '../../hooks/usePins.tsx';
 import { formatTimestamp } from '../../lib/format.ts';
 import { fundsFreshnessBannerOf } from '../../lib/funds-freshness.ts';
 import {
@@ -28,6 +30,7 @@ export default function FundDetailScreen() {
   const params = useLocalSearchParams<{ code: string }>();
   // The same snapshot as the Funds tab: opening a fund from the list downloads nothing.
   const { view, refresh, now } = useFunds();
+  const { isPinned, togglePin } = usePins();
   const [pulling, setPulling] = useState(false);
 
   const onPull = useCallback(() => {
@@ -55,12 +58,16 @@ export default function FundDetailScreen() {
   }
 
   const { snapshot } = view;
+  const code = param(params.code);
+  // Also on the "no longer listed" state, so a pin whose fund dropped out of the file can be removed.
+  const headerRight =
+    code === '' ? undefined : () => <PinButton code={code} pinned={isPinned(code)} onToggle={togglePin} />;
   // Recomputed on every refresh, so a fund dropped while the screen is open shows the state below.
-  const fund = findFund(snapshot, param(params.code));
+  const fund = findFund(snapshot, code);
   if (fund === null) {
     return (
       <>
-        <Stack.Screen options={{ title: 'Fund' }} />
+        <Stack.Screen options={{ title: 'Fund', headerRight }} />
         <MarketMessage
           message={FUND_NO_LONGER_LISTED}
           action="Back to funds"
@@ -78,7 +85,7 @@ export default function FundDetailScreen() {
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
       testID="fund-detail">
-      <Stack.Screen options={{ title: fundDetailTitle(fund) }} />
+      <Stack.Screen options={{ title: fundDetailTitle(fund), headerRight }} />
       <FreshnessBanner banner={fundsFreshnessBannerOf(snapshot.fetchedAt, view.notice, now)} />
       <View style={styles.header} accessible accessibilityLabel={header.accessibilityLabel} testID="fund-detail-header">
         <Text style={[styles.name, { color: colors.text }]} testID="fund-detail-name">

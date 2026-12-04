@@ -7,7 +7,9 @@ import { FundFilters } from '../../components/FundFilters.tsx';
 import { FundRow } from '../../components/FundRow.tsx';
 import { HorizonPicker } from '../../components/HorizonPicker.tsx';
 import { MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
+import { PinnedFunds } from '../../components/PinnedFunds.tsx';
 import { useFunds } from '../../hooks/useFunds.tsx';
+import { usePins } from '../../hooks/usePins.tsx';
 import { formatTimestamp } from '../../lib/format.ts';
 import { fundsFreshnessBannerOf } from '../../lib/funds-freshness.ts';
 import {
@@ -28,6 +30,7 @@ import {
   type FundRow as FundRowText,
   type ReturnHorizon,
 } from '../../lib/funds.ts';
+import { pinnedRowsOf } from '../../lib/pins.ts';
 
 /** iOS system gray, readable as placeholder text on light and dark backgrounds. */
 const PLACEHOLDER = '#8E8E93';
@@ -38,6 +41,7 @@ export default function FundsScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { view, refresh, now } = useFunds();
+  const { pinnedCodes } = usePins();
   const [pulling, setPulling] = useState(false);
   // Kept for this session only: the tab reopens on the full list by 1-year return after a relaunch.
   const [query, setQuery] = useState('');
@@ -50,6 +54,10 @@ export default function FundsScreen() {
   const rows = useMemo(
     () => (snapshot === null ? [] : fundRowsOf(snapshot, horizon, deferredQuery, filters)),
     [snapshot, horizon, deferredQuery, filters],
+  );
+  const pinnedRows = useMemo(
+    () => (snapshot === null ? [] : pinnedRowsOf(snapshot, pinnedCodes, horizon)),
+    [snapshot, pinnedCodes, horizon],
   );
   const umbrellas = useMemo(() => (snapshot === null ? [] : umbrellaOptionsOf(snapshot)), [snapshot]);
 
@@ -160,10 +168,15 @@ export default function FundsScreen() {
         renderItem={({ item }) => <FundRow row={item} onPress={openFund} />}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
         ListHeaderComponent={
-          filtering && rows.length > 0 ? (
-            <Text style={[styles.count, { color: colors.text }]} testID="funds-count">
-              {fundCountText(rows.length, view.snapshot.funds.length)}
-            </Text>
+          filtering ? (
+            rows.length > 0 ? (
+              <Text style={[styles.count, { color: colors.text }]} testID="funds-count">
+                {fundCountText(rows.length, view.snapshot.funds.length)}
+              </Text>
+            ) : undefined
+          ) : pinnedRows.length > 0 ? (
+            // Pins answer "how are my funds doing?"; hidden while a search or filter narrows the list.
+            <PinnedFunds rows={pinnedRows} onPress={openFund} />
           ) : undefined
         }
         ListEmptyComponent={

@@ -4,13 +4,18 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { FundRow as FundRowText } from '../lib/funds.ts';
 import { changeColor } from './colors.ts';
 
-type Props = { row: FundRowText; onPress: (code: string) => void };
+type Props = {
+  row: FundRowText;
+  onPress: (code: string) => void;
+  /** `fund-row` in the full list; the Pinned section passes its own. */
+  testID?: string;
+};
 
 /**
- * One fund in the Funds tab: code, name, umbrella, risk and the chosen horizon's return, as
- * published. Pressing it opens the fund's detail screen.
+ * One fund in the Funds tab (the full list or the Pinned section): code, name, umbrella, risk and
+ * the chosen horizon's return, as published. Pressing it opens the fund's detail screen.
  */
-export function FundRow({ row, onPress }: Props) {
+export function FundRow({ row, onPress, testID = 'fund-row' }: Props) {
   const { colors } = useTheme();
   return (
     <Pressable
@@ -23,7 +28,7 @@ export function FundRow({ row, onPress }: Props) {
       accessibilityRole="button"
       accessibilityLabel={row.accessibilityLabel}
       accessibilityHint="Shows fund details"
-      testID="fund-row">
+      testID={testID}>
       <View style={styles.left}>
         <Text style={[styles.code, { color: colors.text }]} testID="fund-code">
           {row.code}
