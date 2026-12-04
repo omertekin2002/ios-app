@@ -18,6 +18,9 @@ export type Freshness = {
   ageText: string;
 };
 
+/** The age text when the timestamp cannot be read. */
+export const AGE_UNKNOWN = 'age unknown';
+
 /** Used when the snapshot does not say how often it is refreshed. */
 export const DEFAULT_REFRESH_INTERVAL_MINUTES = 60;
 
@@ -49,6 +52,43 @@ export function formatAge(ageMs: number): string {
 }
 
 /**
+ * What a freshness banner shows, for either feed: the futures board (`market-state.ts`) or the
+ * fund data (`funds-freshness.ts`).
+ */
+export type FreshnessBanner = {
+  tone: FreshnessTone;
+  /** "Up to date", "Delayed" or "Market closed". */
+  label: string;
+  /** "Updated 12 min ago", or "Update time unknown". */
+  age: string;
+  notice: string | null;
+  /** Everything above as one sentence for VoiceOver. */
+  accessibilityLabel: string;
+};
+
+/**
+ * A banner from a feed's tone, its label and VoiceOver sentence for that tone (e.g. "Market data is
+ * delayed."), the age text from {@link formatAge} (or "age unknown"), and the refresh notice.
+ */
+export function freshnessBanner(
+  tone: FreshnessTone,
+  label: string,
+  sentence: string,
+  ageText: string,
+  notice: string | null,
+): FreshnessBanner {
+  const age = ageText === AGE_UNKNOWN ? 'Update time unknown' : `Updated ${ageText}`;
+  const spoken = `${sentence} ${age}.`;
+  return {
+    tone,
+    label,
+    age,
+    notice,
+    accessibilityLabel: notice === null ? spoken : `${spoken} ${notice}`,
+  };
+}
+
+/**
  * Classifies a snapshot published at `generatedAt` (ISO 8601) as seen at `now`.
  * A `generatedAt` in the future (a skewed device clock) counts as just generated.
  */
@@ -61,7 +101,7 @@ export function freshnessOf(
   const nowMs = new Date(now).getTime();
   const expected = isInRefreshWindow(nowMs) ? 'stale' : 'closed';
   if (Number.isNaN(generated) || Number.isNaN(nowMs)) {
-    return { tone: expected, ageMs: null, ageText: 'age unknown' };
+    return { tone: expected, ageMs: null, ageText: AGE_UNKNOWN };
   }
 
   const ageMs = Math.max(0, nowMs - generated);

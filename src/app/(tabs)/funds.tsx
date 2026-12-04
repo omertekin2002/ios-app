@@ -2,12 +2,14 @@ import { useRouter, useTheme } from 'expo-router';
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { FreshnessBanner } from '../../components/FreshnessBanner.tsx';
 import { FundFilters } from '../../components/FundFilters.tsx';
 import { FundRow } from '../../components/FundRow.tsx';
 import { HorizonPicker } from '../../components/HorizonPicker.tsx';
 import { MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
 import { useFunds } from '../../hooks/useFunds.tsx';
 import { formatTimestamp } from '../../lib/format.ts';
+import { fundsFreshnessBannerOf } from '../../lib/funds-freshness.ts';
 import {
   allTypesLabelOf,
   DEFAULT_HORIZON,
@@ -35,7 +37,7 @@ const INITIAL_ROWS = 16;
 export default function FundsScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { view, refresh } = useFunds();
+  const { view, refresh, now } = useFunds();
   const [pulling, setPulling] = useState(false);
   // Kept for this session only: the tab reopens on the full list by 1-year return after a relaunch.
   const [query, setQuery] = useState('');
@@ -107,6 +109,7 @@ export default function FundsScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.controls}>
+        <FreshnessBanner banner={fundsFreshnessBannerOf(view.snapshot.fetchedAt, view.notice, now)} />
         <View style={[styles.search, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <TextInput
             value={query}
@@ -157,18 +160,11 @@ export default function FundsScreen() {
         renderItem={({ item }) => <FundRow row={item} onPress={openFund} />}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
         ListHeaderComponent={
-          <>
-            {view.notice === null ? null : (
-              <Text style={[styles.notice, { color: colors.text }]} testID="funds-notice">
-                {view.notice}
-              </Text>
-            )}
-            {filtering && rows.length > 0 ? (
-              <Text style={[styles.count, { color: colors.text }]} testID="funds-count">
-                {fundCountText(rows.length, view.snapshot.funds.length)}
-              </Text>
-            ) : null}
-          </>
+          filtering && rows.length > 0 ? (
+            <Text style={[styles.count, { color: colors.text }]} testID="funds-count">
+              {fundCountText(rows.length, view.snapshot.funds.length)}
+            </Text>
+          ) : undefined
         }
         ListEmptyComponent={
           filtering ? (
@@ -201,11 +197,12 @@ export default function FundsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  controls: { paddingTop: 8, paddingBottom: 8 },
+  controls: { paddingBottom: 8 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
     marginHorizontal: 20,
+    marginTop: 8,
     paddingHorizontal: 10,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
@@ -223,7 +220,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   pressed: { opacity: 0.6 },
-  notice: { fontSize: 13, opacity: 0.8, paddingHorizontal: 20, paddingVertical: 8 },
   count: { fontSize: 13, opacity: 0.6, paddingHorizontal: 20, paddingVertical: 8 },
   emptyState: { alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 24 },
   empty: { fontSize: 15, opacity: 0.8, textAlign: 'center' },

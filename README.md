@@ -43,9 +43,15 @@ exactly as published ("—" when missing). Back returns to the list as it was: q
 and scroll position. A fund link whose code the current file doesn't list says "This fund is no
 longer listed." and leads back to the tab. The list and the detail screen share one snapshot and one
 refresh. The file is downloaded only once the tab (or a fund link) is first
-opened, so using only the board never fetches it. The tab opens on the last copy it saved,
-refreshes in the background and on pull to refresh, and says so when it is showing a saved copy
-because the refresh failed.
+opened, so using only the board never fetches it. The tab opens on the last copy it saved and
+refreshes in the background, on pull to refresh and, once it has been opened, on return to the
+foreground (so an app left open overnight picks up the morning file). A banner at the top of the tab
+and of the detail screen, like the board's, says how old the file is (`fetchedAt`): "Up to date" while
+it is at least as new as the latest weekday 10:15 Istanbul publication, or during the 3 hours after
+that time (until 13:15, after fund-returns' 12:37 fallback run) the one before it; "Delayed" otherwise,
+or when `fetchedAt` can't be read. So Friday's file stays up to date until Monday 13:15; Turkish public
+holidays aren't known to the app and show as delayed. The banner also says when it is showing a saved
+copy because the refresh failed.
 
 ## Layout
 
@@ -53,7 +59,8 @@ because the refresh failed.
   `FundsProvider`; `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at
   `/`) and `(tabs)/funds.tsx` the fund list (at `/funds`); `contract/[market]/[symbol].tsx` is a
   contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`), both on the root Stack.
-- `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner`,
+- `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner` (the
+  board's and the fund screens' freshness banner),
   `SpotHeader`, `YieldCurve` (the board's yield curve, drawn with `react-native-svg`), `PriceChart`
   (a fund's price history, drawn the same way), `ContractRow`,
   `DetailRow` (a detail screen's row), `FundRow`, `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
@@ -61,8 +68,8 @@ because the refresh failed.
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
   refresh; `useMarketPreference`: the remembered market; `useFunds.tsx`: the fund data, held once in
-  `FundsProvider` for the Funds tab and the fund detail screen, and loaded only when one of them
-  first opens; `useFeed`: the cache-then-refresh wiring both share).
+  `FundsProvider` for the Funds tab and the fund detail screen, loaded only when one of them
+  first opens, and refreshed on return to the foreground (AppState) only after that; `useFeed`: the cache-then-refresh wiring both share).
 - `src/data/http.ts`: the download every feed shares: a 10 s timeout and the typed network, timeout
   and HTTP errors.
 - `src/data/market/`: futuresyield's `market.json`: the typed reader (`schema.ts`, schema version 4),
@@ -81,7 +88,9 @@ because the refresh failed.
   tolerated) and one refresh (`load.ts`). `fixtures/funds.trimmed.json` is a trimmed real copy of the
   live file for tests (12 unchanged funds, `prices` and `priceDates` cut to their last 5 values; see
   `funds.test.ts`).
-- `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text, freshness,
+- `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text, the board's
+  freshness and the banner both feeds share in `freshness.ts`, the fund data's freshness rule and
+  banner in `funds-freshness.ts`,
   the loading/error/offline reducer every feed shares in `load-state.ts`, the board's view of it in
   `market-state.ts`, the fund list's search, type and risk filters, return horizons, order, rows and view in `funds.ts`, which market the board shows in
   `market-select.ts`, the scale maths both charts share (padded y range, grid steps, label spacing) in
