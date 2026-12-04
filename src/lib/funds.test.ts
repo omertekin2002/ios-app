@@ -52,6 +52,7 @@ function fund(code: string, oneYear: number | null, name = code): Fund {
     returns: { '1m': null, '3m': null, '6m': null, '1y': oneYear, ytd: null, '3y': null, '5y': null },
     size: null,
     latestPrice: null,
+    priceHistory: [],
   };
 }
 

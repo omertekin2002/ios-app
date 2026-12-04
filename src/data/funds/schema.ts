@@ -5,9 +5,10 @@
  * {@link InvalidFundsDataError} when it is not the expected shape. A single fund entry without a
  * string `code` and `name` is skipped, so one bad row never hides the other funds. Values are kept
  * exactly as published: a `null` (or malformed) return, risk or size reads as missing, never `0`.
- * Of each fund's daily `prices` only the latest is kept, with its date from the top-level
- * `priceDates` (see {@link latestPriceOf}); a malformed `prices` or `priceDates` reads as no latest
- * price and never rejects the file. Unknown fields are ignored, so fund-returns can add fields.
+ * Each fund's daily `prices` are kept as a series dated by the top-level `priceDates` (see
+ * {@link priceHistoryOf}), and its latest price on its own (see {@link latestPriceOf}); a malformed
+ * `prices` or `priceDates` reads as no history and no latest price, and never rejects the file.
+ * Unknown fields are ignored, so fund-returns can add fields.
  *
  * Pure module: no React Native imports, so `node --test` can run it directly.
  */
@@ -36,6 +37,16 @@ export type Fund = {
   size: number | null;
   /** The last published price and its date; `null` when it can't be read (see {@link latestPriceOf}). */
   latestPrice: LatestPrice | null;
+  /** Every published daily price, oldest first; empty when it can't be read (see {@link priceHistoryOf}). */
+  priceHistory: PricePoint[];
+};
+
+/** One trading day of a fund's price history. */
+export type PricePoint = {
+  /** The trading day, as published in `priceDates`, e.g. `2026-12-03`. */
+  date: string;
+  /** The unit price in TRY, as published; `null` when that day's price is missing or not a number. */
+  price: number | null;
 };
 
 export type LatestPrice = {
@@ -111,8 +122,33 @@ export function latestPriceOf(prices: unknown, priceDates: readonly unknown[] | 
   return price === null || date === null ? null : { price, date };
 }
 
+/**
+ * A fund's daily price series: one point per entry of its `prices`, oldest first, dated by the
+ * entry of the top-level `priceDates` at the same index. A missing or non-finite price stays in
+ * the series as `price: null` (a gap), never `0`. Empty when `prices` or `priceDates` is missing or
+ * not a list, their lengths differ (so the dates can't be trusted), or any date is not a non-empty
+ * string.
+ */
+export function priceHistoryOf(prices: unknown, priceDates: readonly unknown[] | null): PricePoint[] {
+  return seriesOf(prices, priceDates === null ? null : datesOf(priceDates));
+}
+
+/** `priceDates` as strings, or `null` when any entry is not a non-empty string. */
+function datesOf(priceDates: readonly unknown[]): readonly string[] | null {
+  for (const date of priceDates) if (nonEmptyString(date) === null) return null;
+  return priceDates as readonly string[];
+}
+
+/** {@link priceHistoryOf} with the dates already checked once for the whole file. */
+function seriesOf(prices: unknown, dates: readonly string[] | null): PricePoint[] {
+  if (!Array.isArray(prices) || dates === null || prices.length !== dates.length) return [];
+  const series: PricePoint[] = new Array(prices.length);
+  for (let i = 0; i < prices.length; i++) series[i] = { date: dates[i] as string, price: numberOrNull(prices[i]) };
+  return series;
+}
+
 /** One fund, or `null` when the entry has no string `code` and `name` and must be skipped. */
-function readFund(value: unknown, priceDates: readonly unknown[] | null): Fund | null {
+function readFund(value: unknown, priceDates: readonly unknown[] | null, dates: readonly string[] | null): Fund | null {
   if (!isObject(value)) return null;
   const code = nonEmptyString(value.code);
   const name = nonEmptyString(value.name);
@@ -126,6 +162,7 @@ function readFund(value: unknown, priceDates: readonly unknown[] | null): Fund |
     returns: readReturns(value.returns),
     size: numberOrNull(value.size),
     latestPrice: latestPriceOf(value.prices, priceDates),
+    priceHistory: seriesOf(value.prices, dates),
   };
 }
 
@@ -144,9 +181,10 @@ export function parseFundsSnapshot(json: unknown): FundsSnapshot {
   if (!Array.isArray(funds)) throw new InvalidFundsDataError('funds', `must be a list, ${describe(funds)}`);
 
   const priceDates = Array.isArray(json.priceDates) ? (json.priceDates as unknown[]) : null;
+  const dates = priceDates === null ? null : datesOf(priceDates);
   const read: Fund[] = [];
   for (const entry of funds) {
-    const fund = readFund(entry, priceDates);
+    const fund = readFund(entry, priceDates, dates);
     if (fund !== null) read.push(fund);
   }
   return { fetchedAt, funds: read, skipped: funds.length - read.length };

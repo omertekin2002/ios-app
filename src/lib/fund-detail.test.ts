@@ -35,6 +35,7 @@ function bare(overrides: Partial<Fund> = {}): Fund {
     returns: { '1m': null, '3m': null, '6m': null, '1y': null, ytd: null, '3y': null, '5y': null },
     size: null,
     latestPrice: null,
+    priceHistory: [],
     ...overrides,
   };
 }
