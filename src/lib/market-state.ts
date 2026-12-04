@@ -1,72 +1,37 @@
 /**
- * What the board shows while live data loads: a reducer over cache and refresh results, and the
- * screen and freshness banner derived from it.
+ * What the board shows while live data loads: the shared load reducer (`load-state.ts`) for
+ * `market.json`, and the screen and freshness banner derived from it.
  *
- * Rules: the cache shows at once; a fetched snapshot replaces it unless it is older; a failed
- * refresh keeps whatever is shown and reports the error; with nothing to show, a failure is an
- * error screen. The bundled fixture is never shown.
+ * With nothing to show, a failed refresh is an error screen. The bundled fixture is never shown.
  *
  * Pure module: no React Native imports, so `node --test` can run it directly.
  */
 
-import { isOlderSnapshot, type CachedMarket } from '../data/market/cache.ts';
-import { NetworkError, TimeoutError } from '../data/market/fetch.ts';
+import { isOlderSnapshot } from '../data/market/cache.ts';
 import type { MarketLoadError } from '../data/market/load.ts';
 import { UnsupportedSchemaError, type MarketSnapshot } from '../data/market/schema.ts';
 import { freshnessOf, type FreshnessTone } from './freshness.ts';
+import {
+  createLoadReducer,
+  initialLoadState,
+  isOfflineError as isOffline,
+  OFFLINE_NOTICE,
+  REFRESH_FAILED_NOTICE,
+  type LoadAction,
+  type LoadState,
+} from './load-state.ts';
 
-export type MarketState = {
-  snapshot: MarketSnapshot | null;
-  /** The cache has been read (whether or not it held anything). */
-  cacheRead: boolean;
-  refreshing: boolean;
-  /** The last refresh's error; cleared by a successful refresh. */
-  error: MarketLoadError | null;
-};
+export { OFFLINE_NOTICE, REFRESH_FAILED_NOTICE };
 
-export const initialMarketState: MarketState = {
-  snapshot: null,
-  cacheRead: false,
-  refreshing: false,
-  error: null,
-};
+export type MarketState = LoadState<MarketSnapshot, MarketLoadError>;
 
-export type MarketAction =
-  | { type: 'cache-read'; cached: CachedMarket | null }
-  | { type: 'refresh-started' }
-  | { type: 'refresh-succeeded'; snapshot: MarketSnapshot }
-  | { type: 'refresh-failed'; error: MarketLoadError };
+export const initialMarketState: MarketState = initialLoadState;
 
-/** The newer of the two; `current` wins ties so the shown data does not flicker. */
-function newer(current: MarketSnapshot | null, candidate: MarketSnapshot): MarketSnapshot {
-  if (current === null) return candidate;
-  return isOlderSnapshot(candidate, current) ? current : candidate;
-}
+export type MarketAction = LoadAction<MarketSnapshot, MarketLoadError>;
 
-export function marketReducer(state: MarketState, action: MarketAction): MarketState {
-  switch (action.type) {
-    case 'cache-read':
-      return {
-        ...state,
-        cacheRead: true,
-        snapshot: action.cached === null ? state.snapshot : newer(state.snapshot, action.cached.snapshot),
-      };
-    case 'refresh-started':
-      return { ...state, refreshing: true };
-    case 'refresh-succeeded':
-      return { ...state, refreshing: false, error: null, snapshot: newer(state.snapshot, action.snapshot) };
-    case 'refresh-failed':
-      return { ...state, refreshing: false, error: action.error };
-  }
-}
+export const marketReducer = createLoadReducer<MarketSnapshot, MarketLoadError>(isOlderSnapshot);
 
 export const UPDATE_APP_MESSAGE = "This version of Vade can't read the current data. Update the app.";
-export const OFFLINE_NOTICE = 'Offline, showing saved data.';
-export const REFRESH_FAILED_NOTICE = "Couldn't refresh, showing saved data.";
-
-function isOffline(error: MarketLoadError): boolean {
-  return error instanceof NetworkError || error instanceof TimeoutError;
-}
 
 /** The line under the freshness banner when the last refresh failed. */
 function noticeFor(error: MarketLoadError): string {
