@@ -33,7 +33,10 @@ any selected, funds with no published risk are hidden). Search, filters and hori
 any of them narrows the list it shows "N of 1,078 funds", and when nothing matches it says so and
 offers "Clear filters", which keeps the query. The tab opens on every fund by 1-year return; the
 query, filters and horizon last only until the app is closed. Tapping a fund opens its detail
-screen, titled with the fund code: the full name, umbrella and risk class, all seven published
+screen, titled with the fund code: the full name, umbrella and risk class, a chart of the fund's
+published daily prices (about six months, one point per trading day, labelled with the lowest and
+highest price and the first and last date; a missing price leaves a gap in the line, never a 0, and a
+fund with fewer than two published prices says so instead), all seven published
 returns (1 mo to 5 yr, in the picker's order), the fund size in TRY with every published digit, and
 the latest price with its date (the last entry of the fund's `prices`, dated by `priceDates`), each
 exactly as published ("—" when missing). Back returns to the list as it was: query, horizon, filters
@@ -51,7 +54,8 @@ because the refresh failed.
   `/`) and `(tabs)/funds.tsx` the fund list (at `/funds`); `contract/[market]/[symbol].tsx` is a
   contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`), both on the root Stack.
 - `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner`,
-  `SpotHeader`, `YieldCurve` (the board's yield curve, drawn with `react-native-svg`), `ContractRow`,
+  `SpotHeader`, `YieldCurve` (the board's yield curve, drawn with `react-native-svg`), `PriceChart`
+  (a fund's price history, drawn the same way), `ContractRow`,
   `DetailRow` (a detail screen's row), `FundRow`, `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
   tab's fund type and risk chips), `TabIcons`, and `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
@@ -69,8 +73,10 @@ because the refresh failed.
   shows it.
 - `src/data/funds/`: fund-returns' `funds.json`, mirroring `src/data/market/`: the reader
   (`schema.ts`, which has no schema version to check: a malformed top level is an
-  `InvalidFundsDataError`, a single malformed fund is skipped; of each fund's `prices` it keeps only
-  the latest price, dated from the top-level `priceDates`), the fetch (`fetch.ts`, which holds the
+  `InvalidFundsDataError`, a single malformed fund is skipped; each fund's `prices` are kept as a
+  series of `{ date, price }` points dated from the top-level `priceDates`, with a missing price as
+  `null`, plus the latest price on its own; a malformed or mismatched `prices`/`priceDates` reads as
+  no history, never an error), the fetch (`fetch.ts`, which holds the
   URL), the cache (`cache.ts`, key `vade.funds.v1`; a refused write, e.g. a full localStorage, is
   tolerated) and one refresh (`load.ts`). `fixtures/funds.trimmed.json` is a trimmed real copy of the
   live file for tests (12 unchanged funds, `prices` and `priceDates` cut to their last 5 values; see
@@ -78,7 +84,9 @@ because the refresh failed.
 - `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text, freshness,
   the loading/error/offline reducer every feed shares in `load-state.ts`, the board's view of it in
   `market-state.ts`, the fund list's search, type and risk filters, return horizons, order, rows and view in `funds.ts`, which market the board shows in
-  `market-select.ts`, the yield curve's points, scaling and spoken summary in `curve.ts`, the
+  `market-select.ts`, the scale maths both charts share (padded y range, grid steps, label spacing) in
+  `scale.ts`, the yield curve's points, scaling and spoken summary in `curve.ts`, a fund's price
+  chart layout (a line that breaks at missing prices) and spoken summary in `price-chart.ts`, the
   contract detail screen's lookup and rows in `contract-detail.ts`, and the fund detail screen's in
   `fund-detail.ts`).
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
