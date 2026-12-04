@@ -25,6 +25,7 @@ import {
   UnsupportedSchemaError,
   type MarketSnapshot,
 } from '../data/market/schema.ts';
+import { hasEnoughPrices } from './price-chart.ts';
 
 export const MARKET_FEED = 'market.json';
 export const FUNDS_FEED = 'funds.json';
@@ -41,9 +42,9 @@ export const MAX_SKIPPED_SHARE = 0.02;
 /**
  * The smallest share of read funds that must have each field. Measured on the live file on
  * 2026-12-04 (1,078 funds): 1-month return 1,063 (98.6%), 1-year return 981 (91.0%), risk class 963
- * (89.3%), umbrella, size and a full price history (129 `priceDates`) 1,078 (100%), latest price
- * 1,046 (97.0%). The floors sit well below those, so day-to-day churn passes but a renamed or
- * removed field (which drops its share to 0) fails.
+ * (89.3%), umbrella, size and a chartable price history (2+ published prices over the 129
+ * `priceDates`) 1,078 (100%), latest price 1,046 (97.0%). The floors sit well below those, so
+ * day-to-day churn passes but a renamed or removed field (which drops its share to 0) fails.
  */
 export const COVERAGE_FLOORS = {
   '1-month return': 0.8,
@@ -52,7 +53,7 @@ export const COVERAGE_FLOORS = {
   umbrella: 0.9,
   size: 0.9,
   'latest price': 0.8,
-  'price history of 2+ points': 0.9,
+  'price chart (2+ published prices)': 0.9,
 } as const;
 
 export type CoverageField = keyof typeof COVERAGE_FLOORS;
@@ -64,7 +65,8 @@ const COVERAGE_TESTS: Record<CoverageField, (fund: Fund) => boolean> = {
   umbrella: (fund) => fund.umbrella !== null,
   size: (fund) => fund.size !== null,
   'latest price': (fund) => fund.latestPrice !== null,
-  'price history of 2+ points': (fund) => fund.priceHistory.length >= 2,
+  // The fund detail screen draws a chart only with two or more non-null prices.
+  'price chart (2+ published prices)': (fund) => hasEnoughPrices(fund.priceHistory),
 };
 
 export type FeedReport = {

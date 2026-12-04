@@ -134,8 +134,8 @@ That downloads both live files with the app's own fetches and runs them through 
 and XAU/TRY in `markets` and `market_order`, each with contracts and at least one published annual
 yield; `funds.json`, which has no schema version, must be accepted, list at least 800 funds with
 almost none skipped, and keep each field (1-month and 1-year return, risk, umbrella, size, latest
-price, price history) on at least a floor share of funds, set well below the live values, so a
-renamed key fails instead of showing "—" everywhere. It prints a report per feed with the measured
+price, a chartable price history) on at least a floor share of funds, set well below the live
+values, so a renamed key fails instead of showing "—" everywhere. It prints a report per feed with the measured
 numbers and each file's age (an old file is not a failure), and exits non-zero on any problem,
 saying whether a download failed (network, timeout, HTTP status) or the format changed.
 `FEEDS_MARKET_URL` and `FEEDS_FUNDS_URL` override the URLs. A failed scheduled run emails the

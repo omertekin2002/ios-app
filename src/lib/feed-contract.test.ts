@@ -137,14 +137,23 @@ test('funds: every fund\'s prices removed is reported as missing price coverage'
   for (const fund of raw.funds) delete fund.prices;
   const report = checkFunds(raw);
   assertProblem(report, /have a latest price/);
-  assertProblem(report, /have a price history of 2\+ points/);
+  assertProblem(report, /have a price chart \(2\+ published prices\)/);
   assert.equal(report.problems.length, 2);
+});
+
+test('funds: every historical price nulled is reported, even with the latest price kept', () => {
+  const raw = fundsFixture();
+  for (const fund of raw.funds) fund.prices = fund.prices.map((price: unknown, i: number, all: unknown[]) => (i === all.length - 1 ? price : null));
+  const report = checkFunds(raw);
+  assert.deepEqual(report.problems, [
+    'only 0 of 12 funds (0.0%) have a price chart (2+ published prices); expected at least 90.0% (a renamed or removed field reads as missing)',
+  ]);
 });
 
 test('funds: priceDates removed is reported, since no price can be dated', () => {
   const raw = fundsFixture();
   delete raw.priceDates;
-  assertProblem(checkFunds(raw), /have a price history of 2\+ points/);
+  assertProblem(checkFunds(raw), /have a price chart \(2\+ published prices\)/);
 });
 
 test('funds: most funds missing code is reported as skipped entries and too few funds', () => {
