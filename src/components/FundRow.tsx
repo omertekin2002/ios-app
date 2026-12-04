@@ -1,17 +1,28 @@
 import { useTheme } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { FundRow as FundRowText } from '../lib/funds.ts';
 import { changeColor } from './colors.ts';
 
-/** One fund in the Funds tab: code, name, umbrella, risk and the chosen horizon's return, as published. */
-export function FundRow({ row }: { row: FundRowText }) {
+type Props = { row: FundRowText; onPress: (code: string) => void };
+
+/**
+ * One fund in the Funds tab: code, name, umbrella, risk and the chosen horizon's return, as
+ * published. Pressing it opens the fund's detail screen.
+ */
+export function FundRow({ row, onPress }: Props) {
   const { colors } = useTheme();
   return (
-    <View
-      style={[styles.row, { borderBottomColor: colors.border }]}
-      accessible
+    <Pressable
+      onPress={() => onPress(row.code)}
+      style={({ pressed }) => [
+        styles.row,
+        { borderBottomColor: colors.border },
+        pressed && { backgroundColor: colors.border },
+      ]}
+      accessibilityRole="button"
       accessibilityLabel={row.accessibilityLabel}
+      accessibilityHint="Shows fund details"
       testID="fund-row">
       <View style={styles.left}>
         <Text style={[styles.code, { color: colors.text }]} testID="fund-code">
@@ -32,7 +43,7 @@ export function FundRow({ row }: { row: FundRowText }) {
           {row.horizonLabel}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

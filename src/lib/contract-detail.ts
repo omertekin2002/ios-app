@@ -53,7 +53,10 @@ export type DetailRow = {
 /** Daily yields are a small fraction of a percent, so they keep one more digit than the others. */
 const DAILY_YIELD_DIGITS = 3;
 
-function row(key: string, label: string, value: string): DetailRow {
+const row = detailRow;
+
+/** A detail row; a {@link MISSING} value is spoken as "not available". Shared with the fund detail screen. */
+export function detailRow(key: string, label: string, value: string): DetailRow {
   const spoken = value === MISSING ? 'not available' : value;
   return { key, label, value, accessibilityLabel: `${label}: ${spoken}` };
 }
