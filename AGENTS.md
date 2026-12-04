@@ -1,0 +1,91 @@
+# Notes for coding agents
+
+[README.md](README.md) describes the app, the source layout and the checks that run on Linux
+(`npm run typecheck`, `npm test`, `npm run export`, `npm run e2e`). This file adds what those checks
+don't cover.
+
+## Testing on an iOS simulator with Limrun
+
+The Playwright suite drives the web build, which renders through React Native Web, so text layout,
+list virtualization and the native tab bar can differ from what an iPhone shows. To see a change on
+real iOS from Linux, build it on a Limrun Xcode sandbox and run it on a Limrun cloud simulator with
+the `lim` CLI (run through `npx`, no install needed). This flow was last run end to end on
+2026-12-04 with lim 0.70.0: a Release build took about two minutes, and the app opened on the
+board and switched to Funds.
+
+### Before you start
+
+- **Auth.** `npx -y lim whoami` should print an identity. The API key is saved in
+  `~/.lim/config.yaml` by `npx -y lim login` or `npx -y lim set-api-key`; `LIM_API_KEY` in the
+  environment overrides it. Never print the key, and don't dump `~/.lim/last-instances.json`: it
+  holds session tokens.
+- **Run every `lim` command from the repo root.** lim remembers the last instances it created per
+  directory, and commands without `--id` use those. Pass `--id` when more than one exists.
+- **Reuse before you create.** `npx -y lim ios list` and `npx -y lim xcode list` show what is
+  running; reuse a `ready` instance labelled `repo=ios-app`.
+- **Don't use `lim run`.** When it doesn't recognise a project it scaffolds a Limrun sample app
+  instead of building this one.
+
+### 1. Create a simulator and an Xcode sandbox
+
+```bash
+npx -y lim ios create --display-name vade-preview --label repo=ios-app \
+  --inactivity-timeout 15m --no-open
+# prints ID: ios_..., and a Console URL: https://console.limrun.com/stream/ios_...
+
+npx -y lim xcode create --display-name vade-build --label repo=ios-app \
+  --inactivity-timeout 15m --attach --simulator-id <ios_... from above>
+```
+
+The Console URL is a live view of the simulator; give it to the user if they want to watch.
+`--no-open` stops lim from opening it in a browser on this machine. Both instances delete
+themselves after 15 minutes without a command.
+
+### 2. Build and install
+
+```bash
+npx -y lim xcode build . --configuration Release 2>&1 | tail -40
+```
+
+This uploads the local working tree, runs `expo prebuild` and CocoaPods on the sandbox (`ios/` is
+generated and not committed), builds, and installs the app on the attached simulator. The output
+is thousands of lines; success ends with `Build Succeeded` and `Installed to simulator`. A Release
+build bundles the JavaScript into the app, so no Metro dev server is needed.
+
+After a native dependency change (a new native module in `package.json` or a plugin in
+`app.json`), the sandbox can keep its old `ios/` folder and stale prebuilt XCFrameworks, and the app
+crashes at launch with dyld `Symbol not found`. Remove the folder and rebuild clean:
+
+```bash
+npx -y lim xcode run -- rm -rf ios
+npx -y lim xcode build . --configuration Release --clean
+```
+
+### 3. Launch and drive the app
+
+```bash
+npx -y lim ios launch-app io.github.omertekin2002.vade --mode RelaunchIfRunning -d
+npx -y lim ios screenshot /path/to/board.png
+npx -y lim ios element-tree --visible-only           # find labels to tap
+npx -y lim ios tap-element --ax-label-contains Funds
+```
+
+- Pass `-d` (`--detach`) to `launch-app`. Without it, the command streams the app's log and never
+  exits.
+- The board and the fund list load over the network, so wait a few seconds after launching or
+  switching tabs before taking a screenshot.
+- `tap-element` selects by `--ax-label`, `--ax-label-contains` or `--ax-unique-id`; read the values
+  from `element-tree`. `npx -y lim ios --help` lists the other commands (`scroll`, `type`,
+  `open-url`, `app-log`, `record`, ...).
+- `press-key enter` does not fire React Native's `onSubmitEditing`; tap the keyboard's Done key
+  (`--ax-unique-id Done`) instead.
+
+### 4. Clean up
+
+```bash
+npx -y lim xcode delete <xcode_...>
+npx -y lim ios delete <ios_...>
+```
+
+Delete both when you are done, unless the user is still watching the simulator. A deleted Xcode
+sandbox can stay listed as `ready` for about 30 seconds while it saves its disk snapshot.
