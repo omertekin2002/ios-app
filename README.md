@@ -41,7 +41,12 @@ returns (1 mo to 5 yr, in the picker's order), the fund size in TRY with every p
 the latest price with its date (the last entry of the fund's `prices`, dated by `priceDates`), each
 exactly as published ("—" when missing). Back returns to the list as it was: query, horizon, filters
 and scroll position. A fund link whose code the current file doesn't list says "This fund is no
-longer listed." and leads back to the tab. The list and the detail screen share one snapshot and one
+longer listed." and leads back to the tab. A star in the detail screen's header pins the fund (or
+unpins it); pins are saved on the device and survive a relaunch. With at least one pin and no search
+or filter active, a "Pinned" section above the full list (headed "All funds") shows the pinned funds
+with the same row text and order as the list for the chosen horizon; a pinned code the current file
+doesn't list stays pinned, shows as "No longer listed" and opens the no-longer-listed screen, whose
+star can unpin it. While a search or filter narrows the list, the section is hidden. The list and the detail screen share one snapshot and one
 refresh. The file is downloaded only once the tab (or a fund link) is first
 opened, so using only the board never fetches it. The tab opens on the last copy it saved and
 refreshes in the background, on pull to refresh and, once it has been opened, on return to the
@@ -55,21 +60,25 @@ copy because the refresh failed.
 
 ## Layout
 
-- `src/app/`: Expo Router screens: `_layout.tsx` is the root Stack and mounts `MarketProvider` and
-  `FundsProvider`; `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at
+- `src/app/`: Expo Router screens: `_layout.tsx` is the root Stack and mounts `MarketProvider`,
+  `FundsProvider` and `PinsProvider`; `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at
   `/`) and `(tabs)/funds.tsx` the fund list (at `/funds`); `contract/[market]/[symbol].tsx` is a
-  contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`), both on the root Stack.
+  contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`, with the pin star in its
+  header), both on the root Stack.
 - `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner` (the
   board's and the fund screens' freshness banner),
   `SpotHeader`, `YieldCurve` (the board's yield curve, drawn with `react-native-svg`), `PriceChart`
   (a fund's price history, drawn the same way), `ContractRow`,
-  `DetailRow` (a detail screen's row), `FundRow`, `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
+  `DetailRow` (a detail screen's row), `FundRow`, `PinnedFunds` (the Funds tab's Pinned section),
+  `PinButton` (the fund detail screen's star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
   tab's fund type and risk chips), `TabIcons`, and `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
   refresh; `useMarketPreference`: the remembered market; `useFunds.tsx`: the fund data, held once in
   `FundsProvider` for the Funds tab and the fund detail screen, loaded only when one of them
-  first opens, and refreshed on return to the foreground (AppState) only after that; `useFeed`: the cache-then-refresh wiring both share).
+  first opens, and refreshed on return to the foreground (AppState) only after that; `usePins.tsx`: the
+  pinned funds, held once in `PinsProvider` so a star toggled on the detail screen shows on the list
+  after Back, reading only their own key and never `funds.json`; `useFeed`: the cache-then-refresh wiring both share).
 - `src/data/http.ts`: the download every feed shares: a 10 s timeout and the typed network, timeout
   and HTTP errors.
 - `src/data/market/`: futuresyield's `market.json`: the typed reader (`schema.ts`, schema version 4),
@@ -85,7 +94,9 @@ copy because the refresh failed.
   `null`, plus the latest price on its own; a malformed or mismatched `prices`/`priceDates` reads as
   no history, never an error), the fetch (`fetch.ts`, which holds the
   URL), the cache (`cache.ts`, key `vade.funds.v1`; a refused write, e.g. a full localStorage, is
-  tolerated) and one refresh (`load.ts`). `fixtures/funds.trimmed.json` is a trimmed real copy of the
+  tolerated), one refresh (`load.ts`) and the pinned fund codes (`pins.ts`, key `vade.funds.pins.v1`,
+  each code once, oldest pin first; a corrupt or unreadable entry reads as no pins and a refused write
+  keeps the pin for the session). `fixtures/funds.trimmed.json` is a trimmed real copy of the
   live file for tests (12 unchanged funds, `prices` and `priceDates` cut to their last 5 values; see
   `funds.test.ts`).
 - `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text, the board's
@@ -97,7 +108,7 @@ copy because the refresh failed.
   `scale.ts`, the yield curve's points, scaling and spoken summary in `curve.ts`, a fund's price
   chart layout (a line that breaks at missing prices) and spoken summary in `price-chart.ts`, the
   contract detail screen's lookup and rows in `contract-detail.ts`, and the fund detail screen's in
-  `fund-detail.ts`, and the live-feed contract check in `feed-contract.ts`).
+  `fund-detail.ts`, the Pinned section's rows and the pin button's text in `pins.ts`, and the live-feed contract check in `feed-contract.ts`).
 - `scripts/check-feeds.ts`: `npm run check:feeds`, the live-feed check the Feeds workflow runs.
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
   with `market.json` and `funds.json` answered from the committed fixtures, the browser clock fixed and other network

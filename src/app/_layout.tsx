@@ -4,6 +4,7 @@ import { useColorScheme } from 'react-native';
 
 import { FundsProvider } from '../hooks/useFunds.tsx';
 import { MarketProvider } from '../hooks/useMarket.tsx';
+import { PinsProvider } from '../hooks/usePins.tsx';
 
 export default function RootLayout() {
   const scheme = useColorScheme();
@@ -13,18 +14,21 @@ export default function RootLayout() {
       <MarketProvider>
         {/* One funds snapshot and refresh for the Funds tab and fund details, loaded on first use. */}
         <FundsProvider>
-          <Stack>
-            {/* The Futures and Funds tabs; each tab draws its own header. */}
-            <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Vade' }} />
-            <Stack.Screen
-              name="contract/[market]/[symbol]"
-              options={{ title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' }}
-            />
-            <Stack.Screen
-              name="fund/[code]"
-              options={{ title: 'Fund', headerLargeTitle: false, headerBackTitle: 'Funds' }}
-            />
-          </Stack>
+          {/* The pinned funds, shared by the Funds tab and fund details; reading them downloads nothing. */}
+          <PinsProvider>
+            <Stack>
+              {/* The Futures and Funds tabs; each tab draws its own header. */}
+              <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Vade' }} />
+              <Stack.Screen
+                name="contract/[market]/[symbol]"
+                options={{ title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' }}
+              />
+              <Stack.Screen
+                name="fund/[code]"
+                options={{ title: 'Fund', headerLargeTitle: false, headerBackTitle: 'Funds' }}
+              />
+            </Stack>
+          </PinsProvider>
         </FundsProvider>
       </MarketProvider>
       <StatusBar style="auto" />
