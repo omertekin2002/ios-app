@@ -90,4 +90,15 @@ test('a repeated pinned code gives one row', () => {
 test('the pin button says what it will do and is selected when pinned', () => {
   assert.deepEqual(pinButtonOf('AAL', false), { icon: '☆', accessibilityLabel: 'Pin AAL', selected: false });
   assert.deepEqual(pinButtonOf('AAL', true), { icon: '★', accessibilityLabel: 'Unpin AAL', selected: true });
+  // The contract detail screen's star names the contract's symbol.
+  assert.deepEqual(pinButtonOf('USDTRYZ2026', false), {
+    icon: '☆',
+    accessibilityLabel: 'Pin USDTRYZ2026',
+    selected: false,
+  });
+  assert.deepEqual(pinButtonOf('USDTRYZ2026', true), {
+    icon: '★',
+    accessibilityLabel: 'Unpin USDTRYZ2026',
+    selected: true,
+  });
 });

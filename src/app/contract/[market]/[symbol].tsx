@@ -5,7 +5,9 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { DetailRow } from '../../../components/DetailRow.tsx';
 import { FreshnessBanner } from '../../../components/FreshnessBanner.tsx';
 import { MarketError, MarketLoading, MarketMessage } from '../../../components/MarketStatus.tsx';
+import { PinButton } from '../../../components/PinButton.tsx';
 import { useMarket } from '../../../hooks/useMarket.tsx';
+import { useContractPins } from '../../../hooks/usePins.tsx';
 import {
   contractDetailRows,
   contractDetailTitle,
@@ -25,6 +27,7 @@ export default function ContractDetailScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ market: string; symbol: string }>();
   const { view, refresh, now } = useMarket();
+  const { isPinned, togglePin } = useContractPins();
   const [pulling, setPulling] = useState(false);
 
   const onPull = useCallback(() => {
@@ -44,12 +47,26 @@ export default function ContractDetailScreen() {
   }
 
   const { snapshot } = view;
+  const marketKey = param(params.market);
+  const symbol = param(params.symbol);
+  // Also on the "no longer listed" state, so a pin whose contract dropped out of the file can be removed.
+  const headerRight =
+    marketKey === '' || symbol === ''
+      ? undefined
+      : () => (
+          <PinButton
+            name={symbol}
+            pinned={isPinned(marketKey, symbol)}
+            onToggle={() => togglePin(marketKey, symbol)}
+            testID="contract-pin"
+          />
+        );
   // Recomputed on every refresh, so a contract dropped while the screen is open shows the state below.
-  const match = findContract(snapshot, param(params.market), param(params.symbol));
+  const match = findContract(snapshot, marketKey, symbol);
   if (match === null) {
     return (
       <>
-        <Stack.Screen options={{ title: 'Contract' }} />
+        <Stack.Screen options={{ title: 'Contract', headerRight }} />
         <MarketMessage
           message={NO_LONGER_LISTED}
           action="Back to the board"
@@ -67,7 +84,7 @@ export default function ContractDetailScreen() {
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
       testID="contract-detail">
-      <Stack.Screen options={{ title: contractDetailTitle(contract, market) }} />
+      <Stack.Screen options={{ title: contractDetailTitle(contract, market), headerRight }} />
       <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
       <View style={styles.spacer} />
       {contractDetailRows(contract, market).map((row) => (

@@ -61,7 +61,9 @@ export default function FundDetailScreen() {
   const code = param(params.code);
   // Also on the "no longer listed" state, so a pin whose fund dropped out of the file can be removed.
   const headerRight =
-    code === '' ? undefined : () => <PinButton code={code} pinned={isPinned(code)} onToggle={togglePin} />;
+    code === ''
+      ? undefined
+      : () => <PinButton name={code} pinned={isPinned(code)} onToggle={() => togglePin(code)} testID="fund-pin" />;
   // Recomputed on every refresh, so a fund dropped while the screen is open shows the state below.
   const fund = findFund(snapshot, code);
   if (fund === null) {

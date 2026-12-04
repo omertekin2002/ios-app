@@ -3,15 +3,22 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { pinButtonOf } from '../lib/pins.ts';
 
-type Props = { code: string; pinned: boolean; onToggle: (code: string) => void };
+type Props = {
+  /** What the button names, e.g. a fund code (`AAL`) or a contract symbol (`USDTRYZ2026`). */
+  name: string;
+  pinned: boolean;
+  onToggle: () => void;
+  /** `fund-pin` on the fund detail screen, `contract-pin` on the contract's. */
+  testID: string;
+};
 
-/** The fund detail screen's header star: pins the fund to the Funds tab, or unpins it. */
-export function PinButton({ code, pinned, onToggle }: Props) {
+/** A detail screen's header star: pins the fund or contract to its tab, or unpins it. */
+export function PinButton({ name, pinned, onToggle, testID }: Props) {
   const { colors } = useTheme();
-  const button = pinButtonOf(code, pinned);
+  const button = pinButtonOf(name, pinned);
   return (
     <Pressable
-      onPress={() => onToggle(code)}
+      onPress={onToggle}
       accessibilityRole="button"
       accessibilityLabel={button.accessibilityLabel}
       accessibilityState={{ selected: button.selected }}
@@ -19,7 +26,7 @@ export function PinButton({ code, pinned, onToggle }: Props) {
       aria-selected={button.selected}
       hitSlop={10}
       style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-      testID="fund-pin">
+      testID={testID}>
       <Text style={[styles.icon, { color: colors.primary }]}>{button.icon}</Text>
     </Pressable>
   );

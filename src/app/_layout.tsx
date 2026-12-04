@@ -4,7 +4,7 @@ import { useColorScheme } from 'react-native';
 
 import { FundsProvider } from '../hooks/useFunds.tsx';
 import { MarketProvider } from '../hooks/useMarket.tsx';
-import { PinsProvider } from '../hooks/usePins.tsx';
+import { ContractPinsProvider, PinsProvider } from '../hooks/usePins.tsx';
 
 export default function RootLayout() {
   const scheme = useColorScheme();
@@ -16,18 +16,21 @@ export default function RootLayout() {
         <FundsProvider>
           {/* The pinned funds, shared by the Funds tab and fund details; reading them downloads nothing. */}
           <PinsProvider>
-            <Stack>
-              {/* The Futures and Funds tabs; each tab draws its own header. */}
-              <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Vade' }} />
-              <Stack.Screen
-                name="contract/[market]/[symbol]"
-                options={{ title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' }}
-              />
-              <Stack.Screen
-                name="fund/[code]"
-                options={{ title: 'Fund', headerLargeTitle: false, headerBackTitle: 'Funds' }}
-              />
-            </Stack>
+            {/* The pinned contracts, shared by the board and contract details; reading them downloads nothing. */}
+            <ContractPinsProvider>
+              <Stack>
+                {/* The Futures and Funds tabs; each tab draws its own header. */}
+                <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Vade' }} />
+                <Stack.Screen
+                  name="contract/[market]/[symbol]"
+                  options={{ title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' }}
+                />
+                <Stack.Screen
+                  name="fund/[code]"
+                  options={{ title: 'Fund', headerLargeTitle: false, headerBackTitle: 'Funds' }}
+                />
+              </Stack>
+            </ContractPinsProvider>
           </PinsProvider>
         </FundsProvider>
       </MarketProvider>
