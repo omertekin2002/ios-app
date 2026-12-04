@@ -1,0 +1,38 @@
+name: Feeds
+
+# Checks that the live market.json (futuresyield) and funds.json (fund-returns) still fit the app's
+# readers: `npm run check:feeds`. Separate from ci.yml so PR CI stays hermetic (it only uses
+# committed fixtures). A failed scheduled run emails the owner.
+
+on:
+  schedule:
+    # Weekdays 09:00 UTC (12:00 Istanbul), after fund-returns' morning run.
+    - cron: '0 9 * * 1-5'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/data/**'
+      - 'src/lib/feed-contract.ts'
+      - 'scripts/check-feeds.ts'
+      - '.github/workflows/feeds.yml'
+
+concurrency:
+  group: feeds-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check-feeds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check the live feeds against the app's readers
+        run: npm run check:feeds
