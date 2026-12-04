@@ -1,4 +1,4 @@
-import { useTheme } from 'expo-router';
+import { useRouter, useTheme } from 'expo-router';
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -6,7 +6,7 @@ import { FundFilters } from '../../components/FundFilters.tsx';
 import { FundRow } from '../../components/FundRow.tsx';
 import { HorizonPicker } from '../../components/HorizonPicker.tsx';
 import { MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
-import { useFunds } from '../../hooks/useFunds.ts';
+import { useFunds } from '../../hooks/useFunds.tsx';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
   allTypesLabelOf,
@@ -34,6 +34,7 @@ const INITIAL_ROWS = 16;
 
 export default function FundsScreen() {
   const { colors } = useTheme();
+  const router = useRouter();
   const { view, refresh } = useFunds();
   const [pulling, setPulling] = useState(false);
   // Kept for this session only: the tab reopens on the full list by 1-year return after a relaunch.
@@ -54,6 +55,12 @@ export default function FundsScreen() {
     setPulling(true);
     void refresh().then(() => setPulling(false));
   }, [refresh]);
+
+  // The list stays mounted under the detail screen, so back keeps its query, filters and scroll.
+  const openFund = useCallback(
+    (code: string) => router.push({ pathname: '/fund/[code]', params: { code } }),
+    [router],
+  );
 
   // A new ranking or a narrower list starts at its top.
   const scrollToTop = useCallback(() => list.current?.scrollToOffset({ offset: 0, animated: false }), []);
@@ -147,7 +154,7 @@ export default function FundsScreen() {
         // than a Pro Max shows below the controls); the rest of the ~1,000 render as you scroll.
         initialNumToRender={INITIAL_ROWS}
         keyExtractor={(row) => row.code}
-        renderItem={({ item }) => <FundRow row={item} />}
+        renderItem={({ item }) => <FundRow row={item} onPress={openFund} />}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
         ListHeaderComponent={
           <>

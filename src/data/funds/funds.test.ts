@@ -18,7 +18,7 @@ import type { KeyValueStorage } from '../market/cache.ts';
 import { FUNDS_CACHE_KEY, readCachedFunds, saveFundsIfNotOlder } from './cache.ts';
 import { fetchFunds, FUNDS_URL } from './fetch.ts';
 import { loadCachedFunds, refreshFunds } from './load.ts';
-import { InvalidFundsDataError, parseFundsSnapshot } from './schema.ts';
+import { InvalidFundsDataError, latestPriceOf, parseFundsSnapshot } from './schema.ts';
 
 function fundsFixture(fetchedAt?: string): any {
   const raw = JSON.parse(readFileSync(new URL('./fixtures/funds.trimmed.json', import.meta.url), 'utf8'));
@@ -72,6 +72,7 @@ test('reads every fixture fund with values as published', () => {
     risk: 1,
     returns: { '1m': 1.362, '3m': 7.5959, '6m': 15.3091, '1y': 39.1071, ytd: 34.789, '3y': 242.1994, '5y': 414.9598 },
     size: 1097694261.28,
+    latestPrice: { price: 3.803447, date: '2026-12-03' },
   });
   assert.equal(new Set(snapshot.funds.map((fund) => fund.umbrella)).size, 9);
 });
@@ -98,18 +99,64 @@ test('skips a malformed fund entry and keeps the rest', () => {
     risk: null,
     returns: { '1m': null, '3m': null, '6m': null, '1y': null, ytd: null, '3y': null, '5y': null },
     size: null,
+    latestPrice: null,
   });
 });
 
-test('ignores prices, priceDates and unknown fields', () => {
+test('ignores unknown fields', () => {
   const raw = fundsFixture();
-  delete raw.priceDates;
   raw.schema = 'later';
-  for (const fund of raw.funds) {
-    delete fund.prices;
-    fund.sharpe = 1.2;
-  }
+  for (const fund of raw.funds) fund.sharpe = 1.2;
   assert.equal(parseFundsSnapshot(raw).funds.length, 12);
+});
+
+test('keeps each fund\'s latest price with the date at the same index of priceDates', () => {
+  const { funds } = parseFundsSnapshot(fundsFixture());
+  const byCode = new Map(funds.map((fund) => [fund.code, fund]));
+  assert.deepEqual(byCode.get('AFO')?.latestPrice, { price: 1.1821, date: '2026-12-03' });
+  assert.deepEqual(byCode.get('AJK')?.latestPrice, { price: 68.930367, date: '2026-12-03' });
+  // AES's last published price is null in the file.
+  assert.equal(byCode.get('AES')?.latestPrice, null);
+  // The full lists are not kept.
+  assert.equal('prices' in (byCode.get('AAL') ?? {}), false);
+});
+
+test('a missing or malformed priceDates or prices reads as no latest price, never an error', () => {
+  for (const priceDates of [undefined, null, 'x', {}, []]) {
+    const raw = fundsFixture();
+    raw.priceDates = priceDates;
+    const snapshot = parseFundsSnapshot(raw);
+    assert.equal(snapshot.funds.length, 12, String(priceDates));
+    assert.ok(snapshot.funds.every((fund) => fund.latestPrice === null), String(priceDates));
+  }
+  for (const prices of [undefined, null, 'x', {}, []]) {
+    const raw = fundsFixture();
+    for (const fund of raw.funds) fund.prices = prices;
+    const snapshot = parseFundsSnapshot(raw);
+    assert.equal(snapshot.funds.length, 12, String(prices));
+    assert.ok(snapshot.funds.every((fund) => fund.latestPrice === null), String(prices));
+  }
+});
+
+test('latestPriceOf takes the last price and the date at its index', () => {
+  const dates = ['2026-12-01', '2026-12-02', '2026-12-03'];
+  assert.deepEqual(latestPriceOf([1, 2, 3.807574], dates), { price: 3.807574, date: '2026-12-03' });
+  assert.deepEqual(latestPriceOf([0], ['2026-12-03']), { price: 0, date: '2026-12-03' });
+  // Only the last value counts: a gap earlier is fine.
+  assert.deepEqual(latestPriceOf([null, 'x', 5], dates), { price: 5, date: '2026-12-03' });
+});
+
+test('latestPriceOf is null for a missing, empty, non-numeric-at-the-end or mismatched prices', () => {
+  const dates = ['2026-12-01', '2026-12-02', '2026-12-03'];
+  for (const prices of [undefined, null, 'x', 3, {}, []]) assert.equal(latestPriceOf(prices, dates), null);
+  for (const last of [null, '3.8', Number.NaN, Number.POSITIVE_INFINITY, undefined, {}]) {
+    assert.equal(latestPriceOf([1, 2, last], dates), null, String(last));
+  }
+  assert.equal(latestPriceOf([1, 2], dates), null);
+  assert.equal(latestPriceOf([1, 2, 3, 4], dates), null);
+  assert.equal(latestPriceOf([1, 2, 3], null), null);
+  assert.equal(latestPriceOf([1, 2, 3], ['2026-12-01', '2026-12-02', '']), null);
+  assert.equal(latestPriceOf([1, 2, 3], ['2026-12-01', '2026-12-02', 20261203]), null);
 });
 
 test('a malformed top level is an InvalidFundsDataError naming the field', () => {

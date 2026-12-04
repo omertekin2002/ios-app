@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import type { DetailRow as Row } from '../lib/contract-detail.ts';
 
-/** One label and value on the contract detail screen, read by VoiceOver as one element. */
+/** One label and value on a detail screen (contract or fund), read by VoiceOver as one element. */
 export function DetailRow({ row }: { row: Row }) {
   const { colors } = useTheme();
   return (
