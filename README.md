@@ -21,8 +21,12 @@ price source, each exactly as published (a missing value shows "—").
 
 **Funds** lists every TEFAS fund in fund-returns' live `funds.json`
 (`https://omertekin2002.github.io/fund-returns/data/funds.json`, about 1.7 MB, updated on weekdays
-around 10:15 Istanbul time), sorted by 1-year return (funds without one last): code, name, umbrella,
-risk and 1-year return, exactly as published. The file is downloaded only once the tab is first
+around 10:15 Istanbul time): code, name, umbrella, risk and one published return, exactly as
+published. A search field filters the list by fund code or name: case and Turkish letters are ignored
+(`deniz` finds `DENİZ`, `isik` finds `IŞIK`) and every word of the query must match; a query with no
+match says so. A picker chooses the return horizon (1 mo, 3 mo, 6 mo, YTD, 1 yr, 3 yr or 5 yr): the
+list sorts by that return, highest first and funds without one last, and each row shows it. The tab
+opens on every fund by 1-year return; the query and horizon last only until the app is closed. The file is downloaded only once the tab is first
 opened, so using only the board never fetches it. The tab opens on the last copy it saved,
 refreshes in the background and on pull to refresh, and says so when it is showing a saved copy
 because the refresh failed.
@@ -35,7 +39,7 @@ because the refresh failed.
   detail screen, on the root Stack.
 - `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner`,
   `SpotHeader`, `YieldCurve` (the board's yield curve, drawn with `react-native-svg`), `ContractRow`,
-  `DetailRow`, `FundRow`, `TabIcons`, and `MarketStatus` for the loading and error states).
+  `DetailRow`, `FundRow`, `HorizonPicker` (the Funds tab's return horizon), `TabIcons`, and `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
   refresh; `useMarketPreference`: the remembered market; `useFunds`: the Funds tab's data, loaded
@@ -57,7 +61,7 @@ because the refresh failed.
   `funds.test.ts`).
 - `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text, freshness,
   the loading/error/offline reducer every feed shares in `load-state.ts`, the board's view of it in
-  `market-state.ts`, the fund list's order, rows and view in `funds.ts`, which market the board shows in
+  `market-state.ts`, the fund list's search, return horizons, order, rows and view in `funds.ts`, which market the board shows in
   `market-select.ts`, the yield curve's points, scaling and spoken summary in `curve.ts`, and the
   detail screen's lookup and rows in `contract-detail.ts`).
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
