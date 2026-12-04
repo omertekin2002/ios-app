@@ -97,7 +97,8 @@ copy because the refresh failed.
   `scale.ts`, the yield curve's points, scaling and spoken summary in `curve.ts`, a fund's price
   chart layout (a line that breaks at missing prices) and spoken summary in `price-chart.ts`, the
   contract detail screen's lookup and rows in `contract-detail.ts`, and the fund detail screen's in
-  `fund-detail.ts`).
+  `fund-detail.ts`, and the live-feed contract check in `feed-contract.ts`).
+- `scripts/check-feeds.ts`: `npm run check:feeds`, the live-feed check the Feeds workflow runs.
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
   with `market.json` and `funds.json` answered from the committed fixtures, the browser clock fixed and other network
   requests blocked (`fixture.ts`); `serve.ts` serves `dist/` on 127.0.0.1 for it.
@@ -116,12 +117,30 @@ npm run doctor      # npx expo-doctor
 npm run export      # expo export -p ios -p web: iOS Hermes bundle and static web build in dist/
 npx playwright install chromium   # once
 npm run e2e         # Playwright on the web build in dist/ (run `npm run export` first)
+npm run check:feeds # download the live market.json and funds.json and check they still fit the readers
 npm start           # dev server (expo start)
 ```
 
 CI (`.github/workflows/ci.yml`) runs the same steps, then the e2e suite on the web build, on every pull
 request and on pushes to `main` and `agent/improvements`, and uploads the Playwright report when it
 fails. The web build exists only for headless tests; it is not a release target.
+
+The tests only use committed fixtures, so they stay green when a live feed changes shape. The Feeds
+workflow (`.github/workflows/feeds.yml`) covers that: on weekdays at 09:00 UTC (12:00 Istanbul,
+after fund-returns' morning run), on manual dispatch, and on pull requests that touch `src/data/`,
+`src/lib/feed-contract.ts`, `scripts/check-feeds.ts` or the workflow, it runs `npm run check:feeds`.
+That downloads both live files with the app's own fetches and runs them through its readers and
+`src/lib/feed-contract.ts`: `market.json` must be accepted (schema version 4), keep USD/TRY, EUR/TRY
+and XAU/TRY in `markets` and `market_order`, each with contracts and at least one published annual
+yield; `funds.json`, which has no schema version, must be accepted, list at least 800 funds with
+almost none skipped, and keep each field (1-month and 1-year return, risk, umbrella, size, latest
+price, price history) on at least a floor share of funds, set well below the live values, so a
+renamed key fails instead of showing "—" everywhere. It prints a report per feed with the measured
+numbers and each file's age (an old file is not a failure), and exits non-zero on any problem,
+saying whether a download failed (network, timeout, HTTP status) or the format changed.
+`FEEDS_MARKET_URL` and `FEEDS_FUNDS_URL` override the URLs. A failed scheduled run emails the
+owner. GitHub only runs scheduled workflows from the default branch, so the weekday runs start once
+the workflow is on `main`.
 
 ## Building for iOS
 
