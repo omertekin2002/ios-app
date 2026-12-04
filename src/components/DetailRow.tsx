@@ -1,0 +1,35 @@
+import { useTheme } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
+
+import type { DetailRow as Row } from '../lib/contract-detail.ts';
+
+/** One label and value on the contract detail screen, read by VoiceOver as one element. */
+export function DetailRow({ row }: { row: Row }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={[styles.row, { borderBottomColor: colors.border }]}
+      accessible
+      accessibilityLabel={row.accessibilityLabel}
+      testID={`detail-row-${row.key}`}>
+      <Text style={[styles.label, { color: colors.text }]}>{row.label}</Text>
+      <Text style={[styles.value, { color: colors.text }]} testID={`detail-value-${row.key}`}>
+        {row.value}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  label: { fontSize: 15, opacity: 0.7 },
+  value: { flexShrink: 1, fontSize: 17, fontWeight: '600', textAlign: 'right', fontVariant: ['tabular-nums'] },
+});

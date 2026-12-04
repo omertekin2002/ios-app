@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Vade",
+    "slug": "vade",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "vade",
+    "userInterfaceStyle": "automatic",
+    "platforms": [
+      "ios",
+      "web"
+    ],
+    "ios": {
+      "bundleIdentifier": "io.github.omertekin2002.vade",
+      "supportsTablet": false
+    },
+    "web": {
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

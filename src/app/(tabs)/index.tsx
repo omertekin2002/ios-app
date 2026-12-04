@@ -1,0 +1,78 @@
+import { useRouter, useTheme } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { FlatList, RefreshControl, StyleSheet, Text } from 'react-native';
+
+import { ContractRow } from '../../components/ContractRow.tsx';
+import { FreshnessBanner } from '../../components/FreshnessBanner.tsx';
+import { MarketError, MarketLoading } from '../../components/MarketStatus.tsx';
+import { MarketSwitcher } from '../../components/MarketSwitcher.tsx';
+import { SpotHeader } from '../../components/SpotHeader.tsx';
+import { YieldCurve } from '../../components/YieldCurve.tsx';
+import { useMarket } from '../../hooks/useMarket.tsx';
+import { useMarketPreference } from '../../hooks/useMarketPreference.ts';
+import { formatTimestamp } from '../../lib/format.ts';
+import { marketTabsOf, selectedMarketOf } from '../../lib/market-select.ts';
+import { freshnessBannerOf } from '../../lib/market-state.ts';
+
+export default function FuturesBoardScreen() {
+  const { colors } = useTheme();
+  const router = useRouter();
+  const { view, refresh, now } = useMarket();
+  const { preferredKey, loaded: preferenceLoaded, select } = useMarketPreference();
+  const [pulling, setPulling] = useState(false);
+
+  const onPull = useCallback(() => {
+    setPulling(true);
+    void refresh().then(() => setPulling(false));
+  }, [refresh]);
+
+  // The remembered market is read before the board shows, so it never opens on the wrong one first.
+  if (view.kind === 'loading' || (view.kind === 'board' && !preferenceLoaded)) {
+    return <MarketLoading />;
+  }
+
+  if (view.kind === 'error') {
+    return <MarketError message={view.message} onRetry={() => void refresh()} />;
+  }
+
+  const { snapshot } = view;
+  const market = selectedMarketOf(snapshot, preferredKey);
+  return (
+    <FlatList
+      contentInsetAdjustmentBehavior="automatic"
+      data={market.contracts}
+      keyExtractor={(contract) => contract.symbol}
+      renderItem={({ item }) => (
+        <ContractRow
+          contract={item}
+          priceDigits={market.priceDigits}
+          onPress={() =>
+            router.push({
+              pathname: '/contract/[market]/[symbol]',
+              params: { market: market.key, symbol: item.symbol },
+            })
+          }
+        />
+      )}
+      initialNumToRender={market.contracts.length}
+      refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
+      ListHeaderComponent={
+        <>
+          <MarketSwitcher tabs={marketTabsOf(snapshot, preferredKey)} onSelect={select} />
+          <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
+          <SpotHeader market={market} />
+          <YieldCurve market={market} />
+        </>
+      }
+      ListFooterComponent={
+        <Text style={[styles.caption, { color: colors.text }]} testID="data-caption">
+          Data from futuresyield, generated {formatTimestamp(snapshot.generatedAt)}.
+        </Text>
+      }
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  caption: { fontSize: 12, opacity: 0.6, paddingHorizontal: 20, paddingVertical: 16 },
+});
