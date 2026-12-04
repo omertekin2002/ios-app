@@ -2,8 +2,9 @@
  * The shared setup for every e2e spec: the app runs against the committed fixture, never the live
  * feed, with the browser clock fixed, and a test fails on any page error or console error.
  *
- * - `MARKET_URL` is answered with `src/data/market/fixtures/market.v4.json` (or aborted once a test
- *   calls `feed.goOffline()`); every other request that leaves the local web server is blocked.
+ * - `MARKET_URL` is answered with `src/data/market/fixtures/market.v4.json` and `FUNDS_URL` with
+ *   `src/data/funds/fixtures/funds.trimmed.json` (both aborted once a test calls `feed.goOffline()`);
+ *   every other request that leaves the local web server is blocked.
  * - `Date` is fixed with `page.clock` at `now` (by default 10 minutes after the fixture's
  *   `generated_at`, so the data is fresh); override it with `test.use({ now })`.
  * - `allowedConsoleErrors` lists the console errors a test expects, e.g. the browser's own
@@ -15,6 +16,8 @@ import path from 'node:path';
 
 import { test as base, expect } from '@playwright/test';
 
+import { FUNDS_URL } from '../src/data/funds/fetch.ts';
+import { parseFundsSnapshot } from '../src/data/funds/schema.ts';
 import { MARKET_URL } from '../src/data/market/fetch.ts';
 import { parseMarketSnapshot, type Market } from '../src/data/market/schema.ts';
 
@@ -27,6 +30,14 @@ const FIXTURE_BODY = readFileSync(
 
 /** The fixture as the app reads it, for expected values. */
 export const fixture = parseMarketSnapshot(JSON.parse(FIXTURE_BODY));
+
+const FUNDS_BODY = readFileSync(
+  path.join(__dirname, '..', 'src', 'data', 'funds', 'fixtures', 'funds.trimmed.json'),
+  'utf8',
+);
+
+/** The funds fixture as the app reads it, for expected values. */
+export const fundsFixture = parseFundsSnapshot(JSON.parse(FUNDS_BODY));
 
 export const MINUTE_MS = 60 * 1000;
 
@@ -41,10 +52,12 @@ export function marketOf(key: string): Market {
 }
 
 export type Feed = {
-  /** From now on, requests for `MARKET_URL` are aborted, as if the device were offline. */
+  /** From now on, requests for `MARKET_URL` and `FUNDS_URL` are aborted, as if the device were offline. */
   goOffline(): void;
   /** How many times the app requested `MARKET_URL`. */
   readonly requests: number;
+  /** How many times the app requested `FUNDS_URL`. */
+  readonly fundsRequests: number;
 };
 
 type Options = {
@@ -52,7 +65,7 @@ type Options = {
   now: number;
   /** Console errors this test expects; any other console error fails it. */
   allowedConsoleErrors: RegExp[];
-  /** Start with `MARKET_URL` aborted (no network from the first launch). */
+  /** Start with `MARKET_URL` and `FUNDS_URL` aborted (no network from the first launch). */
   startOffline: boolean;
 };
 
@@ -65,12 +78,15 @@ export const test = base.extend<Options & { feed: Feed; guard: void }>({
     const origin = new URL(baseURL ?? 'http://127.0.0.1').origin;
     let offline = startOffline;
     let requests = 0;
+    let fundsRequests = 0;
     await page.route('**/*', async (route) => {
       const url = route.request().url();
-      if (url === MARKET_URL) {
-        requests += 1;
+      if (url === MARKET_URL || url === FUNDS_URL) {
+        if (url === MARKET_URL) requests += 1;
+        else fundsRequests += 1;
         if (offline) return route.abort('internetdisconnected');
-        return route.fulfill({ status: 200, contentType: 'application/json', body: FIXTURE_BODY });
+        const body = url === MARKET_URL ? FIXTURE_BODY : FUNDS_BODY;
+        return route.fulfill({ status: 200, contentType: 'application/json', body });
       }
       if (new URL(url).origin === origin) return route.continue();
       return route.abort('blockedbyclient');
@@ -81,6 +97,9 @@ export const test = base.extend<Options & { feed: Feed; guard: void }>({
       },
       get requests() {
         return requests;
+      },
+      get fundsRequests() {
+        return fundsRequests;
       },
     });
   },

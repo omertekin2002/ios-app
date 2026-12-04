@@ -5,30 +5,29 @@
  * `MarketProvider` holds that state once, in the root layout, so the board and the contract detail
  * screen share one snapshot, one refresh at a time and one clock; `useMarket()` reads it.
  *
- * The rules live in the pure modules (`data/market/load.ts`, `lib/market-state.ts`); this module
- * only wires them to AsyncStorage, `fetch`, AppState and a clock.
+ * The rules live in the pure modules (`data/market/load.ts`, `lib/market-state.ts`) and the shared
+ * `useFeed`; this module only adds AsyncStorage, `fetch`, AppState and a clock.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
-import { loadCachedMarket, refreshMarket, type MarketSources } from '../data/market/load.ts';
+import { loadCachedMarket, refreshMarket, type MarketLoadError, type MarketSources } from '../data/market/load.ts';
+import type { MarketSnapshot } from '../data/market/schema.ts';
 import { initialMarketState, marketReducer, marketViewOf, type MarketView } from '../lib/market-state.ts';
+import { useFeed, type FeedSource } from './useFeed.ts';
 
 const sources: MarketSources = {
   fetch: (url, init) => fetch(url, init),
   storage: AsyncStorage,
+};
+
+const marketFeed: FeedSource<MarketSnapshot, MarketLoadError> = {
+  reducer: marketReducer,
+  initialState: initialMarketState,
+  loadCached: () => loadCachedMarket(sources),
+  refresh: () => refreshMarket(sources),
 };
 
 /** How often the shown age ("12 min ago") is recomputed. */
@@ -43,38 +42,11 @@ export type UseMarket = {
 };
 
 function useMarketSource(): UseMarket {
-  const [state, dispatch] = useReducer(marketReducer, initialMarketState);
+  const { state, refresh } = useFeed(marketFeed);
   const [now, setNow] = useState(() => Date.now());
-  const inFlight = useRef<Promise<void> | null>(null);
 
-  const refresh = useCallback((): Promise<void> => {
-    if (inFlight.current !== null) return inFlight.current;
-    dispatch({ type: 'refresh-started' });
-    const run = refreshMarket(sources).then((outcome) => {
-      dispatch(
-        outcome.ok
-          ? { type: 'refresh-succeeded', snapshot: outcome.snapshot }
-          : { type: 'refresh-failed', error: outcome.error },
-      );
-      setNow(Date.now());
-      inFlight.current = null;
-    });
-    inFlight.current = run;
-    return run;
-  }, []);
-
-  // Launch: the cache before the network.
-  useEffect(() => {
-    let mounted = true;
-    void loadCachedMarket(sources).then((cached) => {
-      if (!mounted) return;
-      dispatch({ type: 'cache-read', cached });
-      void refresh();
-    });
-    return () => {
-      mounted = false;
-    };
-  }, [refresh]);
+  // Recompute the shown age whenever the data or the load state changes (e.g. a refresh ends).
+  useEffect(() => setNow(Date.now()), [state]);
 
   // Back from the background: refresh.
   useEffect(() => {

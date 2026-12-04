@@ -2,17 +2,17 @@ import { useRouter, useTheme } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text } from 'react-native';
 
-import { ContractRow } from '../components/ContractRow.tsx';
-import { FreshnessBanner } from '../components/FreshnessBanner.tsx';
-import { MarketError, MarketLoading } from '../components/MarketStatus.tsx';
-import { MarketSwitcher } from '../components/MarketSwitcher.tsx';
-import { SpotHeader } from '../components/SpotHeader.tsx';
-import { YieldCurve } from '../components/YieldCurve.tsx';
-import { useMarket } from '../hooks/useMarket.tsx';
-import { useMarketPreference } from '../hooks/useMarketPreference.ts';
-import { formatTimestamp } from '../lib/format.ts';
-import { marketTabsOf, selectedMarketOf } from '../lib/market-select.ts';
-import { freshnessBannerOf } from '../lib/market-state.ts';
+import { ContractRow } from '../../components/ContractRow.tsx';
+import { FreshnessBanner } from '../../components/FreshnessBanner.tsx';
+import { MarketError, MarketLoading } from '../../components/MarketStatus.tsx';
+import { MarketSwitcher } from '../../components/MarketSwitcher.tsx';
+import { SpotHeader } from '../../components/SpotHeader.tsx';
+import { YieldCurve } from '../../components/YieldCurve.tsx';
+import { useMarket } from '../../hooks/useMarket.tsx';
+import { useMarketPreference } from '../../hooks/useMarketPreference.ts';
+import { formatTimestamp } from '../../lib/format.ts';
+import { marketTabsOf, selectedMarketOf } from '../../lib/market-select.ts';
+import { freshnessBannerOf } from '../../lib/market-state.ts';
 
 export default function FuturesBoardScreen() {
   const { colors } = useTheme();

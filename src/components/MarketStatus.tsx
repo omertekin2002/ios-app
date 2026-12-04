@@ -1,11 +1,11 @@
 import { useTheme } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-/** Shown while there is no market data yet (no cache, first fetch running). */
-export function MarketLoading() {
+/** Shown while there is no data yet (no cache, first fetch running). */
+export function MarketLoading({ label = 'Loading market data', testID = 'market-loading' }) {
   return (
-    <View style={styles.centered} testID="market-loading">
-      <ActivityIndicator accessibilityLabel="Loading market data" />
+    <View style={styles.centered} testID={testID}>
+      <ActivityIndicator accessibilityLabel={label} />
     </View>
   );
 }

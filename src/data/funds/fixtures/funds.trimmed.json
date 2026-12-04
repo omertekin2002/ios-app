@@ -1,0 +1,291 @@
+{
+  "fetchedAt": "2026-12-03T07:15:32Z",
+  "source": "https://www.tefas.gov.tr/tr/fon-getirileri?fundType=YAT",
+  "fundType": "YAT",
+  "fundCount": 1078,
+  "priceDates": [
+    "2026-11-27",
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-03"
+  ],
+  "funds": [
+    {
+      "code": "AAL",
+      "name": "ATA PORTFÖY PARA PİYASASI (TL) FONU",
+      "umbrella": "Para Piyasası Şemsiye Fonu",
+      "risk": 1,
+      "returns": {
+        "1m": 1.362,
+        "3m": 7.5959,
+        "6m": 15.3091,
+        "1y": 39.1071,
+        "ytd": 34.789,
+        "3y": 242.1994,
+        "5y": 414.9598
+      },
+      "size": 1097694261.28,
+      "prices": [
+        3.784365,
+        3.792112,
+        3.795529,
+        3.799542,
+        3.803447
+      ]
+    },
+    {
+      "code": "AES",
+      "name": "AK PORTFÖY PETROL YABANCI BYF FON SEPETİ FONU",
+      "umbrella": "Fon Sepeti Şemsiye Fonu",
+      "risk": 7,
+      "returns": {
+        "1m": 0.0,
+        "3m": 0.0,
+        "6m": 0.0,
+        "1y": 0.0,
+        "ytd": 0.0,
+        "3y": 0.0,
+        "5y": 0.0
+      },
+      "size": 1321720264.13,
+      "prices": [
+        0.200535,
+        0.204578,
+        0.205584,
+        0.205111,
+        null
+      ]
+    },
+    {
+      "code": "AFO",
+      "name": "AK PORTFÖY ALTIN FONU",
+      "umbrella": "Kıymetli Madenler Şemsiye Fonu",
+      "risk": 6,
+      "returns": {
+        "1m": -4.0736,
+        "3m": -9.963,
+        "6m": -10.3877,
+        "1y": 1.5225,
+        "ytd": -3.1535,
+        "3y": 186.6732,
+        "5y": 602.7316
+      },
+      "size": 16023622094.86,
+      "prices": [
+        1.173972,
+        1.189679,
+        1.189434,
+        1.184531,
+        1.1821
+      ]
+    },
+    {
+      "code": "AHU",
+      "name": "ATLAS PORTFÖY BİRİNCİ ÖZEL SEKTÖR BORÇLANMA ARAÇLARI FONU",
+      "umbrella": "Borçlanma Araçları Şemsiye Fonu",
+      "risk": 1,
+      "returns": {
+        "1m": -3.195,
+        "3m": 1.8389,
+        "6m": 11.4773,
+        "1y": 33.4068,
+        "ytd": 29.7035,
+        "3y": 225.6368,
+        "5y": 460.6881
+      },
+      "size": 78086060.71,
+      "prices": [
+        11.661623,
+        11.684641,
+        11.708595,
+        11.717342,
+        11.728087
+      ]
+    },
+    {
+      "code": "AIS",
+      "name": "AK PORTFÖY PARA PİYASASI KATILIM FONU",
+      "umbrella": "Katılım Şemsiye Fonu",
+      "risk": 1,
+      "returns": {
+        "1m": 2.9631,
+        "3m": 9.2673,
+        "6m": 20.5118,
+        "1y": 45.6233,
+        "ytd": 41.2172,
+        "3y": 221.3408,
+        "5y": 399.5593
+      },
+      "size": 11096648892.35,
+      "prices": [
+        0.11831,
+        0.118673,
+        0.11877,
+        0.118896,
+        0.119015
+      ]
+    },
+    {
+      "code": "AJK",
+      "name": "AK PORTFÖY 0-5 YIL VADELİ SERBEST (DÖVİZ) FON",
+      "umbrella": "Serbest Şemsiye Fonu",
+      "risk": null,
+      "returns": {
+        "1m": 1.9488,
+        "3m": 5.8771,
+        "6m": 12.2549,
+        "1y": 23.7235,
+        "ytd": 21.8063,
+        "3y": 85.1196,
+        "5y": 328.991
+      },
+      "size": 136464755.89,
+      "prices": [
+        68.670061,
+        68.702101,
+        68.887186,
+        68.91622,
+        68.930367
+      ]
+    },
+    {
+      "code": "BAG",
+      "name": "BULLS PORTFÖY ATAK DEĞIŞKEN FON",
+      "umbrella": "Değişken Şemsiye Fonu",
+      "risk": 4,
+      "returns": {
+        "1m": 4.0807,
+        "3m": -2.4722,
+        "6m": 2.6967,
+        "1y": null,
+        "ytd": null,
+        "3y": null,
+        "5y": null
+      },
+      "size": 17762347.68,
+      "prices": [
+        1.028822,
+        1.031442,
+        1.031731,
+        1.032537,
+        1.033446
+      ]
+    },
+    {
+      "code": "BIY",
+      "name": "AZİMUT PORTFÖY BIST 100 DIŞI ŞİRKETLER HİSSE SENEDİ FONU (HİSSE SENEDİ YOĞUN FON)",
+      "umbrella": "Hisse Senedi Şemsiye Fonu",
+      "risk": null,
+      "returns": {
+        "1m": 8.2453,
+        "3m": -42.8138,
+        "6m": -40.6641,
+        "1y": -22.4792,
+        "ytd": -24.434,
+        "3y": null,
+        "5y": null
+      },
+      "size": 3743890.25,
+      "prices": [
+        0.734521,
+        0.776418,
+        0.779939,
+        0.78138,
+        0.782065
+      ]
+    },
+    {
+      "code": "BPV",
+      "name": "BTCTURK PORTFÖY PARA PİYASASI (TL) FONU",
+      "umbrella": "Para Piyasası Şemsiye Fonu",
+      "risk": 1,
+      "returns": {
+        "1m": 2.7678,
+        "3m": null,
+        "6m": null,
+        "1y": null,
+        "ytd": null,
+        "3y": null,
+        "5y": null
+      },
+      "size": 94365118.47,
+      "prices": [
+        1.071963,
+        1.074206,
+        1.075502,
+        1.07632,
+        1.07753
+      ]
+    },
+    {
+      "code": "DHV",
+      "name": "DENİZ PORTFÖY BİRİNCİ HİSSE SENEDİ SERBEST (TL) FON (HİSSE SENEDİ YOĞUN FON)",
+      "umbrella": "Serbest Şemsiye Fonu",
+      "risk": 7,
+      "returns": {
+        "1m": 8.0832,
+        "3m": -16.6602,
+        "6m": -25.8382,
+        "1y": 104.41,
+        "ytd": 69.558,
+        "3y": null,
+        "5y": null
+      },
+      "size": 337313813.68,
+      "prices": [
+        2.099644,
+        2.094709,
+        2.095011,
+        2.088492,
+        2.070034
+      ]
+    },
+    {
+      "code": "IJB",
+      "name": "İŞ PORTFÖY DİJİTAL OYUN SEKTÖRÜ KARMA FON",
+      "umbrella": "Karma Şemsiye Fonu",
+      "risk": 6,
+      "returns": {
+        "1m": 7.5751,
+        "3m": 7.5197,
+        "6m": 17.4617,
+        "1y": 18.8608,
+        "ytd": 20.187,
+        "3y": 170.9911,
+        "5y": 390.0973
+      },
+      "size": 197526396.45,
+      "prices": [
+        6.94888,
+        7.056908,
+        7.07715,
+        7.079609,
+        7.090738
+      ]
+    },
+    {
+      "code": "PTO",
+      "name": "PARDUS PORTFÖY TEMETTÜ ÖDEYEN ŞİRKETLER HİSSE SENEDİ FONU (HİSSE SENEDİ YOĞUN FON)",
+      "umbrella": "Hisse Senedi Şemsiye Fonu",
+      "risk": 6,
+      "returns": {
+        "1m": 0.9575,
+        "3m": 2.5785,
+        "6m": 24.6449,
+        "1y": 69.4288,
+        "ytd": 66.9246,
+        "3y": null,
+        "5y": null
+      },
+      "size": 94229606.53,
+      "prices": [
+        1.851729,
+        1.880226,
+        1.886474,
+        1.895052,
+        1.893736
+      ]
+    }
+  ]
+}
