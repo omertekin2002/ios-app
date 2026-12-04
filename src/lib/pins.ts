@@ -1,5 +1,5 @@
 /**
- * Pinned funds: the Funds tab's Pinned section and the detail screen's pin button.
+ * Pinned funds: the Funds tab's Pinned section, and the pin button both detail screens share.
  *
  * Pure module: no React Native imports, so `node --test` can run it directly.
  * Values are shown as published; the rows are the main list's rows (`fundRowOf`), in its order.
@@ -54,20 +54,20 @@ export function pinnedRowsOf(
   return rows;
 }
 
-/** The detail screen's pin button for a fund. */
+/** A detail screen's pin button, for a fund (`AAL`) or a contract (`USDTRYZ2026`). */
 export type PinButton = {
   /** "★" when pinned, "☆" when not. */
   icon: string;
   /** "Unpin AAL" when pinned, "Pin AAL" when not; what VoiceOver speaks. */
   accessibilityLabel: string;
-  /** Whether the fund is pinned: the button's selected state. */
+  /** Whether it is pinned: the button's selected state. */
   selected: boolean;
 };
 
-export function pinButtonOf(code: string, pinned: boolean): PinButton {
+export function pinButtonOf(name: string, pinned: boolean): PinButton {
   return {
     icon: pinned ? '★' : '☆',
-    accessibilityLabel: `${pinned ? 'Unpin' : 'Pin'} ${code}`,
+    accessibilityLabel: `${pinned ? 'Unpin' : 'Pin'} ${name}`,
     selected: pinned,
   };
 }

@@ -17,7 +17,14 @@ available contract with a published annual yield, by days to maturity, labelled 
 highest yield and the first and last maturity.
 Tapping a contract opens its detail screen: last price, change, bid, ask, premium, annualized
 premium, daily, monthly and annual yield, maturity date, days to maturity, status, update time and
-price source, each exactly as published (a missing value shows "—").
+price source, each exactly as published (a missing value shows "—"). A star in its header pins the
+contract (or unpins it); pins are saved on the device (`vade.contracts.pins.v1`, each a market key plus
+the contract's published symbol, e.g. `USDTRY` + `USDTRYZ2026`) and survive a relaunch. When the chosen
+market has at least one pin, a "Pinned" section above its contract list (headed "All contracts") shows
+those contracts with the same rows as the list, in the file's order; pins of other markets show when you
+switch to them. A pinned symbol the current file doesn't list (an expired or dropped contract) stays
+pinned, shows as "No longer listed" and opens the "This contract is no longer listed." screen, whose
+star can unpin it. A market with no pins shows the board as before.
 
 **Funds** lists every TEFAS fund in fund-returns' live `funds.json`
 (`https://omertekin2002.github.io/fund-returns/data/funds.json`, about 1.7 MB, updated on weekdays
@@ -61,30 +68,34 @@ copy because the refresh failed.
 ## Layout
 
 - `src/app/`: Expo Router screens: `_layout.tsx` is the root Stack and mounts `MarketProvider`,
-  `FundsProvider` and `PinsProvider`; `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at
+  `FundsProvider`, `PinsProvider` and `ContractPinsProvider`; `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at
   `/`) and `(tabs)/funds.tsx` the fund list (at `/funds`); `contract/[market]/[symbol].tsx` is a
-  contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`, with the pin star in its
-  header), both on the root Stack.
+  contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`), both on the root Stack and
+  both with the pin star in their header.
 - `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner` (the
   board's and the fund screens' freshness banner),
   `SpotHeader`, `YieldCurve` (the board's yield curve, drawn with `react-native-svg`), `PriceChart`
   (a fund's price history, drawn the same way), `ContractRow`,
   `DetailRow` (a detail screen's row), `FundRow`, `PinnedFunds` (the Funds tab's Pinned section),
-  `PinButton` (the fund detail screen's star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
+  `PinnedContracts` (the board's), `PinnedSection` (the headers and the "No longer listed" row both
+  share), `PinButton` (the detail screens' star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
   tab's fund type and risk chips), `TabIcons`, and `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
   refresh; `useMarketPreference`: the remembered market; `useFunds.tsx`: the fund data, held once in
   `FundsProvider` for the Funds tab and the fund detail screen, loaded only when one of them
   first opens, and refreshed on return to the foreground (AppState) only after that; `usePins.tsx`: the
-  pinned funds, held once in `PinsProvider` so a star toggled on the detail screen shows on the list
-  after Back, reading only their own key and never `funds.json`; `useFeed`: the cache-then-refresh wiring both share).
+  pinned funds and contracts, held once in `PinsProvider` and `ContractPinsProvider` so a star toggled
+  on a detail screen shows on its tab after Back, each reading only its own key and never `funds.json`
+  or `market.json`; `useFeed`: the cache-then-refresh wiring both share).
 - `src/data/http.ts`: the download every feed shares: a 10 s timeout and the typed network, timeout
   and HTTP errors.
 - `src/data/market/`: futuresyield's `market.json`: the typed reader (`schema.ts`, schema version 4),
   the fetch with a 10 s timeout and typed errors (`fetch.ts`, which holds the URL), the offline cache
-  (`cache.ts`, a versioned AsyncStorage key), one refresh (`load.ts`) and the market the user chose
-  (`preference.ts`, its own versioned key). `fixtures/market.v4.json` is a copy of
+  (`cache.ts`, a versioned AsyncStorage key), one refresh (`load.ts`), the market the user chose
+  (`preference.ts`, its own versioned key) and the pinned contracts (`contract-pins.ts`, key
+  `vade.contracts.pins.v1`, `{ market, symbol }` pairs, each once, oldest pin first; a corrupt or
+  unreadable entry reads as no pins and a refused write keeps the pin for the session). `fixtures/market.v4.json` is a copy of
   `https://omertekin2002.github.io/futuresyield/data/market.json` used by tests only; the app never
   shows it.
 - `src/data/funds/`: fund-returns' `funds.json`, mirroring `src/data/market/`: the reader
@@ -108,7 +119,8 @@ copy because the refresh failed.
   `scale.ts`, the yield curve's points, scaling and spoken summary in `curve.ts`, a fund's price
   chart layout (a line that breaks at missing prices) and spoken summary in `price-chart.ts`, the
   contract detail screen's lookup and rows in `contract-detail.ts`, and the fund detail screen's in
-  `fund-detail.ts`, the Pinned section's rows and the pin button's text in `pins.ts`, and the live-feed contract check in `feed-contract.ts`).
+  `fund-detail.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
+  section's rows in `contract-pins.ts`, and the live-feed contract check in `feed-contract.ts`).
 - `scripts/check-feeds.ts`: `npm run check:feeds`, the live-feed check the Feeds workflow runs.
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
   with `market.json` and `funds.json` answered from the committed fixtures, the browser clock fixed and other network

@@ -5,10 +5,19 @@ import type { Contract } from '../data/market/schema.ts';
 import { contractAccessibilityLabel, isAvailable } from '../lib/board.ts';
 import { formatDays, formatPercent, formatPrice } from '../lib/format.ts';
 
-type Props = { contract: Contract; priceDigits: number; onPress: () => void };
+type Props = {
+  contract: Contract;
+  priceDigits: number;
+  onPress: () => void;
+  /** `contract-row` in the full list; the Pinned section passes its own. */
+  testID?: string;
+};
 
-/** One contract on the board; pressing it opens the contract's detail screen. */
-export function ContractRow({ contract, priceDigits, onPress }: Props) {
+/**
+ * One contract on the board (the full list or the Pinned section); pressing it opens the contract's
+ * detail screen.
+ */
+export function ContractRow({ contract, priceDigits, onPress, testID = 'contract-row' }: Props) {
   const { colors } = useTheme();
   const available = isAvailable(contract);
   return (
@@ -22,7 +31,7 @@ export function ContractRow({ contract, priceDigits, onPress }: Props) {
       accessibilityRole="button"
       accessibilityLabel={contractAccessibilityLabel(contract, priceDigits)}
       accessibilityHint="Shows contract details"
-      testID="contract-row">
+      testID={testID}>
       <View style={styles.left}>
         <View style={styles.labelLine}>
           <Text style={[styles.label, { color: colors.text }]} testID="contract-label">
