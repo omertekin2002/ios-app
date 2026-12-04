@@ -3,10 +3,12 @@ import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DetailRow } from '../../components/DetailRow.tsx';
+import { FreshnessBanner } from '../../components/FreshnessBanner.tsx';
 import { MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
 import { PriceChart } from '../../components/PriceChart.tsx';
 import { useFunds } from '../../hooks/useFunds.tsx';
 import { formatTimestamp } from '../../lib/format.ts';
+import { fundsFreshnessBannerOf } from '../../lib/funds-freshness.ts';
 import {
   findFund,
   FUND_NO_LONGER_LISTED,
@@ -25,7 +27,7 @@ export default function FundDetailScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ code: string }>();
   // The same snapshot as the Funds tab: opening a fund from the list downloads nothing.
-  const { view, refresh } = useFunds();
+  const { view, refresh, now } = useFunds();
   const [pulling, setPulling] = useState(false);
 
   const onPull = useCallback(() => {
@@ -77,11 +79,7 @@ export default function FundDetailScreen() {
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
       testID="fund-detail">
       <Stack.Screen options={{ title: fundDetailTitle(fund) }} />
-      {view.notice === null ? null : (
-        <Text style={[styles.notice, { color: colors.text }]} testID="fund-detail-notice">
-          {view.notice}
-        </Text>
-      )}
+      <FreshnessBanner banner={fundsFreshnessBannerOf(snapshot.fetchedAt, view.notice, now)} />
       <View style={styles.header} accessible accessibilityLabel={header.accessibilityLabel} testID="fund-detail-header">
         <Text style={[styles.name, { color: colors.text }]} testID="fund-detail-name">
           {header.name}
@@ -103,7 +101,6 @@ export default function FundDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  notice: { fontSize: 13, opacity: 0.8, paddingHorizontal: 20, paddingTop: 8 },
   header: { gap: 4, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12 },
   name: { fontSize: 17, fontWeight: '600' },
   secondary: { fontSize: 13, opacity: 0.6 },

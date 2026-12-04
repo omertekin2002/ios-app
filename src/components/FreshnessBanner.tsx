@@ -1,7 +1,7 @@
 import { useTheme } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
-import type { FreshnessBanner as Banner } from '../lib/market-state.ts';
+import type { FreshnessBanner as Banner } from '../lib/freshness.ts';
 import { toneColor } from './colors.ts';
 
 /** How old the shown data is, whether that is expected, and whether the last refresh failed. */

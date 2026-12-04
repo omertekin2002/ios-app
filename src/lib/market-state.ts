@@ -10,7 +10,7 @@
 import { isOlderSnapshot } from '../data/market/cache.ts';
 import type { MarketLoadError } from '../data/market/load.ts';
 import { UnsupportedSchemaError, type MarketSnapshot } from '../data/market/schema.ts';
-import { freshnessOf, type FreshnessTone } from './freshness.ts';
+import { freshnessBanner, freshnessOf, type FreshnessBanner, type FreshnessTone } from './freshness.ts';
 import {
   createLoadReducer,
   initialLoadState,
@@ -79,16 +79,7 @@ const TONE_SENTENCES: Record<FreshnessTone, string> = {
   closed: 'The market is closed.',
 };
 
-export type FreshnessBanner = {
-  tone: FreshnessTone;
-  /** "Up to date", "Delayed" or "Market closed". */
-  label: string;
-  /** "Updated 12 min ago". */
-  age: string;
-  notice: string | null;
-  /** Everything above as one sentence for VoiceOver. */
-  accessibilityLabel: string;
-};
+export type { FreshnessBanner };
 
 export function freshnessBannerOf(
   snapshot: MarketSnapshot,
@@ -96,14 +87,5 @@ export function freshnessBannerOf(
   now: Date | number,
 ): FreshnessBanner {
   const { tone, ageText } = freshnessOf(snapshot.generatedAt, snapshot.refreshIntervalMinutes, now);
-  const label = TONE_LABELS[tone];
-  const age = ageText === 'age unknown' ? 'Update time unknown' : `Updated ${ageText}`;
-  const sentence = `${TONE_SENTENCES[tone]} ${age}.`;
-  return {
-    tone,
-    label,
-    age,
-    notice,
-    accessibilityLabel: notice === null ? sentence : `${sentence} ${notice}`,
-  };
+  return freshnessBanner(tone, TONE_LABELS[tone], TONE_SENTENCES[tone], ageText, notice);
 }

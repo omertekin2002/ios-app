@@ -55,7 +55,7 @@ test.describe('offline', () => {
 
     feed.goOffline();
     await page.reload();
-    await expect(page.getByTestId('funds-notice')).toHaveText(OFFLINE_NOTICE);
+    await expect(page.getByTestId('freshness-notice')).toHaveText(OFFLINE_NOTICE);
     await expect(page.getByTestId('fund-row')).toHaveCount(fundsFixture.funds.length);
   });
 
