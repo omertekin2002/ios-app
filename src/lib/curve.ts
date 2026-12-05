@@ -231,6 +231,9 @@ export type CurveReadout = { text: string; accessibilityLabel: string };
 /** Shown in the read-out line while no contract on the curve is selected. */
 export const CURVE_READOUT_HINT = 'Tap the curve to read a contract';
 
+/** VoiceOver's hint for the board's curves, which a swipe up or down steps through. */
+export const CURVE_STEP_HINT = 'Swipe up or down to read each contract';
+
 /**
  * The read-out for a selected point, from published values only, formatted as the board's rows
  * format them: "USDTRYZ2026 · 35.44% · 30 days".

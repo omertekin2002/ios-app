@@ -77,9 +77,10 @@ test('shows the hint until a day is selected, then the published date and price 
   await expect(page.getByTestId('price-readout')).toHaveText('3 Dec 2026 · 3.803447');
   await expect(page.getByTestId('detail-value-latest-price')).toHaveText('3.803447 on 2026-12-03');
 
-  // The chart keeps its one-sentence label, and the read-out is plain text, not a button.
+  // The chart keeps its one-sentence label (now on an adjustable element, a slider on the web), and
+  // the read-out is plain text, not a button.
   const fund = findFund(fundsFixture, 'AAL')!;
-  await expect(page.getByTestId('price-chart')).toHaveAttribute('role', 'img');
+  await expect(page.getByTestId('price-chart')).toHaveAttribute('role', 'slider');
   await expect(page.getByTestId('price-chart')).toHaveAttribute('aria-label', priceChartAccessibilityLabel(fund.priceHistory));
   await expect(page.getByTestId('price-readout')).not.toHaveAttribute('role', 'button');
 });

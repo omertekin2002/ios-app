@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { nearestPointAt, TAP_SLOP, touchKindAfterMove } from './chart-touch.ts';
+import { nearestPointAt, steppedKey, TAP_SLOP, touchKindAfterMove } from './chart-touch.ts';
 import { nearestPointAt as curveNearestPointAt } from './curve.ts';
 import { priceChartLayout } from './price-chart.ts';
 
@@ -94,4 +94,81 @@ test('past the slop, a mostly horizontal move scrubs and a mostly vertical one s
 test('the slop can be set per chart', () => {
   assert.equal(touchKindAfterMove(10, 0, 12), 'tap');
   assert.equal(touchKindAfterMove(13, 0, 12), 'scrub');
+});
+
+// --- stepping (VoiceOver's swipe up or down) ---
+
+test('steppedKey moves one point forward or back from the selected one', () => {
+  const keys = ['A', 'B', 'C', 'D'];
+  assert.equal(steppedKey(keys, 'A', 'next'), 'B');
+  assert.equal(steppedKey(keys, 'B', 'next'), 'C');
+  assert.equal(steppedKey(keys, 'C', 'previous'), 'B');
+  assert.equal(steppedKey(keys, 'D', 'previous'), 'C');
+});
+
+test('steppedKey starts from the first point going forward and the last going back', () => {
+  const keys = ['A', 'B', 'C'];
+  assert.equal(steppedKey(keys, null, 'next'), 'A');
+  assert.equal(steppedKey(keys, null, 'previous'), 'C');
+});
+
+test('steppedKey stays on the end point at either end of the chart', () => {
+  const keys = ['A', 'B', 'C'];
+  assert.equal(steppedKey(keys, 'C', 'next'), 'C');
+  assert.equal(steppedKey(keys, 'A', 'previous'), 'A');
+  // Stepping on from an end keeps returning it.
+  let key: string | null = null;
+  for (let i = 0; i < 10; i += 1) key = steppedKey(keys, key, 'next');
+  assert.equal(key, 'C');
+  for (let i = 0; i < 10; i += 1) key = steppedKey(keys, key, 'previous');
+  assert.equal(key, 'A');
+});
+
+test('steppedKey treats a selection no longer among the points as no selection', () => {
+  const keys = ['A', 'B', 'C'];
+  assert.equal(steppedKey(keys, 'gone', 'next'), 'A');
+  assert.equal(steppedKey(keys, 'gone', 'previous'), 'C');
+});
+
+test('steppedKey on one point always gives it, and with no points gives null', () => {
+  for (const selected of [null, 'A', 'gone']) {
+    assert.equal(steppedKey(['A'], selected, 'next'), 'A');
+    assert.equal(steppedKey(['A'], selected, 'previous'), 'A');
+    assert.equal(steppedKey([], selected, 'next'), null);
+    assert.equal(steppedKey([], selected, 'previous'), null);
+  }
+});
+
+test('steppedKey on a price chart steps over days with a missing price', () => {
+  // Days 1–7, with days 3, 4 and 7 missing: only the published days are drawn points.
+  const series = [1, 2, null, null, 5, 6, null].map((price, i) => ({ date: `2026-12-0${i + 1}`, price }));
+  const layout = priceChartLayout(series, { width: 410, height: 160, padding: { top: 10, right: 10, bottom: 24, left: 0 } });
+  const keys = layout.points.map((point) => point.date);
+  const walk = (start: string | null, direction: 'next' | 'previous') => {
+    const seen: string[] = [];
+    let key = start;
+    for (let i = 0; i < keys.length + 2; i += 1) {
+      key = steppedKey(keys, key, direction);
+      if (key !== null) seen.push(key);
+    }
+    return seen;
+  };
+  assert.deepEqual(walk(null, 'next'), [
+    '2026-12-01',
+    '2026-12-02',
+    '2026-12-05',
+    '2026-12-06',
+    '2026-12-06',
+    '2026-12-06',
+  ]);
+  assert.deepEqual(walk(null, 'previous'), [
+    '2026-12-06',
+    '2026-12-05',
+    '2026-12-02',
+    '2026-12-01',
+    '2026-12-01',
+    '2026-12-01',
+  ]);
+  assert.equal(steppedKey(keys, '2026-12-02', 'next'), '2026-12-05');
+  assert.equal(steppedKey(keys, '2026-12-05', 'previous'), '2026-12-02');
 });

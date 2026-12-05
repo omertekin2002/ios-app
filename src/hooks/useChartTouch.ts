@@ -1,7 +1,7 @@
 import { useRef } from 'react';
-import type { GestureResponderEvent, ViewProps } from 'react-native';
+import type { AccessibilityActionEvent, GestureResponderEvent, ViewProps } from 'react-native';
 
-import { touchKindAfterMove, type TouchKind } from '../lib/chart-touch.ts';
+import { steppedKey, touchKindAfterMove, type TouchKind } from '../lib/chart-touch.ts';
 
 /** What a chart remembers about the touch in progress. */
 type Touch = {
@@ -83,5 +83,70 @@ export function useChartTouch({ keyAt, selectedKey, onSelect }: ChartTouchOption
     onResponderRelease,
     onResponderTerminate,
     onResponderTerminationRequest: () => true,
+  };
+}
+
+export type ChartAdjustableOptions = {
+  /** The chart's one-sentence summary, which VoiceOver reads as its label. */
+  label: string;
+  /** How to use it, e.g. "Swipe up or down to read each contract". */
+  hint: string;
+  /** The drawn points' keys in x order: the only points a swipe can step onto. */
+  keys: readonly string[];
+  /** The selected point's key, or `null` with nothing selected. */
+  selectedKey: string | null;
+  /** The selected point's read-out, which VoiceOver reads as the value; `null` with none. */
+  valueText: string | null;
+  /** Selects a point by its key: the same selection a touch makes. */
+  onSelect: (key: string) => void;
+};
+
+export type ChartAdjustableProps = Pick<
+  ViewProps,
+  | 'accessible'
+  | 'accessibilityRole'
+  | 'accessibilityLabel'
+  | 'accessibilityHint'
+  | 'accessibilityValue'
+  | 'aria-valuetext'
+  | 'accessibilityActions'
+  | 'onAccessibilityAction'
+>;
+
+const STEP_ACTIONS = [{ name: 'increment' }, { name: 'decrement' }] as const;
+
+/**
+ * The accessibility props that make a chart one adjustable VoiceOver element, shared by the
+ * board's curves and a fund's price chart: VoiceOver reads the chart's summary as the label and the
+ * selected point's read-out as the value, and a swipe up or down (`increment` / `decrement`) steps
+ * to the next or previous drawn point, through the same selection a touch makes, so the guide line,
+ * dot and read-out line follow along.
+ */
+export function chartAdjustableProps({
+  label,
+  hint,
+  keys,
+  selectedKey,
+  valueText,
+  onSelect,
+}: ChartAdjustableOptions): ChartAdjustableProps {
+  const onAccessibilityAction = (event: AccessibilityActionEvent) => {
+    const { actionName } = event.nativeEvent;
+    if (actionName !== 'increment' && actionName !== 'decrement') return;
+    const key = steppedKey(keys, selectedKey, actionName === 'increment' ? 'next' : 'previous');
+    if (key !== null && key !== selectedKey) onSelect(key);
+  };
+  const value = valueText ?? undefined;
+  return {
+    accessible: true,
+    accessibilityRole: 'adjustable',
+    accessibilityLabel: label,
+    accessibilityHint: hint,
+    // Native reads the object; React Native Web reads only the `aria-valuetext` prop. Both carry
+    // the same text, and neither is set with nothing selected.
+    accessibilityValue: value === undefined ? undefined : { text: value },
+    'aria-valuetext': value,
+    accessibilityActions: STEP_ACTIONS,
+    onAccessibilityAction,
   };
 }
