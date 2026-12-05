@@ -65,23 +65,59 @@ function text(value: string | null): string {
   return value === null || value === '' ? MISSING : value;
 }
 
-/** Every row the detail screen shows, in order. Prices use the market's `priceDigits`. */
-export function contractDetailRows(contract: Contract, market: Market): DetailRow[] {
+/** A group of rows under a visible heading that VoiceOver's rotor can jump to. */
+export type DetailGroup = {
+  /** Stable id for React keys and test ids, e.g. `prices`. */
+  key: string;
+  /** e.g. "Prices". */
+  heading: string;
+  rows: DetailRow[];
+};
+
+/**
+ * The detail screen's rows in their groups, in order: "Prices" (last price to annualized premium),
+ * "Yield and maturity" (the three yields, maturity date, days to maturity and status) and "Data"
+ * (update time and price source). Prices use the market's `priceDigits`.
+ */
+export function contractDetailGroups(contract: Contract, market: Market): DetailGroup[] {
   const digits = market.priceDigits;
   return [
-    row('last', 'Last price', formatPrice(contract.last, digits)),
-    row('change', 'Change', formatSignedPercent(contract.changePercent)),
-    row('bid', 'Bid', formatPrice(contract.bid, digits)),
-    row('ask', 'Ask', formatPrice(contract.ask, digits)),
-    row('premium', 'Premium', formatPercent(contract.premiumPercent)),
-    row('annualized-premium', 'Annualized premium', formatPercent(contract.annualizedPremiumPercent)),
-    row('daily-yield', 'Daily yield', formatPercent(contract.dailyYieldPercent, DAILY_YIELD_DIGITS)),
-    row('monthly-yield', 'Monthly yield', formatPercent(contract.monthlyYieldPercent)),
-    row('annual-yield', 'Annual yield', formatPercent(contract.annualizedYieldPercent)),
-    row('maturity-date', 'Maturity date', text(contract.maturityDate)),
-    row('days-to-maturity', 'Days to maturity', formatDays(contract.daysToMaturity)),
-    row('status', 'Status', text(contract.status)),
-    row('updated-at', 'Updated at', formatTimestamp(contract.updatedAt)),
-    row('source', 'Source', text(contract.source)),
+    {
+      key: 'prices',
+      heading: 'Prices',
+      rows: [
+        row('last', 'Last price', formatPrice(contract.last, digits)),
+        row('change', 'Change', formatSignedPercent(contract.changePercent)),
+        row('bid', 'Bid', formatPrice(contract.bid, digits)),
+        row('ask', 'Ask', formatPrice(contract.ask, digits)),
+        row('premium', 'Premium', formatPercent(contract.premiumPercent)),
+        row('annualized-premium', 'Annualized premium', formatPercent(contract.annualizedPremiumPercent)),
+      ],
+    },
+    {
+      key: 'yield-maturity',
+      heading: 'Yield and maturity',
+      rows: [
+        row('daily-yield', 'Daily yield', formatPercent(contract.dailyYieldPercent, DAILY_YIELD_DIGITS)),
+        row('monthly-yield', 'Monthly yield', formatPercent(contract.monthlyYieldPercent)),
+        row('annual-yield', 'Annual yield', formatPercent(contract.annualizedYieldPercent)),
+        row('maturity-date', 'Maturity date', text(contract.maturityDate)),
+        row('days-to-maturity', 'Days to maturity', formatDays(contract.daysToMaturity)),
+        row('status', 'Status', text(contract.status)),
+      ],
+    },
+    {
+      key: 'data',
+      heading: 'Data',
+      rows: [
+        row('updated-at', 'Updated at', formatTimestamp(contract.updatedAt)),
+        row('source', 'Source', text(contract.source)),
+      ],
+    },
   ];
+}
+
+/** Every row the detail screen shows, in order: {@link contractDetailGroups}' rows, without their headings. */
+export function contractDetailRows(contract: Contract, market: Market): DetailRow[] {
+  return contractDetailGroups(contract, market).flatMap((group) => group.rows);
 }

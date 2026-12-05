@@ -8,6 +8,7 @@ import {
   formatFundSize,
   formatLatestPrice,
   formatPublishedNumber,
+  fundDetailGroups,
   fundDetailHeader,
   fundDetailRows,
   fundDetailTitle,
@@ -207,4 +208,23 @@ test('formatFundSize and formatLatestPrice', () => {
   assert.equal(formatFundSize(null), '—');
   assert.equal(formatLatestPrice(bare({ latestPrice: { price: 1234.5, date: '2026-12-03' } })), '1,234.5 on 2026-12-03');
   assert.equal(formatLatestPrice(bare()), '—');
+});
+
+test('fundDetailGroups puts the seven returns under "Returns" and the size and price under "Details"', () => {
+  for (const fund of [...FIXTURE.funds, bare()]) {
+    const groups = fundDetailGroups(fund);
+    assert.deepEqual(
+      groups.map((group) => [group.key, group.heading]),
+      [
+        ['returns', 'Returns'],
+        ['details', 'Details'],
+      ],
+    );
+    assert.deepEqual(
+      groups[0]?.rows.map((row) => row.key),
+      ['return-1m', 'return-3m', 'return-6m', 'return-ytd', 'return-1y', 'return-3y', 'return-5y'],
+    );
+    assert.deepEqual(groups[1]?.rows.map((row) => row.key), ['size', 'latest-price']);
+    assert.deepEqual(groups.flatMap((group) => group.rows), fundDetailRows(fund), fund.code);
+  }
 });

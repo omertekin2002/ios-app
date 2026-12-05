@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTextScale } from '../hooks/useTextScale.ts';
 import { PINNED_HEADER } from '../lib/pins.ts';
+import { SectionHeader } from './SectionHeader.tsx';
 
 type SectionProps = {
   /** The header above the full list below, e.g. "All funds". */
@@ -19,22 +20,11 @@ type SectionProps = {
  * header for the full list below. Shared by the Funds tab and the futures board.
  */
 export function PinnedSection({ allHeader, allHeaderTestID, children }: SectionProps) {
-  const { colors } = useTheme();
   return (
     <View testID="pinned-section">
-      <Text
-        style={[styles.header, { color: colors.text }]}
-        accessibilityRole="header"
-        testID="pinned-header">
-        {PINNED_HEADER}
-      </Text>
+      <SectionHeader title={PINNED_HEADER} testID="pinned-header" />
       {children}
-      <Text
-        style={[styles.header, styles.all, { color: colors.text }]}
-        accessibilityRole="header"
-        testID={allHeaderTestID}>
-        {allHeader}
-      </Text>
+      <SectionHeader title={allHeader} spaced testID={allHeaderTestID} />
     </View>
   );
 }
@@ -83,8 +73,6 @@ export function UnlistedPinRow({ name, status, accessibilityLabel, accessibility
 }
 
 const styles = StyleSheet.create({
-  header: { fontSize: 13, fontWeight: '600', opacity: 0.6, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
-  all: { paddingTop: 16 },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',

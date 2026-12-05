@@ -9,13 +9,14 @@ import { MarketError, MarketLoading } from '../../components/MarketStatus.tsx';
 import { MarketSwitcher } from '../../components/MarketSwitcher.tsx';
 import { PinnedContracts } from '../../components/PinnedContracts.tsx';
 import { PriceCurve } from '../../components/PriceCurve.tsx';
+import { SectionHeader } from '../../components/SectionHeader.tsx';
 import { SpotHeader } from '../../components/SpotHeader.tsx';
 import { YieldCurve } from '../../components/YieldCurve.tsx';
 import { useCurvePreference } from '../../hooks/useCurvePreference.ts';
 import { useMarket } from '../../hooks/useMarket.tsx';
 import { useMarketPreference } from '../../hooks/useMarketPreference.ts';
 import { useContractPins } from '../../hooks/usePins.tsx';
-import { pinnedContractRowsOf } from '../../lib/contract-pins.ts';
+import { CONTRACTS_HEADER, pinnedContractRowsOf } from '../../lib/contract-pins.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { marketTabsOf, selectedMarketOf } from '../../lib/market-select.ts';
 import { freshnessBannerOf } from '../../lib/market-state.ts';
@@ -84,10 +85,12 @@ export default function FuturesBoardScreen() {
           ) : (
             <YieldCurve market={market} onOpenContract={openContract} />
           )}
-          {/* Only when this market has pins; otherwise the board is unchanged. */}
+          {/* With pins, the Pinned section ends with the list's "All contracts" heading. */}
           {pinnedRows.length > 0 ? (
             <PinnedContracts market={market} rows={pinnedRows} onPress={openContract} />
-          ) : null}
+          ) : (
+            <SectionHeader title={CONTRACTS_HEADER} testID="contracts-header" />
+          )}
         </>
       }
       ListFooterComponent={
