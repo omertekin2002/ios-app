@@ -21,6 +21,9 @@ export default defineConfig({
   reporter: CI ? [['github'], ['html', { open: 'never' }]] : [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
+    // Numbers follow the browser's locale (see src/lib/separators.ts): the specs expect en-US unless
+    // they set another one, as locale.spec.ts does.
+    locale: 'en-US',
     trace: 'retain-on-failure',
   },
   projects: [

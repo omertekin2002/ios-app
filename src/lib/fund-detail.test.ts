@@ -12,6 +12,10 @@ import {
   fundDetailRows,
   fundDetailTitle,
 } from './fund-detail.ts';
+import { DEFAULT_SEPARATORS, setNumberSeparators } from './separators.ts';
+
+/** `,` for decimals and `.` for grouping, as a device set to a Turkish region writes numbers. */
+const TR = { decimal: ',', grouping: '.' };
 
 function fixture(): FundsSnapshot {
   const url = new URL('../data/funds/fixtures/funds.trimmed.json', import.meta.url);
@@ -156,6 +160,46 @@ test('formatPublishedNumber keeps every published digit and groups thousands', (
   for (const missing of [null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
     assert.equal(formatPublishedNumber(missing), '—');
   }
+});
+
+test('formatPublishedNumber with `,` for decimals and `.` for grouping keeps every published digit', () => {
+  assert.equal(formatPublishedNumber(1097694261.28, TR), '1.097.694.261,28');
+  assert.equal(formatPublishedNumber(3.803447, TR), '3,803447');
+  assert.equal(formatPublishedNumber(0.11831, TR), '0,11831');
+  assert.equal(formatPublishedNumber(1000, TR), '1.000');
+  assert.equal(formatPublishedNumber(999, TR), '999');
+  assert.equal(formatPublishedNumber(0, TR), '0');
+  assert.equal(formatPublishedNumber(-1234567.5, TR), '-1.234.567,5');
+  assert.equal(formatPublishedNumber(1234.123456789012, TR), '1.234,123456789012');
+  assert.equal(formatPublishedNumber(1e-7, TR), '1e-7');
+  assert.equal(formatPublishedNumber(1.5e-7, TR), '1,5e-7');
+  assert.equal(formatPublishedNumber(1.2345e21, TR), '1,2345e+21');
+  for (const missing of [null, undefined, Number.NaN, Number.NEGATIVE_INFINITY]) {
+    assert.equal(formatPublishedNumber(missing, TR), '—');
+  }
+});
+
+test('formatFundSize and formatLatestPrice with `,` for decimals and `.` for grouping', () => {
+  assert.equal(formatFundSize(1097694261.28, TR), '1.097.694.261,28 TRY');
+  assert.equal(formatFundSize(null, TR), '—');
+  assert.equal(formatLatestPrice(bare({ latestPrice: { price: 1234.5, date: '2026-12-03' } }), TR), '1.234,5 on 2026-12-03');
+  assert.equal(formatLatestPrice(bare(), TR), '—');
+});
+
+test('the detail rows use the separators set for the device', () => {
+  const aal = fundOf('AAL');
+  setNumberSeparators(TR);
+  try {
+    const rows = fundDetailRows(aal);
+    const value = (key: string) => rows.find((row) => row.key === key)?.value;
+    assert.equal(value('size'), '1.097.694.261,28 TRY');
+    assert.equal(value('latest-price'), `3,803447 on ${aal.latestPrice?.date}`);
+    assert.equal(value('return-1y'), '39,11%');
+    assert.equal(rows.find((row) => row.key === 'return-1y')?.accessibilityLabel, '1-year return: 39,11%');
+  } finally {
+    setNumberSeparators(DEFAULT_SEPARATORS);
+  }
+  assert.equal(fundDetailRows(aal).find((row) => row.key === 'size')?.value, '1,097,694,261.28 TRY');
 });
 
 test('formatFundSize and formatLatestPrice', () => {
