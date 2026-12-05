@@ -72,7 +72,7 @@ export default function FuturesBoardScreen() {
           <MarketSwitcher tabs={marketTabsOf(snapshot, preferredKey)} onSelect={select} />
           <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
           <SpotHeader market={market} />
-          <YieldCurve market={market} />
+          <YieldCurve market={market} onOpenContract={openContract} />
           {/* Only when this market has pins; otherwise the board is unchanged. */}
           {pinnedRows.length > 0 ? (
             <PinnedContracts market={market} rows={pinnedRows} onPress={openContract} />
