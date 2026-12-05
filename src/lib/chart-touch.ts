@@ -66,3 +66,14 @@ export function steppedKey(keys: readonly string[], selectedKey: string | null, 
   const stepped = direction === 'next' ? Math.min(index + 1, keys.length - 1) : Math.max(index - 1, 0);
   return keys[stepped];
 }
+
+/**
+ * The selected key after VoiceOver performs the accessibility action `actionName` on a chart whose
+ * drawn points have `keys` (in x order): `increment` steps to the next point and `decrement` to the
+ * previous one (see {@link steppedKey}). Any other action leaves the selection as it is.
+ */
+export function keyAfterAction(actionName: string, keys: readonly string[], selectedKey: string | null): string | null {
+  if (actionName === 'increment') return steppedKey(keys, selectedKey, 'next') ?? selectedKey;
+  if (actionName === 'decrement') return steppedKey(keys, selectedKey, 'previous') ?? selectedKey;
+  return selectedKey;
+}

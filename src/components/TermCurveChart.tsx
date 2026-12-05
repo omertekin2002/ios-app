@@ -140,9 +140,8 @@ export function TermCurveChart<P extends ChartPoint>({
     label: accessibilityLabel,
     hint: CURVE_STEP_HINT,
     keys: layout.points.map((point) => point.symbol),
-    selectedKey: selectedSymbol,
     valueText: readout?.accessibilityLabel ?? null,
-    onSelect: setSelectedSymbol,
+    updateSelection: setSelectedSymbol,
   });
   return (
     <View style={styles.container}>

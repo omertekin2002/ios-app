@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import type { AccessibilityActionEvent, GestureResponderEvent, ViewProps } from 'react-native';
 
-import { steppedKey, touchKindAfterMove, type TouchKind } from '../lib/chart-touch.ts';
+import { keyAfterAction, touchKindAfterMove, type TouchKind } from '../lib/chart-touch.ts';
 
 /** What a chart remembers about the touch in progress. */
 type Touch = {
@@ -93,12 +93,13 @@ export type ChartAdjustableOptions = {
   hint: string;
   /** The drawn points' keys in x order: the only points a swipe can step onto. */
   keys: readonly string[];
-  /** The selected point's key, or `null` with nothing selected. */
-  selectedKey: string | null;
   /** The selected point's read-out, which VoiceOver reads as the value; `null` with none. */
   valueText: string | null;
-  /** Selects a point by its key: the same selection a touch makes. */
-  onSelect: (key: string) => void;
+  /**
+   * Updates the selection touch also sets (a state setter): given the current key, returns the new
+   * one. An updater, so swipes that arrive before the chart re-renders each step from the last.
+   */
+  updateSelection: (update: (current: string | null) => string | null) => void;
 };
 
 export type ChartAdjustableProps = Pick<
@@ -126,15 +127,12 @@ export function chartAdjustableProps({
   label,
   hint,
   keys,
-  selectedKey,
   valueText,
-  onSelect,
+  updateSelection,
 }: ChartAdjustableOptions): ChartAdjustableProps {
   const onAccessibilityAction = (event: AccessibilityActionEvent) => {
     const { actionName } = event.nativeEvent;
-    if (actionName !== 'increment' && actionName !== 'decrement') return;
-    const key = steppedKey(keys, selectedKey, actionName === 'increment' ? 'next' : 'previous');
-    if (key !== null && key !== selectedKey) onSelect(key);
+    updateSelection((current) => keyAfterAction(actionName, keys, current));
   };
   const value = valueText ?? undefined;
   return {
@@ -142,8 +140,8 @@ export function chartAdjustableProps({
     accessibilityRole: 'adjustable',
     accessibilityLabel: label,
     accessibilityHint: hint,
-    // Native reads the object; React Native Web reads only the `aria-valuetext` prop. Both carry
-    // the same text, and neither is set with nothing selected.
+    // The same text twice on purpose: React Native Web reads only the flat `aria-valuetext` (native
+    // folds it into `accessibilityValue.text` anyway). Neither is set with nothing selected.
     accessibilityValue: value === undefined ? undefined : { text: value },
     'aria-valuetext': value,
     accessibilityActions: STEP_ACTIONS,

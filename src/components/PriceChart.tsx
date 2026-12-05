@@ -124,9 +124,8 @@ export function PriceChart({ series, fundCode }: Props) {
     label,
     hint: PRICE_STEP_HINT,
     keys: layout.points.map((point) => point.date),
-    selectedKey: selectedDate,
     valueText: readout?.accessibilityLabel ?? null,
-    onSelect: setSelectedDate,
+    updateSelection: setSelectedDate,
   });
   return (
     <View style={styles.container}>

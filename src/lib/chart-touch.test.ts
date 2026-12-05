@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { nearestPointAt, steppedKey, TAP_SLOP, touchKindAfterMove } from './chart-touch.ts';
+import { keyAfterAction, nearestPointAt, steppedKey, TAP_SLOP, touchKindAfterMove } from './chart-touch.ts';
 import { nearestPointAt as curveNearestPointAt } from './curve.ts';
 import { priceChartLayout } from './price-chart.ts';
 
@@ -171,4 +171,31 @@ test('steppedKey on a price chart steps over days with a missing price', () => {
   ]);
   assert.equal(steppedKey(keys, '2026-12-02', 'next'), '2026-12-05');
   assert.equal(steppedKey(keys, '2026-12-05', 'previous'), '2026-12-02');
+});
+
+test('keyAfterAction steps forward on increment and back on decrement', () => {
+  const keys = ['A', 'B', 'C'];
+  assert.equal(keyAfterAction('increment', keys, null), 'A');
+  assert.equal(keyAfterAction('increment', keys, 'A'), 'B');
+  assert.equal(keyAfterAction('decrement', keys, null), 'C');
+  assert.equal(keyAfterAction('decrement', keys, 'B'), 'A');
+  // Clamped at the ends: the selection stays the same key.
+  assert.equal(keyAfterAction('increment', keys, 'C'), 'C');
+  assert.equal(keyAfterAction('decrement', keys, 'A'), 'A');
+});
+
+test('keyAfterAction leaves the selection alone for any other action, and with no points', () => {
+  for (const action of ['activate', 'magicTap', 'escape', 'longpress', '']) {
+    assert.equal(keyAfterAction(action, ['A', 'B'], 'B'), 'B', action);
+    assert.equal(keyAfterAction(action, ['A', 'B'], null), null, action);
+  }
+  assert.equal(keyAfterAction('increment', [], null), null);
+  assert.equal(keyAfterAction('decrement', [], 'gone'), 'gone');
+});
+
+test('keyAfterAction applied in a row steps once per action, as queued swipes do', () => {
+  const keys = ['A', 'B', 'C', 'D'];
+  let key: string | null = null;
+  for (let i = 0; i < 3; i += 1) key = keyAfterAction('increment', keys, key);
+  assert.equal(key, 'C');
 });
