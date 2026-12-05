@@ -80,6 +80,22 @@ npx -y lim ios tap-element --ax-label-contains Funds
 - `press-key enter` does not fire React Native's `onSubmitEditing`; tap the keyboard's Done key
   (`--ax-unique-id Done`) instead.
 
+### Checking a text size (Dynamic Type)
+
+```bash
+npx -y lim ios simctl -- ui booted content_size accessibility-extra-extra-extra-large   # AX5
+npx -y lim ios terminate-app io.github.omertekin2002.vade
+npx -y lim ios launch-app io.github.omertekin2002.vade -d
+# ... screenshots ...
+npx -y lim ios simctl -- ui booted content_size large                                   # back to the default
+```
+
+`npx -y lim ios simctl -- ui booted content_size` with no size prints the current one. Terminate
+the app and launch it again after changing the size: `launch-app --mode RelaunchIfRunning` kept the
+old size in a run on 2026-12-05. `scroll` moves less than its `--amount` suggests, so use several
+calls to reach the bottom of a long screen, and read `element-tree --visible-only` to check that a
+label's whole text is there.
+
 ### 4. Clean up
 
 ```bash

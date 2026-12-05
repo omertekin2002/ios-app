@@ -2,6 +2,7 @@ import { useTheme } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useTextScale } from '../hooks/useTextScale.ts';
 import { PINNED_HEADER } from '../lib/pins.ts';
 
 type SectionProps = {
@@ -53,15 +54,17 @@ type UnlistedProps = {
 
 /**
  * A pin the current file does not list; it opens the "no longer listed" screen, whose star can
- * unpin it.
+ * unpin it. At the accessibility text sizes the status goes under the name.
  */
 export function UnlistedPinRow({ name, status, accessibilityLabel, accessibilityHint, nameTestID, onPress }: UnlistedProps) {
   const { colors } = useTheme();
+  const { stacked } = useTextScale();
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
+        stacked && styles.stackedRow,
         { borderBottomColor: colors.border },
         pressed && { backgroundColor: colors.border },
       ]}
@@ -91,6 +94,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  stackedRow: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
   name: { fontSize: 17, fontWeight: '600' },
   secondary: { fontSize: 13, opacity: 0.6 },
 });

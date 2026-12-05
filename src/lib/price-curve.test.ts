@@ -177,6 +177,16 @@ test('a spot above every price stays inside the range, with its label below the 
   );
 });
 
+test('a larger label needs more room above the spot line before it sits there', () => {
+  const market = marketOf('USDTRY');
+  const points = priceCurvePointsOf(market);
+  const spot = priceCurveLayout(market, points, BOX).spot!;
+  const room = spot.y - priceCurveLayout(market, points, BOX).plot.top;
+  assert.equal(spot.labelAbove, true);
+  assert.equal(priceCurveLayout(market, points, { ...BOX, labelGap: room }).spot!.labelAbove, true);
+  assert.equal(priceCurveLayout(market, points, { ...BOX, labelGap: room + 1 }).spot!.labelAbove, false);
+});
+
 test('the spot does not change where points go when it already lies inside their range', () => {
   const points = [point(30, 100), point(60, 102), point(90, 104)];
   const market = withContracts(marketOf('USDTRY'), [], 101);

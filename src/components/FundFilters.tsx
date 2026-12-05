@@ -1,7 +1,9 @@
 import { useTheme } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { useTextScale } from '../hooks/useTextScale.ts';
 import type { RiskOption, UmbrellaOption } from '../lib/funds.ts';
+import { MAX_SCROLLING_CHIP_SCALE } from '../lib/text-scale.ts';
 
 type ChipProps = {
   label: string;
@@ -9,10 +11,12 @@ type ChipProps = {
   selected: boolean;
   onPress: () => void;
   testID: string;
+  /** Caps how much the label grows with the text size; unset, it grows freely. */
+  maxFontSizeMultiplier?: number;
 };
 
 /** A compact pill that VoiceOver reads as a button with its selected state. */
-function Chip({ label, accessibilityLabel, selected, onPress, testID }: ChipProps) {
+function Chip({ label, accessibilityLabel, selected, onPress, testID, maxFontSizeMultiplier }: ChipProps) {
   const { colors } = useTheme();
   return (
     <Pressable
@@ -29,7 +33,10 @@ function Chip({ label, accessibilityLabel, selected, onPress, testID }: ChipProp
         pressed && styles.pressed,
       ]}
       testID={testID}>
-      <Text style={[styles.label, { color: selected ? '#FFFFFF' : colors.text }]} numberOfLines={1}>
+      <Text
+        style={[styles.label, { color: selected ? '#FFFFFF' : colors.text }]}
+        numberOfLines={1}
+        maxFontSizeMultiplier={maxFontSizeMultiplier}>
         {label}
       </Text>
     </Pressable>
@@ -50,9 +57,14 @@ type Props = {
 /**
  * The Funds tab's filters: one row of fund type (umbrella) chips, single choice and scrolling
  * sideways, and one row of risk class chips 1–7, any number selected.
+ *
+ * With the text size: the fund type chips grow up to twice their size, so a whole chip stays on
+ * screen in the sideways row; at the accessibility sizes the risk chips wrap onto a second line
+ * under their caption, so each digit stays large.
  */
 export function FundFilters({ umbrellas, umbrella, allTypesLabel, risks, onSelectUmbrella, onToggleRisk }: Props) {
   const { colors } = useTheme();
+  const { stacked } = useTextScale();
   return (
     <View style={styles.filters}>
       <ScrollView
@@ -70,6 +82,7 @@ export function FundFilters({ umbrellas, umbrella, allTypesLabel, risks, onSelec
             if (umbrella !== null) onSelectUmbrella(null);
           }}
           testID="umbrella-chip-all"
+          maxFontSizeMultiplier={MAX_SCROLLING_CHIP_SCALE}
         />
         {umbrellas.map((option) => (
           <Chip
@@ -81,15 +94,16 @@ export function FundFilters({ umbrellas, umbrella, allTypesLabel, risks, onSelec
               if (option.umbrella !== umbrella) onSelectUmbrella(option.umbrella);
             }}
             testID="umbrella-chip"
+            maxFontSizeMultiplier={MAX_SCROLLING_CHIP_SCALE}
           />
         ))}
       </ScrollView>
-      <View style={styles.row} accessibilityLabel="Risk class" testID="risk-filter">
-        <Text style={[styles.caption, { color: colors.text }]} aria-hidden>
+      <View style={[styles.row, stacked && styles.wrap]} accessibilityLabel="Risk class" testID="risk-filter">
+        <Text style={[styles.caption, stacked && styles.captionLine, { color: colors.text }]} aria-hidden>
           Risk
         </Text>
         {risks.map((option) => (
-          <View key={option.risk} style={styles.riskCell}>
+          <View key={option.risk} style={[styles.riskCell, stacked && styles.wrappedRiskCell]}>
             <Chip
               label={option.label}
               accessibilityLabel={option.accessibilityLabel}
@@ -107,7 +121,10 @@ export function FundFilters({ umbrellas, umbrella, allTypesLabel, risks, onSelec
 const styles = StyleSheet.create({
   filters: { marginTop: 8, gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20 },
+  wrap: { flexWrap: 'wrap' },
   riskCell: { flex: 1 },
+  // Four to a line at the accessibility sizes (7 chips: 4 and 3).
+  wrappedRiskCell: { flexBasis: '22%' },
   chip: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -118,5 +135,6 @@ const styles = StyleSheet.create({
   },
   label: { fontSize: 13, fontWeight: '600' },
   caption: { fontSize: 13, opacity: 0.6, marginRight: 2 },
+  captionLine: { width: '100%' },
   pressed: { opacity: 0.6 },
 });

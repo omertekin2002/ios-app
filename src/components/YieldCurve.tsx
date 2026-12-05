@@ -1,11 +1,16 @@
 import { useCallback, useMemo } from 'react';
 
 import type { Market } from '../data/market/schema.ts';
-import { curveAccessibilityLabel, curveLayout, curvePointsOf, curveReadoutOf, type PlacedPoint } from '../lib/curve.ts';
+import {
+  curveAccessibilityLabel,
+  curveLayout,
+  curvePointsOf,
+  curveReadoutOf,
+  widestCurveLabel,
+  type PlacedPoint,
+} from '../lib/curve.ts';
+import { chartLeftPadding, type ChartLabels } from '../lib/text-scale.ts';
 import { CHART_HEIGHT, TermCurveChart } from './TermCurveChart.tsx';
-
-/** Room for the min/max yield labels on the left and the maturity labels underneath. */
-const PADDING = { top: 10, right: 10, bottom: 24, left: 56 };
 
 export const NOT_ENOUGH_POINTS = 'Not enough contracts with a yield to draw a curve.';
 
@@ -23,7 +28,20 @@ type Props = {
 export function YieldCurve({ market, onOpenContract }: Props) {
   const points = useMemo(() => curvePointsOf(market), [market]);
   const layoutFor = useCallback(
-    (width: number) => curveLayout(points, { width, height: CHART_HEIGHT, padding: PADDING }),
+    (width: number, labels: ChartLabels) =>
+      curveLayout(points, {
+        width,
+        height: CHART_HEIGHT,
+        // Room for the min/max yield labels on the left (56 at the default text size) and the
+        // maturity labels underneath, both as large as the labels are drawn.
+        padding: {
+          top: 10,
+          right: 10,
+          bottom: labels.bottomPadding,
+          left: chartLeftPadding(widestCurveLabel(points), labels, 56),
+        },
+        labelGap: labels.gap,
+      }),
     [points],
   );
   const readoutOf = useCallback((point: PlacedPoint) => curveReadoutOf(market, point), [market]);

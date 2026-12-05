@@ -10,6 +10,7 @@ import type { Market } from '../data/market/schema.ts';
 import { isAvailable } from './board.ts';
 import { formatDays, formatPercent } from './format.ts';
 import {
+  MIN_LABEL_GAP,
   plotAreaOf,
   round2,
   separate,
@@ -53,6 +54,11 @@ export type CurveLayoutOptions = {
   width: number;
   height: number;
   padding: number | Padding;
+  /**
+   * How far apart (in screen units) two labels' centres must be so their text can't overlap:
+   * {@link MIN_LABEL_GAP} when absent, more for labels drawn larger at a bigger text size.
+   */
+  labelGap?: number;
 };
 
 /** A point placed on screen, with the values it stands for. */
@@ -147,7 +153,13 @@ export function termLayoutOf<P extends { days: number }>(
   if (minValue === maxValue) {
     yLabels = [{ value: maxValue, text: scale.format(maxValue), y: yOf(maxValue) }];
   } else {
-    const [upper, lower] = separate(yOf(maxValue), yOf(minValue), plot.top, plot.top + plot.height);
+    const [upper, lower] = separate(
+      yOf(maxValue),
+      yOf(minValue),
+      plot.top,
+      plot.top + plot.height,
+      options.labelGap ?? MIN_LABEL_GAP,
+    );
     yLabels = [
       { value: maxValue, text: scale.format(maxValue), y: round2(upper) },
       { value: minValue, text: scale.format(minValue), y: round2(lower) },
@@ -181,6 +193,13 @@ export function curveLayout(points: CurvePoint[], options: CurveLayoutOptions): 
     options,
   );
   return layout;
+}
+
+/** How many characters the widest y label has (the lowest or highest yield); 0 with no points. */
+export function widestCurveLabel(points: readonly CurvePoint[]): number {
+  if (points.length === 0) return 0;
+  const yields = points.map((point) => point.yieldPercent);
+  return Math.max(formatPercent(Math.min(...yields)).length, formatPercent(Math.max(...yields)).length);
 }
 
 function contractsText(count: number): string {

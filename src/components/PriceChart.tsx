@@ -5,6 +5,7 @@ import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
 import type { PricePoint } from '../data/funds/schema.ts';
 import { useChartTouch } from '../hooks/useChartTouch.ts';
+import { useTextScale } from '../hooks/useTextScale.ts';
 import { nearestPointAt } from '../lib/chart-touch.ts';
 import {
   hasEnoughPrices,
@@ -15,18 +16,22 @@ import {
   priceReadoutOf,
   widestPriceLabel,
 } from '../lib/price-chart.ts';
+import { chartLeftPadding, readoutLinesOf, readoutMinHeight, type ChartLabels } from '../lib/text-scale.ts';
 
-/** Height of the chart itself; the width follows the screen. */
+/** Height of the chart itself, at every text size; the width follows the screen. */
 const CHART_HEIGHT = 160;
-const LABEL_SIZE = 11;
-/** Rough width of one label character, to leave room on the left for the widest price label. */
-const CHAR_WIDTH = LABEL_SIZE * 0.62;
-/** The read-out line's fixed height, so the chart never moves when a day is selected. */
-const READOUT_HEIGHT = 20;
 
-/** Room for the lowest/highest price labels on the left and the date labels underneath. */
-function paddingFor(series: readonly PricePoint[]) {
-  return { top: 10, right: 10, bottom: 24, left: Math.max(40, Math.ceil(widestPriceLabel(series) * CHAR_WIDTH) + 14) };
+/**
+ * Room for the lowest/highest price labels on the left (at least 40) and the date labels
+ * underneath, both as large as the labels are drawn.
+ */
+function paddingFor(series: readonly PricePoint[], labels: ChartLabels) {
+  return {
+    top: 10,
+    right: 10,
+    bottom: labels.bottomPadding,
+    left: chartLeftPadding(widestPriceLabel(series), labels, 40),
+  };
 }
 
 type Props = {
@@ -42,18 +47,33 @@ type Props = {
  * Touching the chart selects the nearest day with a published price (a horizontal drag scrubs along
  * the line), and a read-out line above the chart shows its published date and price. A mostly
  * vertical drag is left to the detail screen, so it still scrolls and pulls to refresh.
+ *
+ * It follows the text size as the board's curves do: the labels grow up to a cap (the chart's
+ * height never changes), and the read-out line wraps, reserving room for its longest text.
  */
 export function PriceChart({ series, fundCode }: Props) {
   const { colors } = useTheme();
+  const { fontScale, chartLabels: labels } = useTextScale();
   const [width, setWidth] = useState(0);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [shownFundCode, setShownFundCode] = useState(fundCode);
   const enough = useMemo(() => hasEnoughPrices(series), [series]);
   const label = useMemo(() => priceChartAccessibilityLabel(series), [series]);
   const layout = useMemo(
-    () => priceChartLayout(series, { width, height: CHART_HEIGHT, padding: paddingFor(series) }),
-    [series, width],
+    () =>
+      priceChartLayout(series, {
+        width,
+        height: CHART_HEIGHT,
+        padding: paddingFor(series, labels),
+        labelGap: labels.gap,
+      }),
+    [series, width, labels],
   );
+  // Enough lines for the hint and every day's read-out, so selecting one never moves the chart.
+  const readoutHeight = useMemo(() => {
+    const texts = [PRICE_READOUT_HINT, ...layout.points.map((point) => priceReadoutOf(point).text)];
+    return readoutMinHeight(fontScale, readoutLinesOf(texts, width, fontScale));
+  }, [layout, width, fontScale]);
 
   // Another fund starts unselected; a refresh keeps the selection only while its date still has a
   // published price and the chart is still drawn (adjusted while rendering, so the stale selection is never drawn).
@@ -94,17 +114,16 @@ export function PriceChart({ series, fundCode }: Props) {
   return (
     <View style={styles.container}>
       <Text style={[styles.title, { color: colors.text }]}>Price history</Text>
-      <View style={styles.readoutLine}>
+      <View style={[styles.readoutLine, { minHeight: readoutHeight }]}>
         {readout !== null ? (
           <Text
             style={[styles.readout, { color: colors.text }]}
-            numberOfLines={1}
             accessibilityLabel={readout.accessibilityLabel}
             testID="price-readout">
             {readout.text}
           </Text>
         ) : (
-          <Text style={[styles.hint, { color: colors.text }]} numberOfLines={1} testID="price-readout-hint">
+          <Text style={[styles.hint, { color: colors.text }]} testID="price-readout-hint">
             {PRICE_READOUT_HINT}
           </Text>
         )}
@@ -168,8 +187,8 @@ export function PriceChart({ series, fundCode }: Props) {
               <SvgText
                 key={`y-${label.value}`}
                 x={layout.plot.left - 8}
-                y={label.y + LABEL_SIZE * 0.35}
-                fontSize={LABEL_SIZE}
+                y={label.y + labels.size * 0.35}
+                fontSize={labels.size}
                 fill={colors.text}
                 fillOpacity={0.7}
                 textAnchor="end"
@@ -182,7 +201,7 @@ export function PriceChart({ series, fundCode }: Props) {
                 key={`x-${label.date}`}
                 x={label.x}
                 y={CHART_HEIGHT - 6}
-                fontSize={LABEL_SIZE}
+                fontSize={labels.size}
                 fill={colors.text}
                 fillOpacity={0.7}
                 textAnchor={layout.xLabels.length === 1 ? 'middle' : i === 0 ? 'start' : 'end'}
@@ -202,7 +221,8 @@ export function PriceChart({ series, fundCode }: Props) {
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 20, paddingBottom: 12 },
   title: { fontSize: 13, fontWeight: '600', opacity: 0.6, marginBottom: 4 },
-  readoutLine: { height: READOUT_HEIGHT, justifyContent: 'center', alignItems: 'flex-start' },
+  // Its minHeight follows the text size: 20 at the default size.
+  readoutLine: { justifyContent: 'center', alignItems: 'flex-start' },
   readout: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   hint: { fontSize: 13, opacity: 0.5 },
   chart: { height: CHART_HEIGHT, userSelect: 'none' },
