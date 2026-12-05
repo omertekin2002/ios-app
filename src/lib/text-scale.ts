@@ -40,11 +40,6 @@ export const READOUT_FONT_SIZE = 13;
 export const BASE_READOUT_HEIGHT = 20;
 /** Line height of the read-out text, as a share of its scaled font size. */
 const READOUT_LINE_HEIGHT_RATIO = 1.3;
-/**
- * Rough width of one read-out character (13 pt, semibold), as a share of its scaled font size; on
- * the wide side, so the estimate reserves a line too many rather than one too few.
- */
-const READOUT_CHAR_WIDTH_RATIO = 0.65;
 
 /** A usable `fontScale`: anything missing, non-finite or not positive reads as the default, 1. */
 export function fontScaleOf(fontScale: number | null | undefined): number {
@@ -89,20 +84,43 @@ export function chartLeftPadding(chars: number, labels: ChartLabels, minimum: nu
   return Math.max(minimum, Math.ceil(Math.max(0, chars) * labels.charWidth) + 14);
 }
 
-/** How many lines `text` takes when wrapped by words at `perLine` characters a line. */
-export function wrappedLineCount(text: string, perLine: number): number {
-  const limit = Math.max(1, Math.floor(perLine));
+/**
+ * Rough text widths, in ems (shares of the font size), of the app's semibold and regular system
+ * text: digits and capitals are wide, other characters narrower, and a space narrower still. Checked
+ * against the iOS simulator at the largest text size.
+ */
+const WIDE_CHAR_EMS = 0.68;
+const NARROW_CHAR_EMS = 0.52;
+const SPACE_EMS = 0.28;
+/** Text is laid out in this share of the line, so an estimate a little short still fits. */
+const LINE_FILL = 0.9;
+
+/** Rough width of `word` (no spaces) in ems. */
+export function wordEms(word: string): number {
+  let ems = 0;
+  for (const char of word) ems += /[0-9A-Z]/.test(char) ? WIDE_CHAR_EMS : NARROW_CHAR_EMS;
+  return ems;
+}
+
+function wordsOf(text: string): string[] {
+  return text.split(/\s+/).filter((part) => part !== '');
+}
+
+/** How many lines `text` takes when wrapped by words in lines `lineEms` ems wide. */
+export function wrappedLineCount(text: string, lineEms: number): number {
+  const limit = lineEms > 0 ? lineEms : NARROW_CHAR_EMS;
   let lines = 0;
   let used = 0;
-  for (const word of text.split(/\s+/).filter((part) => part !== '')) {
-    if (used > 0 && used + 1 + word.length <= limit) {
-      used += 1 + word.length;
+  for (const word of wordsOf(text)) {
+    const ems = wordEms(word);
+    if (used > 0 && used + SPACE_EMS + ems <= limit) {
+      used += SPACE_EMS + ems;
       continue;
     }
     // A new line; a word longer than a whole line breaks across several.
-    const spanned = Math.ceil(word.length / limit);
+    const spanned = Math.max(1, Math.ceil(ems / limit));
     lines += spanned;
-    used = word.length - (spanned - 1) * limit;
+    used = ems - (spanned - 1) * limit;
   }
   return Math.max(1, lines);
 }
@@ -117,14 +135,24 @@ export function readoutLinesOf(texts: readonly string[], width: number, fontScal
   const scale = fontScaleOf(fontScale);
   if (scale < ACCESSIBILITY_FONT_SCALE) return 1;
   if (!(width > 0)) return 2;
-  const perLine = width / (READOUT_FONT_SIZE * scale * READOUT_CHAR_WIDTH_RATIO);
-  return Math.max(1, ...texts.map((text) => wrappedLineCount(text, perLine)));
+  const lineEms = (width * LINE_FILL) / (READOUT_FONT_SIZE * scale);
+  return Math.max(1, ...texts.map((text) => wrappedLineCount(text, lineEms)));
 }
 
 /** The read-out line's minimum height for `lines` lines: 20 points at the default size. */
 export function readoutMinHeight(fontScale: number, lines: number): number {
   const lineHeight = READOUT_FONT_SIZE * fontScaleOf(fontScale) * READOUT_LINE_HEIGHT_RATIO;
   return Math.max(BASE_READOUT_HEIGHT, Math.ceil(lineHeight * Math.max(1, lines)));
+}
+
+/**
+ * Whether every word of `text`, drawn at `fontSize` grown by `fontScale`, fits a line `width`
+ * points wide. When one doesn't (a long number or date at the accessibility sizes), wrapping would
+ * break it in the middle, so the value is shrunk onto one line instead.
+ */
+export function wordsFitLine(text: string, fontSize: number, fontScale: number, width: number): boolean {
+  const widest = Math.max(0, ...wordsOf(text).map(wordEms));
+  return widest * fontSize * fontScaleOf(fontScale) <= width * LINE_FILL;
 }
 
 /** A fixed-size control (e.g. the search field's clear button) grown with the text, never shrunk. */

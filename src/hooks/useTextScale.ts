@@ -18,12 +18,20 @@ export type TextScale = {
   stacked: boolean;
   /** The charts' SVG labels at this text size. */
   chartLabels: ChartLabels;
+  /** The window's width, for text that must know how much room a line has. */
+  windowWidth: number;
 };
 
 export function useTextScale(): TextScale {
-  const fontScale = fontScaleOf(useWindowDimensions().fontScale);
+  const { fontScale: rawFontScale, width: windowWidth } = useWindowDimensions();
+  const fontScale = fontScaleOf(rawFontScale);
   return useMemo(
-    () => ({ fontScale, stacked: isAccessibilitySize(fontScale), chartLabels: chartLabelsOf(fontScale) }),
-    [fontScale],
+    () => ({
+      fontScale,
+      stacked: isAccessibilitySize(fontScale),
+      chartLabels: chartLabelsOf(fontScale),
+      windowWidth,
+    }),
+    [fontScale, windowWidth],
   );
 }

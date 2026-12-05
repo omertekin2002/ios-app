@@ -11,6 +11,8 @@ import {
   readoutLinesOf,
   readoutMinHeight,
   scaledSize,
+  wordEms,
+  wordsFitLine,
   wrappedLineCount,
 } from './text-scale.ts';
 
@@ -84,16 +86,23 @@ test('left padding fits the widest y label, never below the minimum', () => {
   assert.ok(chartLeftPadding(6, large, 56) > 56);
 });
 
+test('estimates a word\'s width with wide digits and capitals', () => {
+  assert.equal(wordEms(''), 0);
+  assert.ok(wordEms('2026') > wordEms('days'));
+  assert.ok(Math.abs(wordEms('Ab') - (0.68 + 0.52)) < 1e-9);
+});
+
 test('wraps text by words', () => {
   assert.equal(wrappedLineCount('', 10), 1);
   assert.equal(wrappedLineCount('short', 10), 1);
-  assert.equal(wrappedLineCount('one two three', 13), 1);
-  assert.equal(wrappedLineCount('one two three', 12), 2);
-  assert.equal(wrappedLineCount('USDTRYZ2026 · 35.44% · 30 days', 14), 3);
-  // A word longer than a line breaks across lines.
-  assert.equal(wrappedLineCount('abcdefghij', 4), 3);
-  assert.equal(wrappedLineCount('abcdefghij ab', 4), 4);
-  assert.equal(wrappedLineCount('abcdefghij a', 4), 3);
+  // "one two three": 11 narrow characters and two spaces, about 6.3 ems.
+  assert.equal(wrappedLineCount('one two three', 6.4), 1);
+  assert.equal(wrappedLineCount('one two three', 6), 2);
+  assert.equal(wrappedLineCount('one two three', 2.7), 3);
+  // A word longer than a line breaks across lines: 10 digits are 6.8 ems.
+  assert.equal(wrappedLineCount('0123456789', 3), 3);
+  assert.equal(wrappedLineCount('0123456789 ab', 3), 3);
+  assert.equal(wrappedLineCount('0123456789 abcd', 3), 4);
   assert.equal(wrappedLineCount('anything', 0), 8);
 });
 
@@ -113,8 +122,10 @@ test('the read-out line reserves room for its longest text at the accessibility 
   const ax5 = readoutLinesOf(texts, WIDTH, AX5);
   assert.ok(ax1 >= 2, `AX1 lines ${ax1}`);
   assert.ok(ax5 >= ax1, `AX5 lines ${ax5}`);
-  // At AX5 about 13 characters fit a line: "USDTRYZ2026 ·" / "35.44% · 30" / "days".
+  // At AX5, as the simulator wraps it: "USDTRYZ2026 ·" / "35.44% · 30" / "days".
   assert.equal(ax5, 3);
+  // A fund's read-out and hint take two lines there.
+  assert.equal(readoutLinesOf(['Tap the chart to read a price', '4 Dec 2026 · 2,012654'], WIDTH, AX5), 2);
   // Each reserved line is as tall as the scaled text.
   assert.equal(readoutMinHeight(AX5, 3), Math.ceil(13 * AX5 * 1.3 * 3));
   assert.ok(readoutMinHeight(AX5, 3) > readoutMinHeight(AX5, 1));
@@ -127,4 +138,16 @@ test('grows a fixed-size control with the text, never shrinking it', () => {
   assert.equal(scaledSize(18, 0.82), 18);
   assert.equal(scaledSize(18, AX5), Math.round(18 * AX5));
   assert.equal(scaledSize(18, Number.NaN), 18);
+});
+
+test('a value whose longest word is too wide for the line at the text size is flagged', () => {
+  // A maturity date at the default size, at XXXL and at AX5 (where it would break mid-number).
+  assert.equal(wordsFitLine('2026-12-31', 17, DEFAULT, WIDTH), true);
+  assert.equal(wordsFitLine('2026-12-31', 17, XXXL, WIDTH), true);
+  assert.equal(wordsFitLine('2026-12-31', 17, AX5, WIDTH), false);
+  // Words that each fit wrap normally, however long the whole value is.
+  assert.equal(wordsFitLine('Borsa Istanbul VIOP settlement', 17, AX5, WIDTH), true);
+  // The longest word decides: a fund size's digits, not its currency.
+  assert.equal(wordsFitLine('1.097.694.261,28 TRY', 17, AX5, WIDTH), false);
+  assert.equal(wordsFitLine('', 17, AX5, WIDTH), true);
 });

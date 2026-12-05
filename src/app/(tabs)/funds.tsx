@@ -48,7 +48,7 @@ export default function FundsScreen() {
   const router = useRouter();
   const { view, refresh, now } = useFunds();
   const { pinnedCodes } = usePins();
-  const { fontScale } = useTextScale();
+  const { fontScale, stacked } = useTextScale();
   const clearSize = scaledSize(CLEAR_SIZE, fontScale);
   const clearIconSize = {
     width: clearSize,
@@ -129,56 +129,70 @@ export default function FundsScreen() {
   }
 
   const filtering = isFiltering(deferredQuery, filters);
+  const controls = (
+    <View style={styles.controls}>
+      <FreshnessBanner banner={fundsFreshnessBannerOf(view.snapshot.fetchedAt, view.notice, now)} />
+      <View style={[styles.search, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search by code or name"
+          placeholderTextColor={PLACEHOLDER}
+          accessibilityLabel="Search funds by code or name"
+          autoCorrect={false}
+          autoCapitalize="none"
+          spellCheck={false}
+          returnKeyType="search"
+          clearButtonMode="never"
+          style={[styles.input, { color: colors.text }]}
+          testID="funds-search"
+        />
+        {query === '' ? null : (
+          <Pressable
+            onPress={() => setQuery('')}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            hitSlop={8}
+            style={({ pressed }) => [styles.clear, pressed && styles.pressed]}
+            testID="funds-search-clear">
+            <Text
+              style={[
+                styles.clearIcon,
+                clearIconSize,
+                { color: colors.card, backgroundColor: PLACEHOLDER },
+              ]}
+              // Scaled above together with its circle, so the glyph stays centred in it.
+              allowFontScaling={false}>
+              ✕
+            </Text>
+          </Pressable>
+        )}
+      </View>
+      <HorizonPicker tabs={horizonTabsOf(horizon)} onSelect={onSelectHorizon} />
+      <FundFilters
+        umbrellas={umbrellas}
+        umbrella={filters.umbrella}
+        allTypesLabel={allTypesLabelOf(view.snapshot)}
+        risks={riskOptionsOf(filters)}
+        onSelectUmbrella={onSelectUmbrella}
+        onToggleRisk={onToggleRisk}
+      />
+    </View>
+  );
+  const listHeader = filtering ? (
+    rows.length > 0 ? (
+      <Text style={[styles.count, { color: colors.text }]} testID="funds-count">
+        {fundCountText(rows.length, view.snapshot.funds.length)}
+      </Text>
+    ) : undefined
+  ) : pinnedRows.length > 0 ? (
+    // Pins answer "how are my funds doing?"; hidden while a search or filter narrows the list.
+    <PinnedFunds rows={pinnedRows} onPress={openFund} />
+  ) : undefined;
   return (
     <View style={styles.screen}>
-      <View style={styles.controls}>
-        <FreshnessBanner banner={fundsFreshnessBannerOf(view.snapshot.fetchedAt, view.notice, now)} />
-        <View style={[styles.search, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search by code or name"
-            placeholderTextColor={PLACEHOLDER}
-            accessibilityLabel="Search funds by code or name"
-            autoCorrect={false}
-            autoCapitalize="none"
-            spellCheck={false}
-            returnKeyType="search"
-            clearButtonMode="never"
-            style={[styles.input, { color: colors.text }]}
-            testID="funds-search"
-          />
-          {query === '' ? null : (
-            <Pressable
-              onPress={() => setQuery('')}
-              accessibilityRole="button"
-              accessibilityLabel="Clear search"
-              hitSlop={8}
-              style={({ pressed }) => [styles.clear, pressed && styles.pressed]}
-              testID="funds-search-clear">
-              <Text
-                style={[
-                  styles.clearIcon,
-                  clearIconSize,
-                  { color: colors.card, backgroundColor: PLACEHOLDER },
-                ]}
-                // Scaled above together with its circle, so the glyph stays centred in it.
-                allowFontScaling={false}>
-                ✕
-              </Text>
-            </Pressable>
-          )}
-        </View>
-        <HorizonPicker tabs={horizonTabsOf(horizon)} onSelect={onSelectHorizon} />
-        <FundFilters
-          umbrellas={umbrellas}
-          umbrella={filters.umbrella}
-          allTypesLabel={allTypesLabelOf(view.snapshot)}
-          risks={riskOptionsOf(filters)}
-          onSelectUmbrella={onSelectUmbrella}
-          onToggleRisk={onToggleRisk}
-        />
-      </View>
+      {/* At the accessibility text sizes the controls alone would fill the screen, so they scroll with the list. */}
+      {stacked ? null : controls}
       <FlatList
         ref={list}
         contentInsetAdjustmentBehavior="automatic"
@@ -192,16 +206,14 @@ export default function FundsScreen() {
         renderItem={({ item }) => <FundRow row={item} onPress={openFund} />}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
         ListHeaderComponent={
-          filtering ? (
-            rows.length > 0 ? (
-              <Text style={[styles.count, { color: colors.text }]} testID="funds-count">
-                {fundCountText(rows.length, view.snapshot.funds.length)}
-              </Text>
-            ) : undefined
-          ) : pinnedRows.length > 0 ? (
-            // Pins answer "how are my funds doing?"; hidden while a search or filter narrows the list.
-            <PinnedFunds rows={pinnedRows} onPress={openFund} />
-          ) : undefined
+          stacked ? (
+            <>
+              {controls}
+              {listHeader}
+            </>
+          ) : (
+            listHeader
+          )
         }
         ListEmptyComponent={
           filtering ? (
