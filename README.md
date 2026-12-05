@@ -82,9 +82,14 @@ or when `fetchedAt` can't be read. So Friday's file stays up to date until Monda
 holidays aren't known to the app and show as delayed. The banner also says when it is showing a saved
 copy because the refresh failed.
 
+Numbers use the decimal and grouping separators of the device's region settings, read once at launch
+with `expo-localization` (`.` and `,` when they can't be read): with a Turkish region the board shows
+`5.890,61`, `35,44%` and `+1,50%`, and a fund size `1.097.694.261,28 TRY`. Only the separators change:
+every published digit, the `%`, signs, dates and words stay as they are. The examples here use `en-US`.
+
 ## Layout
 
-- `src/app/`: Expo Router screens: `_layout.tsx` is the root Stack and mounts `MarketProvider`,
+- `src/app/`: Expo Router screens: `_layout.tsx` sets the device's number separators, is the root Stack and mounts `MarketProvider`,
   `FundsProvider`, `PinsProvider` and `ContractPinsProvider`; `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at
   `/`) and `(tabs)/funds.tsx` the fund list (at `/funds`); `contract/[market]/[symbol].tsx` is a
   contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`), both on the root Stack and
@@ -128,7 +133,8 @@ copy because the refresh failed.
   keeps the pin for the session). `fixtures/funds.trimmed.json` is a trimmed real copy of the
   live file for tests (12 unchanged funds, `prices` and `priceDates` cut to their last 5 values; see
   `funds.test.ts`).
-- `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text, the board's
+- `src/lib/`: pure TypeScript logic with no React Native imports (formatting, the number separators
+  every formatter uses in `separators.ts` (set from the device in `src/app/_layout.tsx`), board text, the board's
   freshness and the banner both feeds share in `freshness.ts`, the fund data's freshness rule and
   banner in `funds-freshness.ts`,
   the loading/error/offline reducer every feed shares in `load-state.ts`, the board's view of it in
@@ -143,7 +149,8 @@ copy because the refresh failed.
 - `scripts/check-feeds.ts`: `npm run check:feeds`, the live-feed check the Feeds workflow runs.
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
   with `market.json` and `funds.json` answered from the committed fixtures, the browser clock fixed and other network
-  requests blocked (`fixture.ts`); `serve.ts` serves `dist/` on 127.0.0.1 for it.
+  requests blocked (`fixture.ts`); `serve.ts` serves `dist/` on 127.0.0.1 for it. The browser locale
+  is `en-US` (`playwright.config.ts`); `locale.spec.ts` runs the app in `tr-TR`.
 
 Everything except `src/app/`, `src/components/` and `src/hooks/` is pure TypeScript, tested with `node --test`.
 

@@ -9,6 +9,10 @@ import {
   formatTimestamp,
   MISSING,
 } from './format.ts';
+import { DEFAULT_SEPARATORS, setNumberSeparators } from './separators.ts';
+
+/** `,` for decimals and `.` for grouping, as a device set to a Turkish region writes numbers. */
+const TR = { decimal: ',', grouping: '.' };
 
 test('adds an explicit sign to non-zero values', () => {
   assert.equal(formatSignedPercent(1.5), '+1.50%');
@@ -25,8 +29,41 @@ test('respects the requested number of fraction digits', () => {
   assert.equal(formatSignedPercent(3, 0), '+3%');
 });
 
-test('formats with the given locale', () => {
-  assert.equal(formatSignedPercent(1234.5, 2, 'de-DE'), '+1.234,50%');
+test('formats with the given separators', () => {
+  assert.equal(formatSignedPercent(1234.5, 2, TR), '+1.234,50%');
+  assert.equal(formatSignedPercent(1.5, 2, TR), '+1,50%');
+  assert.equal(formatSignedPercent(-0.1415280514809493, 2, TR), '-0,14%');
+  assert.equal(formatSignedPercent(0, 2, TR), '0,00%');
+  assert.equal(formatSignedPercent(3, 0, TR), '+3%');
+  assert.equal(formatPrice(5890.61268744239, 2, TR), '5.890,61');
+  assert.equal(formatPrice(50.83667, 4, TR), '50,8367');
+  assert.equal(formatPrice(-1234.567, 2, TR), '-1.234,57');
+  assert.equal(formatPrice(0, 2, TR), '0,00');
+  assert.equal(formatPrice(1234567.891234, 6, TR), '1.234.567,891234');
+  assert.equal(formatPercent(35.43543236628539, 2, TR), '35,44%');
+  assert.equal(formatPercent(-2.5, 2, TR), '-2,50%');
+  assert.equal(formatPercent(0, 2, TR), '0,00%');
+  assert.equal(formatPercent(1234.5, 1, TR), '1.234,5%');
+  for (const value of [null, undefined, Number.NaN, Number.NEGATIVE_INFINITY]) {
+    assert.equal(formatSignedPercent(value, 2, TR), MISSING);
+    assert.equal(formatPrice(value, 2, TR), MISSING);
+    assert.equal(formatPercent(value, 2, TR), MISSING);
+  }
+});
+
+test('uses the separators set for the device when none are given', () => {
+  setNumberSeparators(TR);
+  try {
+    assert.equal(formatPrice(5890.61268744239, 2), '5.890,61');
+    assert.equal(formatPercent(35.43543236628539), '35,44%');
+    assert.equal(formatSignedPercent(1.5), '+1,50%');
+    // Days and timestamps are not numbers to localize.
+    assert.equal(formatDays(30), '30 days');
+    assert.equal(formatTimestamp('2026-12-02T07:42:47.120+03:00'), '2026-12-02 07:42 (UTC+03:00)');
+  } finally {
+    setNumberSeparators(DEFAULT_SEPARATORS);
+  }
+  assert.equal(formatPrice(5890.61268744239, 2), '5,890.61');
 });
 
 test('returns the missing marker for absent or non-finite values', () => {

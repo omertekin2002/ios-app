@@ -3,28 +3,31 @@
  *
  * Pure module: no React Native imports, so `node --test` can run it directly.
  * Values are shown as published; these helpers only format them, never recalculate.
+ * Numbers use the separators set in `separators.ts` (the device's), unless `separators` is given.
  */
+
+import { localizeNumber, numberSeparators, type NumberSeparators } from './separators.ts';
 
 /** Shown wherever a value is missing or not a finite number. */
 export const MISSING = '—';
 
 /**
  * Formats a percentage that is already expressed in percent units (1.5 means 1.5%)
- * with an explicit sign, e.g. "+1.50%", "-0.25%", "0.00%".
+ * with an explicit sign, e.g. "+1.50%", "-0.25%", "0.00%" (with `,` as decimal separator "+1,50%").
  * Returns {@link MISSING} for null, undefined, NaN or infinite input.
  */
 export function formatSignedPercent(
   value: number | null | undefined,
   fractionDigits = 2,
-  locale = 'en-US',
+  separators: NumberSeparators = numberSeparators(),
 ): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING;
-  const formatted = new Intl.NumberFormat(locale, {
+  const formatted = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
     signDisplay: 'exceptZero',
   }).format(value);
-  return `${formatted}%`;
+  return `${localizeNumber(formatted, separators)}%`;
 }
 
 function isFiniteNumber(value: number | null | undefined): value is number {
@@ -33,19 +36,21 @@ function isFiniteNumber(value: number | null | undefined): value is number {
 
 /**
  * Formats a price with exactly `priceDigits` fraction digits (a market's `price_digits`),
- * e.g. `formatPrice(52.12, 4)` → "52.1200", `formatPrice(5890.6127, 2)` → "5,890.61".
+ * e.g. `formatPrice(52.12, 4)` → "52.1200", `formatPrice(5890.6127, 2)` → "5,890.61" (or "5.890,61"
+ * with `,` as decimal separator and `.` for grouping).
  * Returns {@link MISSING} for null, undefined, NaN or infinite input.
  */
 export function formatPrice(
   value: number | null | undefined,
   priceDigits: number,
-  locale = 'en-US',
+  separators: NumberSeparators = numberSeparators(),
 ): string {
   if (!isFiniteNumber(value)) return MISSING;
-  return new Intl.NumberFormat(locale, {
+  const formatted = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: priceDigits,
     maximumFractionDigits: priceDigits,
   }).format(value);
+  return localizeNumber(formatted, separators);
 }
 
 /**
@@ -56,14 +61,14 @@ export function formatPrice(
 export function formatPercent(
   value: number | null | undefined,
   fractionDigits = 2,
-  locale = 'en-US',
+  separators: NumberSeparators = numberSeparators(),
 ): string {
   if (!isFiniteNumber(value)) return MISSING;
-  const formatted = new Intl.NumberFormat(locale, {
+  const formatted = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
   }).format(value);
-  return `${formatted}%`;
+  return `${localizeNumber(formatted, separators)}%`;
 }
 
 /** "1 day", "30 days". Returns {@link MISSING} for null or non-finite input. */

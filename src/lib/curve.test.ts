@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 import { parseMarketSnapshot, type Contract, type Market, type MarketSnapshot } from '../data/market/schema.ts';
 import { formatPercent } from './format.ts';
+import { DEFAULT_SEPARATORS, setNumberSeparators } from './separators.ts';
 import {
   curveAccessibilityLabel,
   curveLayout,
@@ -23,6 +24,19 @@ function fixture(): MarketSnapshot {
 
 function marketOf(key: string): Market {
   return fixture().markets[key] as Market;
+}
+
+/** `,` for decimals and `.` for grouping, as a device set to a Turkish region writes numbers. */
+const TR = { decimal: ',', grouping: '.' };
+
+/** Runs `check` with `separators` set as the device's, then restores the default. */
+function withSeparators(separators: { decimal: string; grouping: string }, check: () => void): void {
+  setNumberSeparators(separators);
+  try {
+    check();
+  } finally {
+    setNumberSeparators(DEFAULT_SEPARATORS);
+  }
 }
 
 const BOX = { width: 360, height: 160, padding: { top: 12, right: 16, bottom: 24, left: 60 } };
@@ -372,4 +386,24 @@ test('curveReadoutOf says "1 day" for a one-day contract', () => {
   const readout = curveReadoutOf(marketOf('EURTRY'), point(1, 40.5, 'EURTRYZ2026'));
   assert.equal(readout.text, 'EURTRYZ2026 · 40.50% · 1 day');
   assert.equal(readout.accessibilityLabel, 'EUR/TRY EURTRYZ2026: annual yield 40.50%, 1 day to maturity');
+});
+
+test('the curve\'s labels, read-out and VoiceOver label use the separators set for the device', () => {
+  const market = marketOf('USDTRY');
+  withSeparators(TR, () => {
+    const points = curvePointsOf(market);
+    const [first] = points as [CurvePoint];
+    const readout = curveReadoutOf(market, first);
+    assert.equal(readout.text, 'USDTRYZ2026 · 35,44% · 30 days');
+    assert.equal(readout.accessibilityLabel, 'USD/TRY USDTRYZ2026: annual yield 35,44%, 30 days to maturity');
+    const layout = curveLayout(points, BOX);
+    for (const label of layout.yLabels) {
+      assert.match(label.text, /^\d+,\d\d%$/);
+      assert.equal(label.text, formatPercent(label.value, 2, TR));
+    }
+    const sentence = curveAccessibilityLabel(market, points);
+    assert.ok(sentence.startsWith('USD/TRY implied annual yield curve, 16 contracts, from 35,44% at 30 days'), sentence);
+    assert.doesNotMatch(sentence, /\d\.\d/);
+  });
+  assert.equal(curveReadoutOf(market, curvePointsOf(market)[0] as CurvePoint).text, 'USDTRYZ2026 · 35.44% · 30 days');
 });

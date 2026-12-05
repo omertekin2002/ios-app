@@ -1,3 +1,4 @@
+import { getLocales } from 'expo-localization';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
@@ -5,6 +6,15 @@ import { useColorScheme } from 'react-native';
 import { FundsProvider } from '../hooks/useFunds.tsx';
 import { MarketProvider } from '../hooks/useMarket.tsx';
 import { ContractPinsProvider, PinsProvider } from '../hooks/usePins.tsx';
+import { separatorsFromLocales, setNumberSeparators } from '../lib/separators.ts';
+
+// Every number on screen uses the device's decimal and grouping separators (on iOS, the region
+// settings), read once before the first screen renders; `.` and `,` when they can't be read.
+try {
+  setNumberSeparators(separatorsFromLocales(getLocales()));
+} catch {
+  // Keep the default separators.
+}
 
 export default function RootLayout() {
   const scheme = useColorScheme();

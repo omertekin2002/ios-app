@@ -33,6 +33,7 @@ import {
   type FundsState,
   type ReturnHorizon,
 } from './funds.ts';
+import { DEFAULT_SEPARATORS, setNumberSeparators } from './separators.ts';
 import { OFFLINE_NOTICE, REFRESH_FAILED_NOTICE } from './load-state.ts';
 
 function snapshot(fetchedAt?: string) {
@@ -42,6 +43,19 @@ function snapshot(fetchedAt?: string) {
 }
 
 const FIXTURE = snapshot();
+
+/** `,` for decimals and `.` for grouping, as a device set to a Turkish region writes numbers. */
+const TR = { decimal: ',', grouping: '.' };
+
+/** Runs `check` with `separators` set as the device's, then restores the default. */
+function withSeparators(separators: { decimal: string; grouping: string }, check: () => void): void {
+  setNumberSeparators(separators);
+  try {
+    check();
+  } finally {
+    setNumberSeparators(DEFAULT_SEPARATORS);
+  }
+}
 
 function fund(code: string, oneYear: number | null, name = code): Fund {
   return {
@@ -436,4 +450,29 @@ test('the empty-result text names the filters, and anything filtering shows the 
   assert.ok(isFiltering('x', NO_FILTERS));
   assert.ok(isFiltering('', some));
   assert.ok(isFiltering('', { umbrella: 'Karma Şemsiye Fonu', risks: [] }));
+});
+
+test('counts and return texts use the separators set for the device', () => {
+  // 1,078 funds: the fixture's twelve repeated under new codes.
+  const many = {
+    ...FIXTURE,
+    funds: Array.from({ length: 1078 }, (_, i) => ({ ...(FIXTURE.funds[i % FIXTURE.funds.length] as Fund), code: `Z${i}` })),
+  };
+  assert.equal(fundCountText(3, 1078, TR), '3 of 1.078 funds');
+  assert.equal(fundCountText(1078, 1078, TR), '1.078 of 1.078 funds');
+  assert.equal(fundCountText(0, 12, TR), '0 of 12 funds');
+  assert.equal(fundCountText(1, 1, TR), '1 of 1 fund');
+  withSeparators(TR, () => {
+    assert.equal(fundCountText(3, 1078), '3 of 1.078 funds');
+    assert.equal(allTypesLabelOf(many), 'All types, 1.078 funds');
+    for (const option of umbrellaOptionsOf(many)) {
+      assert.match(option.accessibilityLabel, /, [\d.]+ funds?$/);
+    }
+    const [top] = fundRowsOf(FIXTURE);
+    assert.ok(top !== undefined);
+    assert.match(top.returnText, /^-?[\d.]+,\d\d%$/);
+    assert.ok(top.accessibilityLabel.includes(top.returnText));
+  });
+  assert.equal(fundCountText(3, 1078), '3 of 1,078 funds');
+  assert.equal(allTypesLabelOf(many), 'All types, 1,078 funds');
 });

@@ -10,6 +10,7 @@ import { isOlderFunds } from '../data/funds/cache.ts';
 import type { FundsLoadError } from '../data/funds/load.ts';
 import type { Fund, FundReturns, FundsSnapshot } from '../data/funds/schema.ts';
 import { formatPercent, MISSING } from './format.ts';
+import { localizeNumber, numberSeparators, type NumberSeparators } from './separators.ts';
 import {
   createLoadReducer,
   initialLoadState,
@@ -137,9 +138,18 @@ export function isActiveQuery(query: string): boolean {
   return query.trim() !== '';
 }
 
-/** e.g. "3 of 1,078 funds". */
-export function fundCountText(shown: number, total: number): string {
-  const format = (n: number) => new Intl.NumberFormat('en-US').format(n);
+/** A count with grouping, e.g. 1078 → "1,078" (or "1.078" with `.` as grouping separator). */
+function formatCount(count: number, separators: NumberSeparators = numberSeparators()): string {
+  return localizeNumber(new Intl.NumberFormat('en-US').format(count), separators);
+}
+
+/** e.g. "3 of 1,078 funds" (or "3 of 1.078 funds" with `.` as grouping separator). */
+export function fundCountText(
+  shown: number,
+  total: number,
+  separators: NumberSeparators = numberSeparators(),
+): string {
+  const format = (n: number) => formatCount(n, separators);
   return `${format(shown)} of ${format(total)} ${total === 1 ? 'fund' : 'funds'}`;
 }
 
@@ -203,7 +213,7 @@ export function toggleRisk(filters: FundFilters, risk: number): FundFilters {
 const UMBRELLA_SUFFIX = ' Şemsiye Fonu';
 
 function fundsText(count: number): string {
-  return `${new Intl.NumberFormat('en-US').format(count)} ${count === 1 ? 'fund' : 'funds'}`;
+  return `${formatCount(count)} ${count === 1 ? 'fund' : 'funds'}`;
 }
 
 /** One fund type chip. */
