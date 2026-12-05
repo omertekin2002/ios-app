@@ -189,9 +189,10 @@ export default function FundsScreen() {
     // Pins answer "how are my funds doing?"; hidden while a search or filter narrows the list.
     <PinnedFunds rows={pinnedRows} onPress={openFund} />
   ) : undefined;
+  // At the accessibility text sizes the controls alone would fill the screen, so they scroll with
+  // the list as part of its header.
   return (
     <View style={styles.screen}>
-      {/* At the accessibility text sizes the controls alone would fill the screen, so they scroll with the list. */}
       {stacked ? null : controls}
       <FlatList
         ref={list}

@@ -13,7 +13,7 @@ import {
   chartLabelsOf,
   fontScaleOf,
   isAccessibilitySize,
-  wholeWordScale,
+  wholeWordCapOf,
   type ChartLabels,
 } from '../lib/text-scale.ts';
 
@@ -36,10 +36,7 @@ export function useTextScale(): TextScale {
   const { fontScale: rawFontScale, width: windowWidth } = useWindowDimensions();
   const fontScale = fontScaleOf(rawFontScale);
   const wholeWordCap = useCallback(
-    (text: string, fontSize: number, inset = 40) => {
-      const scale = wholeWordScale(text, fontSize, fontScale, windowWidth - inset);
-      return scale < fontScale ? scale : undefined;
-    },
+    (text: string, fontSize: number, inset = 40) => wholeWordCapOf(text, fontSize, fontScale, windowWidth - inset),
     [fontScale, windowWidth],
   );
   return useMemo(

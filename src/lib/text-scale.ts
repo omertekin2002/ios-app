@@ -127,14 +127,13 @@ export function wrappedLineCount(text: string, lineEms: number): number {
 
 /**
  * How many lines the read-out line reserves so every text it can show (the hint and each point's
- * read-out) fits in `width` points: one below the accessibility sizes, and from there as many as
- * the longest of them needs once wrapped. Reserving them up front keeps the chart from moving when
- * a point is selected. Before the width is measured, two.
+ * read-out) fits in `width` points: as many as the longest of them needs once wrapped (one at the
+ * default size). Reserving them up front keeps the chart from moving when a point is selected.
+ * Before the width is measured, one below the accessibility sizes and two from there.
  */
 export function readoutLinesOf(texts: readonly string[], width: number, fontScale: number): number {
   const scale = fontScaleOf(fontScale);
-  if (scale < ACCESSIBILITY_FONT_SCALE) return 1;
-  if (!(width > 0)) return 2;
+  if (!(width > 0)) return scale < ACCESSIBILITY_FONT_SCALE ? 1 : 2;
   const lineEms = (width * LINE_FILL) / (READOUT_FONT_SIZE * scale);
   return Math.max(1, ...texts.map((text) => wrappedLineCount(text, lineEms)));
 }
@@ -157,6 +156,21 @@ export function wholeWordScale(text: string, fontSize: number, fontScale: number
   if (widest === 0 || !(fontSize > 0) || !(width > 0)) return scale;
   const fitting = (width * LINE_FILL) / (widest * fontSize);
   return Math.max(1, Math.min(scale, fitting));
+}
+
+/**
+ * The `maxFontSizeMultiplier` that keeps `text`'s longest word whole (see {@link wholeWordScale}),
+ * or `undefined` when no cap is needed: always at or below the default size, so the default
+ * rendering never changes, and whenever the word already fits.
+ */
+export function wholeWordCapOf(
+  text: string,
+  fontSize: number,
+  fontScale: number,
+  width: number,
+): number | undefined {
+  const scale = wholeWordScale(text, fontSize, fontScale, width);
+  return scale < fontScaleOf(fontScale) ? scale : undefined;
 }
 
 /** A fixed-size control (e.g. the search field's clear button) grown with the text, never shrunk. */

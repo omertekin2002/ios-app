@@ -11,6 +11,7 @@ import {
   readoutLinesOf,
   readoutMinHeight,
   scaledSize,
+  wholeWordCapOf,
   wholeWordScale,
   wordEms,
   wrappedLineCount,
@@ -110,6 +111,7 @@ test('the read-out line keeps one line, 20 points high, below the accessibility 
   const texts = ['Tap the curve to read a contract', 'USDTRYZ2026 · 35.44% · 30 days'];
   assert.equal(readoutLinesOf(texts, WIDTH, DEFAULT), 1);
   assert.equal(readoutLinesOf(texts, WIDTH, XXXL), 1);
+  assert.equal(readoutLinesOf(texts, 0, XXXL), 1);
   assert.equal(readoutMinHeight(DEFAULT, 1), BASE_READOUT_HEIGHT);
   assert.equal(readoutMinHeight(0.82, 1), BASE_READOUT_HEIGHT);
 });
@@ -156,4 +158,25 @@ test('a value grows only as far as its longest word still fits a line', () => {
   // Nothing to measure: the text size as it is.
   assert.equal(wholeWordScale('', 17, AX5, WIDTH), AX5);
   assert.equal(wholeWordScale('2026-12-31', 17, AX5, 0), AX5);
+});
+
+test('below the accessibility sizes a long read-out on a narrow phone still reserves its second line', () => {
+  const long = ['Tap the curve to read a contract', 'USDTRYZ2026 · 43.1250 · 365 days'];
+  // An iPhone SE (375) less the margins, at XXXL: the read-out wraps, so the line reserves two.
+  assert.equal(readoutLinesOf(long, 335, XXXL), 2);
+  // At the default size it fits one line, 20 points high, as before.
+  assert.equal(readoutLinesOf(long, 335, DEFAULT), 1);
+  assert.equal(readoutMinHeight(DEFAULT, readoutLinesOf(long, 335, DEFAULT)), BASE_READOUT_HEIGHT);
+});
+
+test('a whole-word cap is set only when a word would otherwise break', () => {
+  // Never at or below the default size, so the default rendering is unchanged.
+  assert.equal(wholeWordCapOf('2026-12-31', 17, DEFAULT, WIDTH), undefined);
+  assert.equal(wholeWordCapOf('0'.repeat(200), 17, DEFAULT, WIDTH), undefined);
+  assert.equal(wholeWordCapOf('0'.repeat(200), 17, 0.82, WIDTH), undefined);
+  // Not when the longest word already fits.
+  assert.equal(wholeWordCapOf('27 days', 17, AX5, WIDTH), undefined);
+  // A long date at AX5 gets the scale at which it fits.
+  assert.equal(wholeWordCapOf('2026-12-31', 17, AX5, WIDTH), wholeWordScale('2026-12-31', 17, AX5, WIDTH));
+  assert.ok((wholeWordCapOf('2026-12-31', 17, AX5, WIDTH) as number) < AX5);
 });

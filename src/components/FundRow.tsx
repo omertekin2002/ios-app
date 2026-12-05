@@ -44,15 +44,17 @@ export function FundRow({ row, onPress, testID = 'fund-row' }: Props) {
         <Text style={[styles.code, { color: colors.text }]} testID="fund-code">
           {row.code}
         </Text>
-        <Text style={[styles.secondary, { color: colors.text }]} numberOfLines={lines}
-          maxFontSizeMultiplier={wholeWordCap(row.name, SECONDARY_SIZE)}
+        <Text
+          style={[styles.secondary, { color: colors.text }]}
+          numberOfLines={lines}
+          maxFontSizeMultiplier={stacked ? wholeWordCap(row.name, SECONDARY_SIZE) : undefined}
           testID="fund-name">
           {row.name}
         </Text>
         <Text
           style={[styles.secondary, { color: colors.text }]}
           numberOfLines={lines}
-          maxFontSizeMultiplier={wholeWordCap(row.umbrella, SECONDARY_SIZE)}>
+          maxFontSizeMultiplier={stacked ? wholeWordCap(row.umbrella, SECONDARY_SIZE) : undefined}>
           <Text testID="fund-umbrella">{row.umbrella}</Text> · <Text testID="fund-risk">{row.risk}</Text>
         </Text>
       </View>
