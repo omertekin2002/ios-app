@@ -61,7 +61,9 @@ published digit, e.g. `3 Dec 2026 · 3.803447` (before a selection it says "Tap 
 price"; VoiceOver reads "Price on 3 Dec 2026: 3.803447"). Tapping the selected day again clears it. A
 refresh keeps the selection while that day still has a published price, and another fund opens with
 none. A mostly vertical drag that starts on the chart still scrolls the screen and pulls to refresh,
-and leaves the selection as it was. Back returns to the list as it was: query, horizon, filters
+and leaves the selection as it was. On this screen, swiping back works from the left edge of the
+screen only (iOS 26 would otherwise also go back on a sideways drag anywhere, including along the
+chart). Back returns to the list as it was: query, horizon, filters
 and scroll position. A fund link whose code the current file doesn't list says "This fund is no
 longer listed." and leads back to the tab. A star in the detail screen's header pins the fund (or
 unpins it); pins are saved on the device and survive a relaunch. With at least one pin and no search

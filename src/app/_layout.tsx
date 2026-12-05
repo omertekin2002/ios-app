@@ -25,9 +25,18 @@ export default function RootLayout() {
                   name="contract/[market]/[symbol]"
                   options={{ title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' }}
                 />
+                {/*
+                  Back by swiping from the left edge only: on iOS 26 a sideways drag anywhere would
+                  also go back, and a drag along the price chart reads it instead.
+                */}
                 <Stack.Screen
                   name="fund/[code]"
-                  options={{ title: 'Fund', headerLargeTitle: false, headerBackTitle: 'Funds' }}
+                  options={{
+                    title: 'Fund',
+                    headerLargeTitle: false,
+                    headerBackTitle: 'Funds',
+                    fullScreenGestureEnabled: false,
+                  }}
                 />
               </Stack>
             </ContractPinsProvider>
