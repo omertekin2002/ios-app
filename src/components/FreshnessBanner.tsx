@@ -4,7 +4,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { FreshnessBanner as Banner } from '../lib/freshness.ts';
 import { toneColor } from './colors.ts';
 
-/** How old the shown data is, whether that is expected, and whether the last refresh failed. */
+/**
+ * How old the shown data is, whether that is expected, and whether the last refresh failed. At a
+ * large text size the age wraps under the label.
+ */
 export function FreshnessBanner({ banner }: { banner: Banner }) {
   const { colors } = useTheme();
   return (
@@ -42,9 +45,9 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     gap: 4,
   },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  label: { fontSize: 13, fontWeight: '600' },
-  age: { fontSize: 13, opacity: 0.6 },
+  label: { flexShrink: 1, fontSize: 13, fontWeight: '600' },
+  age: { flexShrink: 1, fontSize: 13, opacity: 0.6 },
   notice: { fontSize: 13 },
 });

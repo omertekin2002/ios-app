@@ -13,6 +13,7 @@ import {
   MIN_LABEL_GAP,
   nearestPointAt,
   niceStep,
+  widestCurveLabel,
   type CurvePoint,
   type PlacedPoint,
 } from './curve.ts';
@@ -183,6 +184,16 @@ test('a nearly flat curve fills only a small part of the height', () => {
   // The min and max labels are pushed apart so they don't overlap.
   assert.equal(layout.yLabels.length, 2);
   assert.ok((layout.yLabels[1]?.y ?? 0) - (layout.yLabels[0]?.y ?? 0) >= MIN_LABEL_GAP);
+});
+
+test('larger labels are pushed further apart when the layout asks for a wider gap', () => {
+  const flat = [point(30, 35.0), point(90, 35.04), point(180, 35.02)];
+  const layout = curveLayout(flat, { ...BOX, labelGap: 21 });
+  const gap = (layout.yLabels[1]?.y ?? 0) - (layout.yLabels[0]?.y ?? 0);
+  assert.ok(gap >= 21 - 0.01, `gap ${gap}`);
+  // Without one, the default gap.
+  const base = curveLayout(flat, BOX);
+  assert.ok(gap > (base.yLabels[1]?.y ?? 0) - (base.yLabels[0]?.y ?? 0));
 });
 
 test('all-equal yields draw a level line in the middle with a single y label', () => {
@@ -406,4 +417,10 @@ test('the curve\'s labels, read-out and VoiceOver label use the separators set f
     assert.doesNotMatch(sentence, /\d\.\d/);
   });
   assert.equal(curveReadoutOf(market, curvePointsOf(market)[0] as CurvePoint).text, 'USDTRYZ2026 · 35.44% · 30 days');
+});
+
+test('the widest y label is the longer of the lowest and highest yield as formatted', () => {
+  assert.equal(widestCurveLabel([]), 0);
+  assert.equal(widestCurveLabel([point(30, 35.44), point(90, 41.2)]), '35.44%'.length);
+  assert.equal(widestCurveLabel([point(30, 9.5), point(90, 123.45)]), '123.45%'.length);
 });

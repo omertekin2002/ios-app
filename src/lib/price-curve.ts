@@ -102,7 +102,7 @@ export function priceCurveLayout(
       value: spot,
       text: `Spot ${formatPrice(spot, market.priceDigits)}`,
       y: round2(y),
-      labelAbove: y - layout.plot.top >= MIN_LABEL_GAP,
+      labelAbove: y - layout.plot.top >= (options.labelGap ?? MIN_LABEL_GAP),
     },
   };
 }

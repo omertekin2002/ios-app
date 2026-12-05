@@ -191,6 +191,11 @@ test('close lowest and highest labels are pushed apart so they cannot overlap', 
   assert.ok((near.yLabels[1]?.y as number) - (near.yLabels[0]?.y as number) >= MIN_LABEL_GAP - 0.01);
 });
 
+test('a wider label gap pushes the lowest and highest labels further apart', () => {
+  const layout = priceChartLayout(series(100, 100.5), { ...BOX, labelGap: 21 });
+  assert.ok((layout.yLabels[1]?.y as number) - (layout.yLabels[0]?.y as number) >= 21 - 0.01);
+});
+
 test('no published price gives an empty layout', () => {
   for (const empty of [[], series(null, null)]) {
     const layout = priceChartLayout(empty, BOX);

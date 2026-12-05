@@ -10,6 +10,7 @@
 import type { PricePoint } from '../data/funds/schema.ts';
 import { formatPublishedNumber } from './fund-detail.ts';
 import {
+  MIN_LABEL_GAP,
   plotAreaOf,
   round2,
   separate,
@@ -34,6 +35,11 @@ export type PriceChartOptions = {
   width: number;
   height: number;
   padding: number | Padding;
+  /**
+   * How far apart (in screen units) the two y labels' centres must be so their text can't overlap:
+   * {@link MIN_LABEL_GAP} when absent, more for labels drawn larger at a bigger text size.
+   */
+  labelGap?: number;
 };
 
 /** A published price placed on screen, with its index in the fund's series. */
@@ -163,7 +169,13 @@ export function priceChartLayout(series: readonly PricePoint[], options: PriceCh
   if (lowest.price === highest.price) {
     yLabels = [{ value: highest.price, text: formatPublishedNumber(highest.price), y: yOf(highest.price) }];
   } else {
-    const [upper, lower] = separate(yOf(highest.price), yOf(lowest.price), plot.top, plot.top + plot.height);
+    const [upper, lower] = separate(
+      yOf(highest.price),
+      yOf(lowest.price),
+      plot.top,
+      plot.top + plot.height,
+      options.labelGap ?? MIN_LABEL_GAP,
+    );
     yLabels = [
       { value: highest.price, text: formatPublishedNumber(highest.price), y: round2(upper) },
       { value: lowest.price, text: formatPublishedNumber(lowest.price), y: round2(lower) },

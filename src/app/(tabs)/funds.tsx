@@ -10,6 +10,7 @@ import { MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx'
 import { PinnedFunds } from '../../components/PinnedFunds.tsx';
 import { useFunds } from '../../hooks/useFunds.tsx';
 import { usePins } from '../../hooks/usePins.tsx';
+import { useTextScale } from '../../hooks/useTextScale.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { fundsFreshnessBannerOf } from '../../lib/funds-freshness.ts';
 import {
@@ -31,6 +32,11 @@ import {
   type ReturnHorizon,
 } from '../../lib/funds.ts';
 import { pinnedRowsOf } from '../../lib/pins.ts';
+import { scaledSize } from '../../lib/text-scale.ts';
+
+/** The search field's clear button and its glyph at the default text size; both grow with the text. */
+const CLEAR_SIZE = 18;
+const CLEAR_GLYPH_SIZE = 11;
 
 /** iOS system gray, readable as placeholder text on light and dark backgrounds. */
 const PLACEHOLDER = '#8E8E93';
@@ -42,6 +48,15 @@ export default function FundsScreen() {
   const router = useRouter();
   const { view, refresh, now } = useFunds();
   const { pinnedCodes } = usePins();
+  const { fontScale } = useTextScale();
+  const clearSize = scaledSize(CLEAR_SIZE, fontScale);
+  const clearIconSize = {
+    width: clearSize,
+    height: clearSize,
+    borderRadius: clearSize / 2,
+    lineHeight: clearSize,
+    fontSize: scaledSize(CLEAR_GLYPH_SIZE, fontScale),
+  };
   const [pulling, setPulling] = useState(false);
   // Kept for this session only: the tab reopens on the full list by 1-year return after a relaunch.
   const [query, setQuery] = useState('');
@@ -141,7 +156,16 @@ export default function FundsScreen() {
               hitSlop={8}
               style={({ pressed }) => [styles.clear, pressed && styles.pressed]}
               testID="funds-search-clear">
-              <Text style={[styles.clearIcon, { color: colors.card, backgroundColor: PLACEHOLDER }]}>✕</Text>
+              <Text
+                style={[
+                  styles.clearIcon,
+                  clearIconSize,
+                  { color: colors.card, backgroundColor: PLACEHOLDER },
+                ]}
+                // Scaled above together with its circle, so the glyph stays centred in it.
+                allowFontScaling={false}>
+                ✕
+              </Text>
             </Pressable>
           )}
         </View>
@@ -222,13 +246,9 @@ const styles = StyleSheet.create({
   },
   input: { flex: 1, fontSize: 16, minHeight: 36, paddingVertical: 6 },
   clear: { marginLeft: 6 },
+  // Its size, rounding and font size follow the text size (CLEAR_SIZE, CLEAR_GLYPH_SIZE).
   clearIcon: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
     overflow: 'hidden',
-    fontSize: 11,
-    lineHeight: 18,
     textAlign: 'center',
     fontWeight: '700',
   },

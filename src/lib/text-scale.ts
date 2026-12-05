@@ -1,0 +1,133 @@
+/**
+ * How the screens follow the iPhone's text size (Dynamic Type): the few layout decisions that
+ * depend on React Native's `fontScale` (`useWindowDimensions().fontScale`, 1 at the default size).
+ *
+ * Text itself grows on its own; these rules keep the layouts around it readable: rows stack their
+ * value under their label at the accessibility sizes, the charts' read-out line reserves room for
+ * its text as it wraps, and the charts' SVG labels (which React Native never scales) grow with the
+ * text up to a cap, with padding that fits them. At the default size every value matches the layout
+ * the app had before it followed the text size.
+ *
+ * Pure module: no React Native imports, so `node --test` can run it directly.
+ */
+
+/**
+ * iOS `fontScale` at the smallest accessibility size (AX1 is about 1.65; the largest standard size,
+ * XXXL, about 1.35). From here up, rows put their value under their label.
+ */
+export const ACCESSIBILITY_FONT_SCALE = 1.6;
+
+/** The chart labels' size at the default text size, in points. */
+export const BASE_CHART_LABEL_SIZE = 11;
+/** Chart labels stop growing at this `fontScale`, so the plot keeps most of the chart's fixed height. */
+export const MAX_CHART_LABEL_SCALE = 1.6;
+/** Rough width of one chart label character, as a share of the label size. */
+export const LABEL_CHAR_WIDTH_RATIO = 0.62;
+
+/**
+ * The most a chip in a sideways-scrolling row (the fund type filter) grows: twice its size, still
+ * readable, while a whole chip stays on screen.
+ */
+export const MAX_SCROLLING_CHIP_SCALE = 2;
+/**
+ * The most the detail screens' header star grows: iOS doesn't grow the navigation bar, so a larger
+ * star would be cut off by it.
+ */
+export const MAX_HEADER_ICON_SCALE = 1.35;
+
+/** The read-out line's font size and its height at the default size (one line). */
+export const READOUT_FONT_SIZE = 13;
+export const BASE_READOUT_HEIGHT = 20;
+/** Line height of the read-out text, as a share of its scaled font size. */
+const READOUT_LINE_HEIGHT_RATIO = 1.3;
+/**
+ * Rough width of one read-out character (13 pt, semibold), as a share of its scaled font size; on
+ * the wide side, so the estimate reserves a line too many rather than one too few.
+ */
+const READOUT_CHAR_WIDTH_RATIO = 0.65;
+
+/** A usable `fontScale`: anything missing, non-finite or not positive reads as the default, 1. */
+export function fontScaleOf(fontScale: number | null | undefined): number {
+  return typeof fontScale === 'number' && Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+}
+
+/** Whether the text size is one of the accessibility sizes (AX1 to AX5). */
+export function isAccessibilitySize(fontScale: number): boolean {
+  return fontScaleOf(fontScale) >= ACCESSIBILITY_FONT_SCALE;
+}
+
+/** What the chart labels look like at a text size: their size, spacing and padding. */
+export type ChartLabels = {
+  /** SVG font size, in points: 11 at the default size, growing with the text up to the cap. */
+  size: number;
+  /** Two y labels' centres are kept at least this far apart, so their text can't overlap. */
+  gap: number;
+  /** Room under the plot for the x labels. */
+  bottomPadding: number;
+  /** Rough width of one label character, to leave room on the left for the widest y label. */
+  charWidth: number;
+};
+
+/** The chart labels at a text size; they never shrink below 11 pt, even at the smaller text sizes. */
+export function chartLabelsOf(fontScale: number): ChartLabels {
+  const scale = Math.min(Math.max(fontScaleOf(fontScale), 1), MAX_CHART_LABEL_SCALE);
+  const size = Math.round(BASE_CHART_LABEL_SIZE * scale);
+  return {
+    size,
+    // 14 and 24 at 11 pt, the values the charts used before they followed the text size.
+    gap: size + 3,
+    bottomPadding: size + 13,
+    charWidth: size * LABEL_CHAR_WIDTH_RATIO,
+  };
+}
+
+/**
+ * Room on the chart's left for a y label of `chars` characters: the label, 14 points of margin,
+ * and never less than `minimum`.
+ */
+export function chartLeftPadding(chars: number, labels: ChartLabels, minimum: number): number {
+  return Math.max(minimum, Math.ceil(Math.max(0, chars) * labels.charWidth) + 14);
+}
+
+/** How many lines `text` takes when wrapped by words at `perLine` characters a line. */
+export function wrappedLineCount(text: string, perLine: number): number {
+  const limit = Math.max(1, Math.floor(perLine));
+  let lines = 0;
+  let used = 0;
+  for (const word of text.split(/\s+/).filter((part) => part !== '')) {
+    if (used > 0 && used + 1 + word.length <= limit) {
+      used += 1 + word.length;
+      continue;
+    }
+    // A new line; a word longer than a whole line breaks across several.
+    const spanned = Math.ceil(word.length / limit);
+    lines += spanned;
+    used = word.length - (spanned - 1) * limit;
+  }
+  return Math.max(1, lines);
+}
+
+/**
+ * How many lines the read-out line reserves so every text it can show (the hint and each point's
+ * read-out) fits in `width` points: one below the accessibility sizes, and from there as many as
+ * the longest of them needs once wrapped. Reserving them up front keeps the chart from moving when
+ * a point is selected. Before the width is measured, two.
+ */
+export function readoutLinesOf(texts: readonly string[], width: number, fontScale: number): number {
+  const scale = fontScaleOf(fontScale);
+  if (scale < ACCESSIBILITY_FONT_SCALE) return 1;
+  if (!(width > 0)) return 2;
+  const perLine = width / (READOUT_FONT_SIZE * scale * READOUT_CHAR_WIDTH_RATIO);
+  return Math.max(1, ...texts.map((text) => wrappedLineCount(text, perLine)));
+}
+
+/** The read-out line's minimum height for `lines` lines: 20 points at the default size. */
+export function readoutMinHeight(fontScale: number, lines: number): number {
+  const lineHeight = READOUT_FONT_SIZE * fontScaleOf(fontScale) * READOUT_LINE_HEIGHT_RATIO;
+  return Math.max(BASE_READOUT_HEIGHT, Math.ceil(lineHeight * Math.max(1, lines)));
+}
+
+/** A fixed-size control (e.g. the search field's clear button) grown with the text, never shrunk. */
+export function scaledSize(base: number, fontScale: number): number {
+  return Math.round(base * Math.max(1, fontScaleOf(fontScale)));
+}

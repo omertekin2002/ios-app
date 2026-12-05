@@ -4,16 +4,15 @@ import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
 import { useChartTouch } from '../hooks/useChartTouch.ts';
+import { useTextScale } from '../hooks/useTextScale.ts';
 import { nearestPointAt } from '../lib/chart-touch.ts';
 import { CURVE_READOUT_HINT, type XLabel, type YLabel } from '../lib/curve.ts';
 import type { SpotLine } from '../lib/price-curve.ts';
 import type { PlotArea, Tick } from '../lib/scale.ts';
+import { readoutLinesOf, readoutMinHeight, type ChartLabels } from '../lib/text-scale.ts';
 
-/** Height of the chart itself; the width follows the screen. */
+/** Height of the chart itself, at every text size; the width follows the screen. */
 export const CHART_HEIGHT = 160;
-const LABEL_SIZE = 11;
-/** The read-out line's fixed height, so the chart never moves when a contract is selected. */
-const READOUT_HEIGHT = 20;
 
 /** A contract placed on the chart. */
 export type ChartPoint = { symbol: string; x: number; y: number };
@@ -40,8 +39,8 @@ export type TermCurveChartProps<P extends ChartPoint> = {
   /** Whether there are enough points (two) to draw; otherwise `emptyText` is shown. */
   enough: boolean;
   emptyText: string;
-  /** Lays the chart out for a measured width. */
-  layoutFor: (width: number) => TermChartLayout<P>;
+  /** Lays the chart out for a measured width, with room for labels drawn as `labels` says. */
+  layoutFor: (width: number, labels: ChartLabels) => TermChartLayout<P>;
   /** The read-out line for a selected point. */
   readoutOf: (point: P) => { text: string; accessibilityLabel: string };
   /** Changing it (another market) clears the selection. */
@@ -55,6 +54,10 @@ export type TermCurveChartProps<P extends ChartPoint> = {
  * contract by days to maturity, grid lines, the lowest and highest value and the first and last
  * maturity as labels, and an optional dashed reference line. VoiceOver reads the chart as one
  * sentence.
+ *
+ * It follows the text size: the labels grow with it up to a cap (the chart's height never changes),
+ * and the read-out line wraps, reserving room for its longest text so a selection never moves the
+ * chart.
  *
  * Touching the chart selects the nearest contract (a horizontal drag scrubs along the curve), and a
  * read-out line above the chart shows its published values; tapping the read-out opens the
@@ -73,11 +76,17 @@ export function TermCurveChart<P extends ChartPoint>({
   onOpen,
 }: TermCurveChartProps<P>) {
   const { colors } = useTheme();
+  const { fontScale, chartLabels: labels } = useTextScale();
   const [width, setWidth] = useState(0);
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const [shownResetKey, setShownResetKey] = useState(resetKey);
 
-  const layout = useMemo(() => layoutFor(width), [layoutFor, width]);
+  const layout = useMemo(() => layoutFor(width, labels), [layoutFor, width, labels]);
+  // Enough lines for the hint and every point's read-out, so selecting one never moves the chart.
+  const readoutHeight = useMemo(() => {
+    const texts = [CURVE_READOUT_HINT, ...layout.points.map((point) => readoutOf(point).text)];
+    return readoutMinHeight(fontScale, readoutLinesOf(texts, width, fontScale));
+  }, [layout, readoutOf, width, fontScale]);
 
   // Switching market clears the selection; a refresh keeps it only while its contract is still on
   // the curve (adjusted while rendering, so the stale selection is never drawn).
@@ -124,7 +133,7 @@ export function TermCurveChart<P extends ChartPoint>({
   return (
     <View style={styles.container}>
       <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
-      <View style={styles.readoutLine}>
+      <View style={[styles.readoutLine, { minHeight: readoutHeight }]}>
         {selected !== null && readout !== null ? (
           <Pressable
             onPress={() => onOpen(selected.symbol)}
@@ -134,12 +143,10 @@ export function TermCurveChart<P extends ChartPoint>({
             accessibilityHint="Shows contract details"
             hitSlop={8}
             testID="curve-readout">
-            <Text style={[styles.readout, { color: colors.primary }]} numberOfLines={1}>
-              {readout.text}
-            </Text>
+            <Text style={[styles.readout, { color: colors.primary }]}>{readout.text}</Text>
           </Pressable>
         ) : (
-          <Text style={[styles.hint, { color: colors.text }]} numberOfLines={1} testID="curve-readout-hint">
+          <Text style={[styles.hint, { color: colors.text }]} testID="curve-readout-hint">
             {CURVE_READOUT_HINT}
           </Text>
         )}
@@ -179,8 +186,8 @@ export function TermCurveChart<P extends ChartPoint>({
                 />
                 <SvgText
                   x={layout.plot.left + layout.plot.width}
-                  y={spot.labelAbove ? spot.y - 4 : spot.y + LABEL_SIZE + 2}
-                  fontSize={LABEL_SIZE}
+                  y={spot.labelAbove ? spot.y - 4 : spot.y + labels.size + 2}
+                  fontSize={labels.size}
                   fill={colors.text}
                   fillOpacity={0.7}
                   textAnchor="end"
@@ -235,8 +242,8 @@ export function TermCurveChart<P extends ChartPoint>({
               <SvgText
                 key={`y-${label.value}`}
                 x={layout.plot.left - 8}
-                y={label.y + LABEL_SIZE * 0.35}
-                fontSize={LABEL_SIZE}
+                y={label.y + labels.size * 0.35}
+                fontSize={labels.size}
                 fill={colors.text}
                 fillOpacity={0.7}
                 textAnchor="end">
@@ -248,7 +255,7 @@ export function TermCurveChart<P extends ChartPoint>({
                 key={`x-${label.value}`}
                 x={label.x}
                 y={CHART_HEIGHT - 6}
-                fontSize={LABEL_SIZE}
+                fontSize={labels.size}
                 fill={colors.text}
                 fillOpacity={0.7}
                 textAnchor={layout.xLabels.length === 1 ? 'middle' : i === 0 ? 'start' : 'end'}>
@@ -264,13 +271,11 @@ export function TermCurveChart<P extends ChartPoint>({
   );
 }
 
-/** Rough width of one label character, to leave room on the left for the widest y label. */
-export const LABEL_CHAR_WIDTH = LABEL_SIZE * 0.62;
-
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 20, paddingBottom: 12 },
   title: { fontSize: 13, fontWeight: '600', opacity: 0.6, marginBottom: 4 },
-  readoutLine: { height: READOUT_HEIGHT, justifyContent: 'center', alignItems: 'flex-start' },
+  // Its minHeight follows the text size: 20 at the default size.
+  readoutLine: { justifyContent: 'center', alignItems: 'flex-start' },
   readoutButton: { maxWidth: '100%' },
   pressed: { opacity: 0.5 },
   readout: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },

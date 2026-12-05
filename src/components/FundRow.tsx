@@ -1,6 +1,7 @@
 import { useTheme } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useTextScale } from '../hooks/useTextScale.ts';
 import type { FundRow as FundRowText } from '../lib/funds.ts';
 import { changeColor } from './colors.ts';
 
@@ -14,14 +15,21 @@ type Props = {
 /**
  * One fund in the Funds tab (the full list or the Pinned section): code, name, umbrella, risk and
  * the chosen horizon's return, as published. Pressing it opens the fund's detail screen.
+ *
+ * At the accessibility text sizes the return goes under the name, full width, and the name and
+ * umbrella wrap instead of being cut to one line.
  */
 export function FundRow({ row, onPress, testID = 'fund-row' }: Props) {
   const { colors } = useTheme();
+  const { stacked } = useTextScale();
+  // One line each at the standard sizes; every line it needs at the accessibility sizes.
+  const lines = stacked ? undefined : 1;
   return (
     <Pressable
       onPress={() => onPress(row.code)}
       style={({ pressed }) => [
         styles.row,
+        stacked && styles.stackedRow,
         { borderBottomColor: colors.border },
         pressed && { backgroundColor: colors.border },
       ]}
@@ -33,14 +41,14 @@ export function FundRow({ row, onPress, testID = 'fund-row' }: Props) {
         <Text style={[styles.code, { color: colors.text }]} testID="fund-code">
           {row.code}
         </Text>
-        <Text style={[styles.secondary, { color: colors.text }]} numberOfLines={1} testID="fund-name">
+        <Text style={[styles.secondary, { color: colors.text }]} numberOfLines={lines} testID="fund-name">
           {row.name}
         </Text>
-        <Text style={[styles.secondary, { color: colors.text }]} numberOfLines={1}>
+        <Text style={[styles.secondary, { color: colors.text }]} numberOfLines={lines}>
           <Text testID="fund-umbrella">{row.umbrella}</Text> · <Text testID="fund-risk">{row.risk}</Text>
         </Text>
       </View>
-      <View style={styles.right}>
+      <View style={stacked ? styles.under : styles.right}>
         <Text style={[styles.value, { color: changeColor(row.returnValue, colors.text) }]} testID="fund-return">
           {row.returnText}
         </Text>
@@ -62,8 +70,11 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  // At the accessibility sizes: code, name and umbrella, then the return underneath, left-aligned.
+  stackedRow: { flexDirection: 'column', alignItems: 'stretch', gap: 4 },
   left: { flexShrink: 1, gap: 2 },
   right: { alignItems: 'flex-end', gap: 2 },
+  under: { alignItems: 'flex-start', gap: 2 },
   code: { fontSize: 17, fontWeight: '600' },
   value: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
   secondary: { fontSize: 13, opacity: 0.6 },

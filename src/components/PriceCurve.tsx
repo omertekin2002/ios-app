@@ -10,7 +10,8 @@ import {
   widestPriceCurveLabel,
   type PriceCurvePoint,
 } from '../lib/price-curve.ts';
-import { CHART_HEIGHT, LABEL_CHAR_WIDTH, TermCurveChart } from './TermCurveChart.tsx';
+import { chartLeftPadding, type ChartLabels } from '../lib/text-scale.ts';
+import { CHART_HEIGHT, TermCurveChart } from './TermCurveChart.tsx';
 
 type Props = {
   market: Market;
@@ -26,13 +27,15 @@ type Props = {
 export function PriceCurve({ market, onOpenContract }: Props) {
   const points = useMemo(() => priceCurvePointsOf(market), [market]);
   const layoutFor = useCallback(
-    (width: number) => {
-      // Room on the left for the widest price label (e.g. "6,875.00"), and for the maturity labels underneath.
-      const left = Math.max(56, Math.ceil(widestPriceCurveLabel(market, points) * LABEL_CHAR_WIDTH) + 14);
+    (width: number, labels: ChartLabels) => {
+      // Room on the left for the widest price label (e.g. "6,875.00"), and for the maturity labels
+      // underneath, both as large as the labels are drawn.
+      const left = chartLeftPadding(widestPriceCurveLabel(market, points), labels, 56);
       return priceCurveLayout(market, points, {
         width,
         height: CHART_HEIGHT,
-        padding: { top: 10, right: 10, bottom: 24, left },
+        padding: { top: 10, right: 10, bottom: labels.bottomPadding, left },
+        labelGap: labels.gap,
       });
     },
     [market, points],
