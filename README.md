@@ -22,6 +22,13 @@ the curve to read a contract"). Tapping that line opens the contract; tapping th
 clears it. Switching market clears the selection, and a refresh keeps it while the contract is still on
 the curve. A mostly vertical drag that starts on the chart still scrolls the board and pulls to refresh,
 and leaves the selection as it was.
+A Yield/Price control above the chart switches it to the futures price curve: one point per available
+contract with a published last price, by days to maturity, labelled with the lowest and highest price
+(in the market's `price_digits`) and the first and last maturity, and a dashed line at the published
+spot, labelled e.g. `Spot 50.8367` (the y range always includes it). It reads by touch the same way,
+e.g. `USDTRYZ2026 · 52.1200 · 30 days`, and tapping that line opens the contract. Switching between
+Yield and Price clears the selection. The choice is saved on the device (`vade.board.curve.v1`) and
+survives a relaunch; a missing or corrupt value opens on Yield.
 Tapping a contract opens its detail screen: last price, change, bid, ask, premium, annualized
 premium, daily, monthly and annual yield, maturity date, days to maturity, status, update time and
 price source, each exactly as published (a missing value shows "—"). A star in its header pins the
@@ -96,7 +103,8 @@ every published digit, the `%`, signs, dates and words stay as they are. The exa
   both with the pin star in their header.
 - `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner` (the
   board's and the fund screens' freshness banner),
-  `SpotHeader`, `YieldCurve` (the board's yield curve, drawn with `react-native-svg`), `PriceChart`
+  `SpotHeader`, `CurveSwitcher` (the board's Yield/Price control), `YieldCurve` and `PriceCurve` (the
+  board's yield and price curves, both drawn by `TermCurveChart` with `react-native-svg`), `PriceChart`
   (a fund's price history, drawn the same way, with the same touch read-out), `ContractRow`,
   `DetailRow` (a detail screen's row), `FundRow`, `PinnedFunds` (the Funds tab's Pinned section),
   `PinnedContracts` (the board's), `PinnedSection` (the headers and the "No longer listed" row both
@@ -104,7 +112,7 @@ every published digit, the `%`, signs, dates and words stay as they are. The exa
   tab's fund type and risk chips), `TabIcons`, and `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
-  refresh; `useMarketPreference`: the remembered market; `useFunds.tsx`: the fund data, held once in
+  refresh; `useMarketPreference`: the remembered market; `useCurvePreference`: the remembered Yield/Price choice; `useFunds.tsx`: the fund data, held once in
   `FundsProvider` for the Funds tab and the fund detail screen, loaded only when one of them
   first opens, and refreshed on return to the foreground (AppState) only after that; `usePins.tsx`: the
   pinned funds and contracts, held once in `PinsProvider` and `ContractPinsProvider` so a star toggled
@@ -116,7 +124,8 @@ every published digit, the `%`, signs, dates and words stay as they are. The exa
 - `src/data/market/`: futuresyield's `market.json`: the typed reader (`schema.ts`, schema version 4),
   the fetch with a 10 s timeout and typed errors (`fetch.ts`, which holds the URL), the offline cache
   (`cache.ts`, a versioned AsyncStorage key), one refresh (`load.ts`), the market the user chose
-  (`preference.ts`, its own versioned key) and the pinned contracts (`contract-pins.ts`, key
+  (`preference.ts`, its own versioned key), the curve the board draws (`curve-preference.ts`, key
+  `vade.board.curve.v1`, `yield` or `price`; anything else reads as `yield`) and the pinned contracts (`contract-pins.ts`, key
   `vade.contracts.pins.v1`, `{ market, symbol }` pairs, each once, oldest pin first; a corrupt or
   unreadable entry reads as no pins and a refused write keeps the pin for the session). `fixtures/market.v4.json` is a copy of
   `https://omertekin2002.github.io/futuresyield/data/market.json` used by tests only; the app never
@@ -141,7 +150,9 @@ every published digit, the `%`, signs, dates and words stay as they are. The exa
   `market-state.ts`, the fund list's search, type and risk filters, return horizons, order, rows and view in `funds.ts`, which market the board shows in
   `market-select.ts`, the scale maths both charts share (padded y range, grid steps, label spacing) in
   `scale.ts`, the touch read-out both charts share (nearest drawn point, tap/scrub/scroll) in
-  `chart-touch.ts`, the yield curve's points, scaling, spoken summary and read-out text in `curve.ts`, a fund's price
+  `chart-touch.ts`, the yield curve's points, scaling, spoken summary and read-out text in `curve.ts` (whose layout across
+  maturities the price curve shares), the price curve's points, spot line, spoken summary and read-out
+  text in `price-curve.ts`, a fund's price
   chart layout (a line that breaks at missing prices), spoken summary and read-out text in `price-chart.ts`, the
   contract detail screen's lookup and rows in `contract-detail.ts`, and the fund detail screen's in
   `fund-detail.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
