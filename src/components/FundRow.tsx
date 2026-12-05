@@ -1,18 +1,34 @@
 import { useTheme } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { FundRow as FundRowText } from '../lib/funds.ts';
 import { changeColor } from './colors.ts';
 
-/** One fund in the Funds tab: code, name, umbrella, risk and 1-year return, as published. */
-export function FundRow({ row }: { row: FundRowText }) {
+type Props = {
+  row: FundRowText;
+  onPress: (code: string) => void;
+  /** `fund-row` in the full list; the Pinned section passes its own. */
+  testID?: string;
+};
+
+/**
+ * One fund in the Funds tab (the full list or the Pinned section): code, name, umbrella, risk and
+ * the chosen horizon's return, as published. Pressing it opens the fund's detail screen.
+ */
+export function FundRow({ row, onPress, testID = 'fund-row' }: Props) {
   const { colors } = useTheme();
   return (
-    <View
-      style={[styles.row, { borderBottomColor: colors.border }]}
-      accessible
+    <Pressable
+      onPress={() => onPress(row.code)}
+      style={({ pressed }) => [
+        styles.row,
+        { borderBottomColor: colors.border },
+        pressed && { backgroundColor: colors.border },
+      ]}
+      accessibilityRole="button"
       accessibilityLabel={row.accessibilityLabel}
-      testID="fund-row">
+      accessibilityHint="Shows fund details"
+      testID={testID}>
       <View style={styles.left}>
         <Text style={[styles.code, { color: colors.text }]} testID="fund-code">
           {row.code}
@@ -25,12 +41,14 @@ export function FundRow({ row }: { row: FundRowText }) {
         </Text>
       </View>
       <View style={styles.right}>
-        <Text style={[styles.value, { color: changeColor(row.oneYearValue, colors.text) }]} testID="fund-return">
-          {row.oneYear}
+        <Text style={[styles.value, { color: changeColor(row.returnValue, colors.text) }]} testID="fund-return">
+          {row.returnText}
         </Text>
-        <Text style={[styles.secondary, { color: colors.text }]}>1 yr</Text>
+        <Text style={[styles.secondary, { color: colors.text }]} testID="fund-horizon">
+          {row.horizonLabel}
+        </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

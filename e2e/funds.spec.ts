@@ -22,7 +22,8 @@ test('funds.json is fetched only once the Funds tab opens, then lists the funds 
   const returns = page.getByTestId('fund-return');
   for (const [index, row] of rows.slice(0, 4).entries()) {
     await expect(codes.nth(index)).toHaveText(row.code);
-    await expect(returns.nth(index)).toHaveText(row.oneYear);
+    await expect(returns.nth(index)).toHaveText(row.returnText);
+    await expect(page.getByTestId('fund-horizon').nth(index)).toHaveText('1 yr');
     await expect(page.getByTestId('fund-name').nth(index)).toHaveText(row.name);
     await expect(page.getByTestId('fund-umbrella').nth(index)).toHaveText(row.umbrella);
     await expect(page.getByTestId('fund-risk').nth(index)).toHaveText(row.risk);
@@ -54,7 +55,7 @@ test.describe('offline', () => {
 
     feed.goOffline();
     await page.reload();
-    await expect(page.getByTestId('funds-notice')).toHaveText(OFFLINE_NOTICE);
+    await expect(page.getByTestId('freshness-notice')).toHaveText(OFFLINE_NOTICE);
     await expect(page.getByTestId('fund-row')).toHaveCount(fundsFixture.funds.length);
   });
 

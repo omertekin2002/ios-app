@@ -17,49 +17,111 @@ available contract with a published annual yield, by days to maturity, labelled 
 highest yield and the first and last maturity.
 Tapping a contract opens its detail screen: last price, change, bid, ask, premium, annualized
 premium, daily, monthly and annual yield, maturity date, days to maturity, status, update time and
-price source, each exactly as published (a missing value shows "—").
+price source, each exactly as published (a missing value shows "—"). A star in its header pins the
+contract (or unpins it); pins are saved on the device (`vade.contracts.pins.v1`, each a market key plus
+the contract's published symbol, e.g. `USDTRY` + `USDTRYZ2026`) and survive a relaunch. When the chosen
+market has at least one pin, a "Pinned" section above its contract list (headed "All contracts") shows
+those contracts with the same rows as the list, in the file's order; pins of other markets show when you
+switch to them. A pinned symbol the current file doesn't list (an expired or dropped contract) stays
+pinned, shows as "No longer listed" and opens the "This contract is no longer listed." screen, whose
+star can unpin it. A market with no pins shows the board as before.
 
 **Funds** lists every TEFAS fund in fund-returns' live `funds.json`
 (`https://omertekin2002.github.io/fund-returns/data/funds.json`, about 1.7 MB, updated on weekdays
-around 10:15 Istanbul time), sorted by 1-year return (funds without one last): code, name, umbrella,
-risk and 1-year return, exactly as published. The file is downloaded only once the tab is first
-opened, so using only the board never fetches it. The tab opens on the last copy it saved,
-refreshes in the background and on pull to refresh, and says so when it is showing a saved copy
-because the refresh failed.
+around 10:15 Istanbul time): code, name, umbrella, risk and one published return, exactly as
+published. A search field filters the list by fund code or name: case and Turkish letters are ignored
+(`deniz` finds `DENİZ`, `isik` finds `IŞIK`) and every word of the query must match; a query with no
+match says so. A picker chooses the return horizon (1 mo, 3 mo, 6 mo, YTD, 1 yr, 3 yr or 5 yr): the
+list sorts by that return, highest first and funds without one last, and each row shows it. Two rows
+of chips filter the list: a fund type (umbrella, e.g. Para Piyasası), one at a time or "All types",
+with the types read from the data and ordered by how many funds they have; and risk classes 1–7, any
+number at once (with none selected every fund shows, including those with no published risk; with
+any selected, funds with no published risk are hidden). Search, filters and horizon combine; while
+any of them narrows the list it shows "N of 1,078 funds", and when nothing matches it says so and
+offers "Clear filters", which keeps the query. The tab opens on every fund by 1-year return; the
+query, filters and horizon last only until the app is closed. Tapping a fund opens its detail
+screen, titled with the fund code: the full name, umbrella and risk class, a chart of the fund's
+published daily prices (about six months, one point per trading day, labelled with the lowest and
+highest price and the first and last date; a missing price leaves a gap in the line, never a 0, and a
+fund with fewer than two published prices says so instead), all seven published
+returns (1 mo to 5 yr, in the picker's order), the fund size in TRY with every published digit, and
+the latest price with its date (the last entry of the fund's `prices`, dated by `priceDates`), each
+exactly as published ("—" when missing). Back returns to the list as it was: query, horizon, filters
+and scroll position. A fund link whose code the current file doesn't list says "This fund is no
+longer listed." and leads back to the tab. A star in the detail screen's header pins the fund (or
+unpins it); pins are saved on the device and survive a relaunch. With at least one pin and no search
+or filter active, a "Pinned" section above the full list (headed "All funds") shows the pinned funds
+with the same row text and order as the list for the chosen horizon; a pinned code the current file
+doesn't list stays pinned, shows as "No longer listed" and opens the no-longer-listed screen, whose
+star can unpin it. While a search or filter narrows the list, the section is hidden. The list and the detail screen share one snapshot and one
+refresh. The file is downloaded only once the tab (or a fund link) is first
+opened, so using only the board never fetches it. The tab opens on the last copy it saved and
+refreshes in the background, on pull to refresh and, once it has been opened, on return to the
+foreground (so an app left open overnight picks up the morning file). A banner at the top of the tab
+and of the detail screen, like the board's, says how old the file is (`fetchedAt`): "Up to date" while
+it is at least as new as the latest weekday 10:15 Istanbul publication, or during the 3 hours after
+that time (until 13:15, after fund-returns' 12:37 fallback run) the one before it; "Delayed" otherwise,
+or when `fetchedAt` can't be read. So Friday's file stays up to date until Monday 13:15; Turkish public
+holidays aren't known to the app and show as delayed. The banner also says when it is showing a saved
+copy because the refresh failed.
 
 ## Layout
 
-- `src/app/`: Expo Router screens: `_layout.tsx` is the root Stack and mounts `MarketProvider`;
-  `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at `/`) and
-  `(tabs)/funds.tsx` the fund list (at `/funds`); `contract/[market]/[symbol].tsx` is a contract's
-  detail screen, on the root Stack.
-- `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner`,
-  `SpotHeader`, `YieldCurve` (the board's yield curve, drawn with `react-native-svg`), `ContractRow`,
-  `DetailRow`, `FundRow`, `TabIcons`, and `MarketStatus` for the loading and error states).
+- `src/app/`: Expo Router screens: `_layout.tsx` is the root Stack and mounts `MarketProvider`,
+  `FundsProvider`, `PinsProvider` and `ContractPinsProvider`; `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at
+  `/`) and `(tabs)/funds.tsx` the fund list (at `/funds`); `contract/[market]/[symbol].tsx` is a
+  contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`), both on the root Stack and
+  both with the pin star in their header.
+- `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner` (the
+  board's and the fund screens' freshness banner),
+  `SpotHeader`, `YieldCurve` (the board's yield curve, drawn with `react-native-svg`), `PriceChart`
+  (a fund's price history, drawn the same way), `ContractRow`,
+  `DetailRow` (a detail screen's row), `FundRow`, `PinnedFunds` (the Funds tab's Pinned section),
+  `PinnedContracts` (the board's), `PinnedSection` (the headers and the "No longer listed" row both
+  share), `PinButton` (the detail screens' star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
+  tab's fund type and risk chips), `TabIcons`, and `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
-  refresh; `useMarketPreference`: the remembered market; `useFunds`: the Funds tab's data, loaded
-  when the tab first opens; `useFeed`: the cache-then-refresh wiring both share).
+  refresh; `useMarketPreference`: the remembered market; `useFunds.tsx`: the fund data, held once in
+  `FundsProvider` for the Funds tab and the fund detail screen, loaded only when one of them
+  first opens, and refreshed on return to the foreground (AppState) only after that; `usePins.tsx`: the
+  pinned funds and contracts, held once in `PinsProvider` and `ContractPinsProvider` so a star toggled
+  on a detail screen shows on its tab after Back, each reading only its own key and never `funds.json`
+  or `market.json`; `useFeed`: the cache-then-refresh wiring both share).
 - `src/data/http.ts`: the download every feed shares: a 10 s timeout and the typed network, timeout
   and HTTP errors.
 - `src/data/market/`: futuresyield's `market.json`: the typed reader (`schema.ts`, schema version 4),
   the fetch with a 10 s timeout and typed errors (`fetch.ts`, which holds the URL), the offline cache
-  (`cache.ts`, a versioned AsyncStorage key), one refresh (`load.ts`) and the market the user chose
-  (`preference.ts`, its own versioned key). `fixtures/market.v4.json` is a copy of
+  (`cache.ts`, a versioned AsyncStorage key), one refresh (`load.ts`), the market the user chose
+  (`preference.ts`, its own versioned key) and the pinned contracts (`contract-pins.ts`, key
+  `vade.contracts.pins.v1`, `{ market, symbol }` pairs, each once, oldest pin first; a corrupt or
+  unreadable entry reads as no pins and a refused write keeps the pin for the session). `fixtures/market.v4.json` is a copy of
   `https://omertekin2002.github.io/futuresyield/data/market.json` used by tests only; the app never
   shows it.
 - `src/data/funds/`: fund-returns' `funds.json`, mirroring `src/data/market/`: the reader
   (`schema.ts`, which has no schema version to check: a malformed top level is an
-  `InvalidFundsDataError`, a single malformed fund is skipped), the fetch (`fetch.ts`, which holds the
+  `InvalidFundsDataError`, a single malformed fund is skipped; each fund's `prices` are kept as a
+  series of `{ date, price }` points dated from the top-level `priceDates`, with a missing price as
+  `null`, plus the latest price on its own; a malformed or mismatched `prices`/`priceDates` reads as
+  no history, never an error), the fetch (`fetch.ts`, which holds the
   URL), the cache (`cache.ts`, key `vade.funds.v1`; a refused write, e.g. a full localStorage, is
-  tolerated) and one refresh (`load.ts`). `fixtures/funds.trimmed.json` is a trimmed real copy of the
+  tolerated), one refresh (`load.ts`) and the pinned fund codes (`pins.ts`, key `vade.funds.pins.v1`,
+  each code once, oldest pin first; a corrupt or unreadable entry reads as no pins and a refused write
+  keeps the pin for the session). `fixtures/funds.trimmed.json` is a trimmed real copy of the
   live file for tests (12 unchanged funds, `prices` and `priceDates` cut to their last 5 values; see
   `funds.test.ts`).
-- `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text, freshness,
+- `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text, the board's
+  freshness and the banner both feeds share in `freshness.ts`, the fund data's freshness rule and
+  banner in `funds-freshness.ts`,
   the loading/error/offline reducer every feed shares in `load-state.ts`, the board's view of it in
-  `market-state.ts`, the fund list's order, rows and view in `funds.ts`, which market the board shows in
-  `market-select.ts`, the yield curve's points, scaling and spoken summary in `curve.ts`, and the
-  detail screen's lookup and rows in `contract-detail.ts`).
+  `market-state.ts`, the fund list's search, type and risk filters, return horizons, order, rows and view in `funds.ts`, which market the board shows in
+  `market-select.ts`, the scale maths both charts share (padded y range, grid steps, label spacing) in
+  `scale.ts`, the yield curve's points, scaling and spoken summary in `curve.ts`, a fund's price
+  chart layout (a line that breaks at missing prices) and spoken summary in `price-chart.ts`, the
+  contract detail screen's lookup and rows in `contract-detail.ts`, and the fund detail screen's in
+  `fund-detail.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
+  section's rows in `contract-pins.ts`, and the live-feed contract check in `feed-contract.ts`).
+- `scripts/check-feeds.ts`: `npm run check:feeds`, the live-feed check the Feeds workflow runs.
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
   with `market.json` and `funds.json` answered from the committed fixtures, the browser clock fixed and other network
   requests blocked (`fixture.ts`); `serve.ts` serves `dist/` on 127.0.0.1 for it.
@@ -78,12 +140,30 @@ npm run doctor      # npx expo-doctor
 npm run export      # expo export -p ios -p web: iOS Hermes bundle and static web build in dist/
 npx playwright install chromium   # once
 npm run e2e         # Playwright on the web build in dist/ (run `npm run export` first)
+npm run check:feeds # download the live market.json and funds.json and check they still fit the readers
 npm start           # dev server (expo start)
 ```
 
 CI (`.github/workflows/ci.yml`) runs the same steps, then the e2e suite on the web build, on every pull
 request and on pushes to `main` and `agent/improvements`, and uploads the Playwright report when it
 fails. The web build exists only for headless tests; it is not a release target.
+
+The tests only use committed fixtures, so they stay green when a live feed changes shape. The Feeds
+workflow (`.github/workflows/feeds.yml`) covers that: on weekdays at 09:00 UTC (12:00 Istanbul,
+after fund-returns' morning run), on manual dispatch, and on pull requests that touch `src/data/`,
+`src/lib/feed-contract.ts`, `scripts/check-feeds.ts` or the workflow, it runs `npm run check:feeds`.
+That downloads both live files with the app's own fetches and runs them through its readers and
+`src/lib/feed-contract.ts`: `market.json` must be accepted (schema version 4), keep USD/TRY, EUR/TRY
+and XAU/TRY in `markets` and `market_order`, each with contracts and at least one published annual
+yield; `funds.json`, which has no schema version, must be accepted, list at least 800 funds with
+almost none skipped, and keep each field (1-month and 1-year return, risk, umbrella, size, latest
+price, a chartable price history) on at least a floor share of funds, set well below the live
+values, so a renamed key fails instead of showing "—" everywhere. It prints a report per feed with the measured
+numbers and each file's age (an old file is not a failure), and exits non-zero on any problem,
+saying whether a download failed (network, timeout, HTTP status) or the format changed.
+`FEEDS_MARKET_URL` and `FEEDS_FUNDS_URL` override the URLs. A failed scheduled run emails the
+owner. GitHub only runs scheduled workflows from the default branch, so the weekday runs start once
+the workflow is on `main`.
 
 ## Building for iOS
 

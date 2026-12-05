@@ -9,6 +9,19 @@
 import type { Market } from '../data/market/schema.ts';
 import { isAvailable } from './board.ts';
 import { formatDays, formatPercent } from './format.ts';
+import {
+  plotAreaOf,
+  round2,
+  separate,
+  yDomainOf,
+  yScale,
+  yTicksOf,
+  type Padding,
+  type PlotArea,
+  type Tick,
+} from './scale.ts';
+
+export { MIN_LABEL_GAP, niceStep, TARGET_Y_STEPS, Y_HEADROOM, type Padding, type Tick } from './scale.ts';
 
 /** One contract on the curve: its days to maturity (x) and published annual yield (y). */
 export type CurvePoint = {
@@ -34,8 +47,6 @@ export function curvePointsOf(market: Market): CurvePoint[] {
   return points.sort((a, b) => a.days - b.days);
 }
 
-export type Padding = { top: number; right: number; bottom: number; left: number };
-
 export type CurveLayoutOptions = {
   width: number;
   height: number;
@@ -44,8 +55,6 @@ export type CurveLayoutOptions = {
 
 /** A point placed on screen, with the values it stands for. */
 export type PlacedPoint = CurvePoint & { x: number; y: number };
-
-export type Tick = { value: number; position: number };
 
 /** A y-axis label: a published value, its text as `formatPercent` shows it, and where it goes. */
 export type YLabel = { value: number; text: string; y: number };
@@ -66,7 +75,7 @@ export type CurveLayout = {
   /** The first and last maturity (one when they are the same). */
   xLabels: XLabel[];
   /** The plotting area inside the padding. */
-  plot: { left: number; top: number; width: number; height: number };
+  plot: PlotArea;
 };
 
 /**
@@ -74,74 +83,6 @@ export type CurveLayout = {
  * middle of a 1-point range, so a few basis points of noise don't fill the whole chart.
  */
 export const MIN_Y_SPAN = 1;
-/** Extra room above and below the data, as a share of its span. */
-export const Y_HEADROOM = 0.1;
-/** Roughly how many grid steps to aim for; the actual count is between this and this + 2. */
-export const TARGET_Y_STEPS = 4;
-/** Two y labels closer than this (in screen units) are pushed apart so the text can't overlap. */
-export const MIN_LABEL_GAP = 14;
-
-function paddingOf(padding: number | Padding): Padding {
-  return typeof padding === 'number'
-    ? { top: padding, right: padding, bottom: padding, left: padding }
-    : padding;
-}
-
-/** The smallest of 1, 2, 5 or 10 × a power of ten that is at least `rough`. */
-export function niceStep(rough: number): number {
-  if (!(rough > 0) || !Number.isFinite(rough)) return 1;
-  const magnitude = 10 ** Math.floor(Math.log10(rough));
-  const normalized = rough / magnitude;
-  const factor = [1, 2, 5, 10].find((candidate) => candidate >= normalized - 1e-9) ?? 10;
-  return factor * magnitude;
-}
-
-/** Removes floating-point noise from a multiple of `step` (0.30000000000000004 → 0.3). */
-function roundToStep(value: number, step: number): number {
-  const decimals = Math.max(0, -Math.floor(Math.log10(step)));
-  const rounded = Number((Math.round(value / step) * step).toFixed(decimals));
-  return Object.is(rounded, -0) ? 0 : rounded;
-}
-
-function yDomainOf(min: number, max: number): { min: number; max: number; step: number } {
-  let low = min;
-  let high = max;
-  if (high - low < MIN_Y_SPAN) {
-    const middle = (low + high) / 2;
-    low = middle - MIN_Y_SPAN / 2;
-    high = middle + MIN_Y_SPAN / 2;
-  }
-  const headroom = (high - low) * Y_HEADROOM;
-  low -= headroom;
-  high += headroom;
-  const step = niceStep((high - low) / TARGET_Y_STEPS);
-  return {
-    min: roundToStep(Math.floor(low / step) * step, step),
-    max: roundToStep(Math.ceil(high / step) * step, step),
-    step,
-  };
-}
-
-function round2(value: number): number {
-  const rounded = Math.round(value * 100) / 100;
-  return Object.is(rounded, -0) ? 0 : rounded;
-}
-
-/** Spreads two label centres to at least {@link MIN_LABEL_GAP} apart, kept inside `[top, bottom]`. */
-function separate(upper: number, lower: number, top: number, bottom: number): [number, number] {
-  if (lower - upper >= MIN_LABEL_GAP) return [upper, lower];
-  const middle = (upper + lower) / 2;
-  let newUpper = middle - MIN_LABEL_GAP / 2;
-  let newLower = middle + MIN_LABEL_GAP / 2;
-  if (newUpper < top) {
-    newUpper = top;
-    newLower = top + MIN_LABEL_GAP;
-  } else if (newLower > bottom) {
-    newLower = bottom;
-    newUpper = bottom - MIN_LABEL_GAP;
-  }
-  return [newUpper, newLower];
-}
 
 /**
  * Places the curve's points in a `width` × `height` box: maturity runs left to right from the
@@ -149,13 +90,7 @@ function separate(upper: number, lower: number, top: number, bottom: number): [n
  * A single point (or points all at the same maturity) sits in the horizontal middle.
  */
 export function curveLayout(points: CurvePoint[], options: CurveLayoutOptions): CurveLayout {
-  const padding = paddingOf(options.padding);
-  const plot = {
-    left: padding.left,
-    top: padding.top,
-    width: Math.max(0, options.width - padding.left - padding.right),
-    height: Math.max(0, options.height - padding.top - padding.bottom),
-  };
+  const plot = plotAreaOf(options.width, options.height, options.padding);
   if (points.length === 0) {
     return { points: [], path: '', yDomain: null, yTicks: [], yLabels: [], xLabels: [], plot };
   }
@@ -164,9 +99,8 @@ export function curveLayout(points: CurvePoint[], options: CurveLayoutOptions): 
   const yields = sorted.map((point) => point.yieldPercent);
   const minYield = Math.min(...yields);
   const maxYield = Math.max(...yields);
-  const domain = yDomainOf(minYield, maxYield);
-  const yOf = (value: number) =>
-    round2(plot.top + ((domain.max - value) / (domain.max - domain.min)) * plot.height);
+  const domain = yDomainOf(minYield, maxYield, MIN_Y_SPAN);
+  const yOf = yScale(domain, plot);
 
   const firstDays = (sorted[0] as CurvePoint).days;
   const lastDays = (sorted[sorted.length - 1] as CurvePoint).days;
@@ -180,12 +114,7 @@ export function curveLayout(points: CurvePoint[], options: CurveLayoutOptions): 
   const placed = sorted.map((point) => ({ ...point, x: xOf(point.days), y: yOf(point.yieldPercent) }));
   const path = placed.map((point, i) => `${i === 0 ? 'M' : 'L'}${point.x} ${point.y}`).join(' ');
 
-  const yTicks: Tick[] = [];
-  const count = Math.round((domain.max - domain.min) / domain.step);
-  for (let i = 0; i <= count; i++) {
-    const value = roundToStep(domain.min + i * domain.step, domain.step);
-    yTicks.push({ value, position: yOf(value) });
-  }
+  const yTicks = yTicksOf(domain, yOf);
 
   let yLabels: YLabel[];
   if (minYield === maxYield) {

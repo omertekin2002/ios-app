@@ -4,6 +4,8 @@
  *
  * The rules live in the pure modules (`lib/load-state.ts` and each feed's `load.ts`); this hook only
  * runs them. `source` must be a module-level constant, so the launch effect runs once.
+ * While `enabled` is false nothing is read or fetched; the launch effect runs once it turns true
+ * (the funds feed waits for the Funds tab or a fund link).
  */
 
 import { useCallback, useEffect, useReducer, useRef } from 'react';
@@ -21,6 +23,7 @@ export type FeedSource<Snapshot, LoadError> = {
 
 export function useFeed<Snapshot, LoadError>(
   source: FeedSource<Snapshot, LoadError>,
+  enabled = true,
 ): { state: LoadState<Snapshot, LoadError>; refresh: () => Promise<void> } {
   const [state, dispatch] = useReducer(source.reducer, source.initialState);
   const inFlight = useRef<Promise<void> | null>(null);
@@ -42,6 +45,7 @@ export function useFeed<Snapshot, LoadError>(
 
   // The cache before the network.
   useEffect(() => {
+    if (!enabled) return;
     let mounted = true;
     void source.loadCached().then((cached) => {
       if (!mounted) return;
@@ -51,7 +55,7 @@ export function useFeed<Snapshot, LoadError>(
     return () => {
       mounted = false;
     };
-  }, [source, refresh]);
+  }, [source, refresh, enabled]);
 
   return { state, refresh };
 }

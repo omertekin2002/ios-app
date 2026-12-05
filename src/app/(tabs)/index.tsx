@@ -1,15 +1,18 @@
 import { useRouter, useTheme } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text } from 'react-native';
 
 import { ContractRow } from '../../components/ContractRow.tsx';
 import { FreshnessBanner } from '../../components/FreshnessBanner.tsx';
 import { MarketError, MarketLoading } from '../../components/MarketStatus.tsx';
 import { MarketSwitcher } from '../../components/MarketSwitcher.tsx';
+import { PinnedContracts } from '../../components/PinnedContracts.tsx';
 import { SpotHeader } from '../../components/SpotHeader.tsx';
 import { YieldCurve } from '../../components/YieldCurve.tsx';
 import { useMarket } from '../../hooks/useMarket.tsx';
 import { useMarketPreference } from '../../hooks/useMarketPreference.ts';
+import { useContractPins } from '../../hooks/usePins.tsx';
+import { pinnedContractRowsOf } from '../../lib/contract-pins.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { marketTabsOf, selectedMarketOf } from '../../lib/market-select.ts';
 import { freshnessBannerOf } from '../../lib/market-state.ts';
@@ -19,12 +22,25 @@ export default function FuturesBoardScreen() {
   const router = useRouter();
   const { view, refresh, now } = useMarket();
   const { preferredKey, loaded: preferenceLoaded, select } = useMarketPreference();
+  const { pinnedContracts } = useContractPins();
   const [pulling, setPulling] = useState(false);
 
   const onPull = useCallback(() => {
     setPulling(true);
     void refresh().then(() => setPulling(false));
   }, [refresh]);
+
+  const openContract = useCallback(
+    (marketKey: string, symbol: string) =>
+      router.push({ pathname: '/contract/[market]/[symbol]', params: { market: marketKey, symbol } }),
+    [router],
+  );
+
+  const market = view.kind === 'board' && preferenceLoaded ? selectedMarketOf(view.snapshot, preferredKey) : null;
+  const pinnedRows = useMemo(
+    () => (market === null ? [] : pinnedContractRowsOf(market, pinnedContracts)),
+    [market, pinnedContracts],
+  );
 
   // The remembered market is read before the board shows, so it never opens on the wrong one first.
   if (view.kind === 'loading' || (view.kind === 'board' && !preferenceLoaded)) {
@@ -36,7 +52,7 @@ export default function FuturesBoardScreen() {
   }
 
   const { snapshot } = view;
-  const market = selectedMarketOf(snapshot, preferredKey);
+  if (market === null) return <MarketLoading />;
   return (
     <FlatList
       contentInsetAdjustmentBehavior="automatic"
@@ -46,12 +62,7 @@ export default function FuturesBoardScreen() {
         <ContractRow
           contract={item}
           priceDigits={market.priceDigits}
-          onPress={() =>
-            router.push({
-              pathname: '/contract/[market]/[symbol]',
-              params: { market: market.key, symbol: item.symbol },
-            })
-          }
+          onPress={() => openContract(market.key, item.symbol)}
         />
       )}
       initialNumToRender={market.contracts.length}
@@ -62,6 +73,10 @@ export default function FuturesBoardScreen() {
           <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
           <SpotHeader market={market} />
           <YieldCurve market={market} />
+          {/* Only when this market has pins; otherwise the board is unchanged. */}
+          {pinnedRows.length > 0 ? (
+            <PinnedContracts market={market} rows={pinnedRows} onPress={openContract} />
+          ) : null}
         </>
       }
       ListFooterComponent={

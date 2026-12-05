@@ -2,7 +2,9 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 
+import { FundsProvider } from '../hooks/useFunds.tsx';
 import { MarketProvider } from '../hooks/useMarket.tsx';
+import { ContractPinsProvider, PinsProvider } from '../hooks/usePins.tsx';
 
 export default function RootLayout() {
   const scheme = useColorScheme();
@@ -10,14 +12,27 @@ export default function RootLayout() {
     <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
       {/* One market snapshot, refresh and clock for every screen. */}
       <MarketProvider>
-        <Stack>
-          {/* The Futures and Funds tabs; each tab draws its own header. */}
-          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Vade' }} />
-          <Stack.Screen
-            name="contract/[market]/[symbol]"
-            options={{ title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' }}
-          />
-        </Stack>
+        {/* One funds snapshot and refresh for the Funds tab and fund details, loaded on first use. */}
+        <FundsProvider>
+          {/* The pinned funds, shared by the Funds tab and fund details; reading them downloads nothing. */}
+          <PinsProvider>
+            {/* The pinned contracts, shared by the board and contract details; reading them downloads nothing. */}
+            <ContractPinsProvider>
+              <Stack>
+                {/* The Futures and Funds tabs; each tab draws its own header. */}
+                <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Vade' }} />
+                <Stack.Screen
+                  name="contract/[market]/[symbol]"
+                  options={{ title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' }}
+                />
+                <Stack.Screen
+                  name="fund/[code]"
+                  options={{ title: 'Fund', headerLargeTitle: false, headerBackTitle: 'Funds' }}
+                />
+              </Stack>
+            </ContractPinsProvider>
+          </PinsProvider>
+        </FundsProvider>
       </MarketProvider>
       <StatusBar style="auto" />
     </ThemeProvider>
