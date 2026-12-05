@@ -53,7 +53,15 @@ highest price and the first and last date; a missing price leaves a gap in the l
 fund with fewer than two published prices says so instead), all seven published
 returns (1 mo to 5 yr, in the picker's order), the fund size in TRY with every published digit, and
 the latest price with its date (the last entry of the fund's `prices`, dated by `priceDates`), each
-exactly as published ("—" when missing). Back returns to the list as it was: query, horizon, filters
+exactly as published ("—" when missing). Tapping the price chart selects the nearest day with a
+published price (a touch left or right of the plot picks the first or last one, and a day whose price
+is missing is never picked), and dragging sideways scrubs along the line; a guide line and a larger dot
+mark the selection, and a line above the chart reads its published date and price with every
+published digit, e.g. `3 Dec 2026 · 3.803447` (before a selection it says "Tap the chart to read a
+price"; VoiceOver reads "Price on 3 Dec 2026: 3.803447"). Tapping the selected day again clears it. A
+refresh keeps the selection while that day still has a published price, and another fund opens with
+none. A mostly vertical drag that starts on the chart still scrolls the screen and pulls to refresh,
+and leaves the selection as it was. Back returns to the list as it was: query, horizon, filters
 and scroll position. A fund link whose code the current file doesn't list says "This fund is no
 longer listed." and leads back to the tab. A star in the detail screen's header pins the fund (or
 unpins it); pins are saved on the device and survive a relaunch. With at least one pin and no search
@@ -82,7 +90,7 @@ copy because the refresh failed.
 - `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner` (the
   board's and the fund screens' freshness banner),
   `SpotHeader`, `YieldCurve` (the board's yield curve, drawn with `react-native-svg`), `PriceChart`
-  (a fund's price history, drawn the same way), `ContractRow`,
+  (a fund's price history, drawn the same way, with the same touch read-out), `ContractRow`,
   `DetailRow` (a detail screen's row), `FundRow`, `PinnedFunds` (the Funds tab's Pinned section),
   `PinnedContracts` (the board's), `PinnedSection` (the headers and the "No longer listed" row both
   share), `PinButton` (the detail screens' star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
@@ -94,7 +102,8 @@ copy because the refresh failed.
   first opens, and refreshed on return to the foreground (AppState) only after that; `usePins.tsx`: the
   pinned funds and contracts, held once in `PinsProvider` and `ContractPinsProvider` so a star toggled
   on a detail screen shows on its tab after Back, each reading only its own key and never `funds.json`
-  or `market.json`; `useFeed`: the cache-then-refresh wiring both share).
+  or `market.json`; `useFeed`: the cache-then-refresh wiring both share; `useChartTouch`: the tap, scrub
+  and scroll handling both charts' touch read-outs share).
 - `src/data/http.ts`: the download every feed shares: a 10 s timeout and the typed network, timeout
   and HTTP errors.
 - `src/data/market/`: futuresyield's `market.json`: the typed reader (`schema.ts`, schema version 4),
@@ -123,8 +132,9 @@ copy because the refresh failed.
   the loading/error/offline reducer every feed shares in `load-state.ts`, the board's view of it in
   `market-state.ts`, the fund list's search, type and risk filters, return horizons, order, rows and view in `funds.ts`, which market the board shows in
   `market-select.ts`, the scale maths both charts share (padded y range, grid steps, label spacing) in
-  `scale.ts`, the yield curve's points, scaling, spoken summary and touch read-out (nearest point, read-out text) in `curve.ts`, a fund's price
-  chart layout (a line that breaks at missing prices) and spoken summary in `price-chart.ts`, the
+  `scale.ts`, the touch read-out both charts share (nearest drawn point, tap/scrub/scroll) in
+  `chart-touch.ts`, the yield curve's points, scaling, spoken summary and read-out text in `curve.ts`, a fund's price
+  chart layout (a line that breaks at missing prices), spoken summary and read-out text in `price-chart.ts`, the
   contract detail screen's lookup and rows in `contract-detail.ts`, and the fund detail screen's in
   `fund-detail.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
   section's rows in `contract-pins.ts`, and the live-feed contract check in `feed-contract.ts`).
