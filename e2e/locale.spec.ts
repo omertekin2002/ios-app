@@ -81,7 +81,7 @@ test('the Funds tab counts funds with Turkish grouping', async ({ page }) => {
   );
 
   await page.goto('/funds');
-  await expect(page.getByTestId('umbrella-chip-all')).toHaveAttribute('aria-label', 'All types, 1.078 funds');
+  await expect(page.getByTestId('umbrella-chip-all')).toHaveAttribute('aria-label', 'Fund type: All types, 1.078 funds');
   await page.getByTestId('funds-search').fill('aal');
   await expect(page.getByTestId('funds-count')).toHaveText('1 of 1.078 funds');
 

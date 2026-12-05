@@ -12,6 +12,8 @@ import {
   fundCountText,
   fundRowOf,
   fundRowsOf,
+  FUNDS_HEADER,
+  fundsListHeadOf,
   fundsReducer,
   fundsViewOf,
   hasActiveFilters,
@@ -23,6 +25,7 @@ import {
   matchesFundQuery,
   NO_FILTERS,
   noMatchText,
+  resultsAnnouncementOf,
   RETURN_HORIZONS,
   riskOptionsOf,
   sortFundsBy,
@@ -380,11 +383,11 @@ test('the umbrella options come from the snapshot, most funds first, ties by nam
   assert.deepEqual(options[1], {
     umbrella: 'Para Piyasası Şemsiye Fonu',
     label: 'Para Piyasası',
-    accessibilityLabel: 'Para Piyasası Şemsiye Fonu, 2 funds',
+    accessibilityLabel: 'Fund type: Para Piyasası Şemsiye Fonu, 2 funds',
     count: 2,
   });
-  assert.equal(options.at(-1)?.accessibilityLabel, 'Kıymetli Madenler Şemsiye Fonu, 1 fund');
-  assert.equal(allTypesLabelOf(FIXTURE), 'All types, 12 funds');
+  assert.equal(options.at(-1)?.accessibilityLabel, 'Fund type: Kıymetli Madenler Şemsiye Fonu, 1 fund');
+  assert.equal(allTypesLabelOf(FIXTURE), 'Fund type: All types, 12 funds');
 });
 
 test('an umbrella without the suffix keeps its whole name, and funds without one get no option', () => {
@@ -400,10 +403,10 @@ test('an umbrella without the suffix keeps its whole name, and funds without one
   assert.deepEqual(
     options.map((o) => [o.label, o.umbrella, o.accessibilityLabel]),
     [
-      ['Yeni Tür', 'Yeni Tür', 'Yeni Tür, 2 funds'],
-      [' Şemsiye Fonu', ' Şemsiye Fonu', ' Şemsiye Fonu, 1 fund'],
-      ['Altın', 'Altın Şemsiye Fonu', 'Altın Şemsiye Fonu, 1 fund'],
-      ['Şemsiye Fonu', 'Şemsiye Fonu', 'Şemsiye Fonu, 1 fund'],
+      ['Yeni Tür', 'Yeni Tür', 'Fund type: Yeni Tür, 2 funds'],
+      [' Şemsiye Fonu', ' Şemsiye Fonu', 'Fund type:  Şemsiye Fonu, 1 fund'],
+      ['Altın', 'Altın Şemsiye Fonu', 'Fund type: Altın Şemsiye Fonu, 1 fund'],
+      ['Şemsiye Fonu', 'Şemsiye Fonu', 'Fund type: Şemsiye Fonu, 1 fund'],
     ],
   );
   assert.equal(options.reduce((sum, o) => sum + o.count, 0), 5);
@@ -413,7 +416,7 @@ test('the risk options are 1 to 7 with the selected ones marked', () => {
   const options = riskOptionsOf({ umbrella: null, risks: [2, 6] });
   assert.deepEqual(options.map((o) => o.label), ['1', '2', '3', '4', '5', '6', '7']);
   assert.deepEqual(options.filter((o) => o.selected).map((o) => o.risk), [2, 6]);
-  assert.equal(options[2]?.accessibilityLabel, 'Risk 3');
+  assert.equal(options[2]?.accessibilityLabel, 'Risk class 3');
   assert.ok(riskOptionsOf(NO_FILTERS).every((o) => !o.selected));
 });
 
@@ -464,7 +467,7 @@ test('counts and return texts use the separators set for the device', () => {
   assert.equal(fundCountText(1, 1, TR), '1 of 1 fund');
   withSeparators(TR, () => {
     assert.equal(fundCountText(3, 1078), '3 of 1.078 funds');
-    assert.equal(allTypesLabelOf(many), 'All types, 1.078 funds');
+    assert.equal(allTypesLabelOf(many), 'Fund type: All types, 1.078 funds');
     for (const option of umbrellaOptionsOf(many)) {
       assert.match(option.accessibilityLabel, /, [\d.]+ funds?$/);
     }
@@ -474,5 +477,49 @@ test('counts and return texts use the separators set for the device', () => {
     assert.ok(top.accessibilityLabel.includes(top.returnText));
   });
   assert.equal(fundCountText(3, 1078), '3 of 1,078 funds');
-  assert.equal(allTypesLabelOf(many), 'All types, 1,078 funds');
+  assert.equal(allTypesLabelOf(many), 'Fund type: All types, 1,078 funds');
+});
+
+// The list's head and the spoken result
+
+test('the list shows the count while filtering, the Pinned section with pins, else the Funds heading', () => {
+  assert.equal(FUNDS_HEADER, 'Funds');
+  assert.equal(fundsListHeadOf(false, 12, 0), 'heading');
+  assert.equal(fundsListHeadOf(false, 12, 2), 'pinned');
+  assert.equal(fundsListHeadOf(true, 3, 0), 'count');
+  assert.equal(fundsListHeadOf(true, 3, 2), 'count');
+  // Nothing matches: the no-match text replaces the list, so nothing sits above it.
+  assert.equal(fundsListHeadOf(true, 0, 0), 'none');
+  assert.equal(fundsListHeadOf(true, 0, 2), 'none');
+});
+
+test('the announcement is the count line or the no-match text while filtering', () => {
+  const risk3 = toggleRisk(NO_FILTERS, 3);
+  assert.equal(resultsAnnouncementOf(12, 1078, 'deniz', NO_FILTERS, DEFAULT_SEPARATORS), '12 of 1,078 funds');
+  assert.equal(resultsAnnouncementOf(1, 1078, '', risk3, DEFAULT_SEPARATORS), '1 of 1,078 funds');
+  assert.equal(resultsAnnouncementOf(0, 1078, 'xyz', NO_FILTERS, DEFAULT_SEPARATORS), noMatchText('xyz'));
+  assert.equal(resultsAnnouncementOf(0, 1078, '', risk3, DEFAULT_SEPARATORS), 'No funds match these filters.');
+  assert.equal(
+    resultsAnnouncementOf(0, 1078, ' xyz ', risk3, DEFAULT_SEPARATORS),
+    'No funds match \u201cxyz\u201d with these filters.',
+  );
+});
+
+test('the announcement matches what the list shows', () => {
+  for (const [query, filters] of [
+    ['deniz', NO_FILTERS],
+    ['', withUmbrella(NO_FILTERS, 'Para Piyasası Şemsiye Fonu')],
+    ['nothing-matches', NO_FILTERS],
+  ] as const) {
+    const rows = fundRowsOf(FIXTURE, DEFAULT_HORIZON, query, filters);
+    const spoken = resultsAnnouncementOf(rows.length, FIXTURE.funds.length, query, filters);
+    assert.equal(spoken, rows.length > 0 ? fundCountText(rows.length, FIXTURE.funds.length) : noMatchText(query, filters));
+  }
+});
+
+test('with nothing narrowing the list, the announcement is the whole list\'s size', () => {
+  assert.equal(resultsAnnouncementOf(1078, 1078, '', NO_FILTERS, DEFAULT_SEPARATORS), '1,078 funds');
+  assert.equal(resultsAnnouncementOf(1078, 1078, '   ', NO_FILTERS, DEFAULT_SEPARATORS), '1,078 funds');
+  assert.equal(resultsAnnouncementOf(1, 1, '', NO_FILTERS, DEFAULT_SEPARATORS), '1 fund');
+  assert.equal(resultsAnnouncementOf(1078, 1078, '', NO_FILTERS, { decimal: ',', grouping: '.' }), '1.078 funds');
 });

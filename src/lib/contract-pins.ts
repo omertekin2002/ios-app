@@ -15,6 +15,9 @@ export { PINNED_HEADER, PIN_NOT_LISTED } from './pins.ts';
 /** The header above the board's full contract list while the Pinned section shows. */
 export const ALL_CONTRACTS_HEADER = 'All contracts';
 
+/** The heading above the board's contract list while no Pinned section shows. */
+export const CONTRACTS_HEADER = 'Contracts';
+
 /** A pinned symbol of the selected market that the current file does not list. */
 export type UnlistedContractRow = {
   market: string;

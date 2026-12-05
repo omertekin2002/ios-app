@@ -7,6 +7,7 @@ import { FreshnessBanner } from '../../components/FreshnessBanner.tsx';
 import { MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
 import { PinButton } from '../../components/PinButton.tsx';
 import { PriceChart } from '../../components/PriceChart.tsx';
+import { SectionHeader } from '../../components/SectionHeader.tsx';
 import { useFunds } from '../../hooks/useFunds.tsx';
 import { usePins } from '../../hooks/usePins.tsx';
 import { useTextScale } from '../../hooks/useTextScale.ts';
@@ -16,7 +17,7 @@ import {
   findFund,
   FUND_NO_LONGER_LISTED,
   fundDetailHeader,
-  fundDetailRows,
+  fundDetailGroups,
   fundDetailTitle,
 } from '../../lib/fund-detail.ts';
 
@@ -92,7 +93,13 @@ export default function FundDetailScreen() {
       testID="fund-detail">
       <Stack.Screen options={{ title: fundDetailTitle(fund), headerRight }} />
       <FreshnessBanner banner={fundsFreshnessBannerOf(snapshot.fetchedAt, view.notice, now)} />
-      <View style={styles.header} accessible accessibilityLabel={header.accessibilityLabel} testID="fund-detail-header">
+      {/* The screen's heading, read with its umbrella and risk as one element. */}
+      <View
+        style={styles.header}
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={header.accessibilityLabel}
+        testID="fund-detail-header">
         <Text
           style={[styles.name, { color: colors.text }]}
           maxFontSizeMultiplier={wholeWordCap(header.name, NAME_SIZE)}
@@ -107,8 +114,13 @@ export default function FundDetailScreen() {
         </Text>
       </View>
       <PriceChart series={fund.priceHistory} fundCode={fund.code} />
-      {fundDetailRows(fund).map((row) => (
-        <DetailRow key={row.key} row={row} />
+      {fundDetailGroups(fund).map((group) => (
+        <View key={group.key} testID={`detail-group-${group.key}`}>
+          <SectionHeader title={group.heading} spaced testID={`detail-heading-${group.key}`} />
+          {group.rows.map((row) => (
+            <DetailRow key={row.key} row={row} />
+          ))}
+        </View>
       ))}
       <Text style={[styles.caption, { color: colors.text }]} testID="fund-detail-caption">
         Data from fund-returns (TEFAS), fetched {formatTimestamp(snapshot.fetchedAt)}.

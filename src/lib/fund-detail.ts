@@ -6,7 +6,7 @@
  */
 
 import type { Fund, FundsSnapshot } from '../data/funds/schema.ts';
-import { detailRow, type DetailRow } from './contract-detail.ts';
+import { detailRow, type DetailGroup, type DetailRow } from './contract-detail.ts';
 import { formatPercent, MISSING } from './format.ts';
 import { RETURN_HORIZONS } from './funds.ts';
 import { localizeNumber, numberSeparators, type NumberSeparators } from './separators.ts';
@@ -87,18 +87,29 @@ export function formatLatestPrice(fund: Fund, separators: NumberSeparators = num
 }
 
 /**
- * Every row the detail screen shows, in order: one per return horizon in the picker's order
- * (1 mo to 5 yr), then the fund size and the latest price.
+ * The detail screen's rows in their groups, in order: "Returns", one row per return horizon in the
+ * picker's order (1 mo to 5 yr), then "Details", the fund size and the latest price.
  */
-export function fundDetailRows(fund: Fund): DetailRow[] {
+export function fundDetailGroups(fund: Fund): DetailGroup[] {
   const returns = RETURN_HORIZONS.map((horizon) => {
     const row = detailRow(`return-${horizon.key}`, `${horizon.label} return`, formatPercent(fund.returns[horizon.key]));
     const spoken = row.value === MISSING ? 'not available' : row.value;
     return { ...row, accessibilityLabel: `${horizon.spoken} return: ${spoken}` };
   });
   return [
-    ...returns,
-    detailRow('size', 'Fund size', formatFundSize(fund.size)),
-    detailRow('latest-price', 'Latest price', formatLatestPrice(fund)),
+    { key: 'returns', heading: 'Returns', rows: returns },
+    {
+      key: 'details',
+      heading: 'Details',
+      rows: [
+        detailRow('size', 'Fund size', formatFundSize(fund.size)),
+        detailRow('latest-price', 'Latest price', formatLatestPrice(fund)),
+      ],
+    },
   ];
+}
+
+/** Every row the detail screen shows, in order: {@link fundDetailGroups}' rows, without their headings. */
+export function fundDetailRows(fund: Fund): DetailRow[] {
+  return fundDetailGroups(fund).flatMap((group) => group.rows);
 }

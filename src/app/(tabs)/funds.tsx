@@ -8,7 +8,9 @@ import { FundRow } from '../../components/FundRow.tsx';
 import { HorizonPicker } from '../../components/HorizonPicker.tsx';
 import { MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
 import { PinnedFunds } from '../../components/PinnedFunds.tsx';
+import { SectionHeader } from '../../components/SectionHeader.tsx';
 import { useFunds } from '../../hooks/useFunds.tsx';
+import { useResultsAnnouncement } from '../../hooks/useResultsAnnouncement.ts';
 import { usePins } from '../../hooks/usePins.tsx';
 import { useTextScale } from '../../hooks/useTextScale.ts';
 import { formatTimestamp } from '../../lib/format.ts';
@@ -18,11 +20,14 @@ import {
   DEFAULT_HORIZON,
   fundCountText,
   fundRowsOf,
+  FUNDS_HEADER,
+  fundsListHeadOf,
   hasActiveFilters,
   horizonTabsOf,
   isFiltering,
   NO_FILTERS,
   noMatchText,
+  resultsAnnouncementOf,
   riskOptionsOf,
   toggleRisk,
   umbrellaOptionsOf,
@@ -75,6 +80,11 @@ export default function FundsScreen() {
     [snapshot, pinnedCodes, horizon],
   );
   const umbrellas = useMemo(() => (snapshot === null ? [] : umbrellaOptionsOf(snapshot)), [snapshot]);
+  // Spoken once the list settles after a change of query, filter or horizon, never per letter typed.
+  useResultsAnnouncement(
+    snapshot === null ? null : resultsAnnouncementOf(rows.length, snapshot.funds.length, deferredQuery, filters),
+    [deferredQuery, filters, horizon],
+  );
 
   const onPull = useCallback(() => {
     setPulling(true);
@@ -179,16 +189,19 @@ export default function FundsScreen() {
       />
     </View>
   );
-  const listHeader = filtering ? (
-    rows.length > 0 ? (
-      <Text style={[styles.count, { color: colors.text }]} testID="funds-count">
+  const head = fundsListHeadOf(filtering, rows.length, pinnedRows.length);
+  const listHeader =
+    head === 'count' ? (
+      // aria-live on the web (and Android's live region); iOS hears the announcement above.
+      <Text style={[styles.count, { color: colors.text }]} accessibilityLiveRegion="polite" testID="funds-count">
         {fundCountText(rows.length, view.snapshot.funds.length)}
       </Text>
-    ) : undefined
-  ) : pinnedRows.length > 0 ? (
-    // Pins answer "how are my funds doing?"; hidden while a search or filter narrows the list.
-    <PinnedFunds rows={pinnedRows} onPress={openFund} />
-  ) : undefined;
+    ) : head === 'pinned' ? (
+      // Pins answer "how are my funds doing?"; hidden while a search or filter narrows the list.
+      <PinnedFunds rows={pinnedRows} onPress={openFund} />
+    ) : head === 'heading' ? (
+      <SectionHeader title={FUNDS_HEADER} testID="funds-header" />
+    ) : undefined;
   // At the accessibility text sizes the controls alone would fill the screen, so they scroll with
   // the list as part of its header.
   return (
@@ -219,7 +232,10 @@ export default function FundsScreen() {
         ListEmptyComponent={
           filtering ? (
             <View style={styles.emptyState}>
-              <Text style={[styles.empty, { color: colors.text }]} testID="funds-empty">
+              <Text
+                style={[styles.empty, { color: colors.text }]}
+                accessibilityLiveRegion="polite"
+                testID="funds-empty">
                 {noMatchText(deferredQuery, filters)}
               </Text>
               {hasActiveFilters(filters) ? (

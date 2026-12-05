@@ -47,7 +47,7 @@ type Props = {
   umbrellas: UmbrellaOption[];
   /** The chosen umbrella as published, or `null` for every type. */
   umbrella: string | null;
-  /** The "All types" chip's VoiceOver label, e.g. "All types, 1,078 funds". */
+  /** The "All types" chip's VoiceOver label, e.g. "Fund type: All types, 1,078 funds". */
   allTypesLabel: string;
   risks: RiskOption[];
   onSelectUmbrella: (umbrella: string | null) => void;
@@ -57,6 +57,9 @@ type Props = {
 /**
  * The Funds tab's filters: one row of fund type (umbrella) chips, single choice and scrolling
  * sideways, and one row of risk class chips 1–7, any number selected.
+ *
+ * Each chip's VoiceOver label names its group ("Fund type: …", "Risk class 3"): iOS doesn't speak a
+ * label set on the plain row that holds them, and the visible "Risk" caption is hidden from it.
  *
  * With the text size: the fund type chips grow up to twice their size, so a whole chip stays on
  * screen in the sideways row; at the accessibility sizes the risk chips wrap onto a second line
@@ -72,7 +75,6 @@ export function FundFilters({ umbrellas, umbrella, allTypesLabel, risks, onSelec
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.row}
-        accessibilityLabel="Fund type"
         testID="umbrella-filter">
         <Chip
           label="All types"
@@ -98,7 +100,7 @@ export function FundFilters({ umbrellas, umbrella, allTypesLabel, risks, onSelec
           />
         ))}
       </ScrollView>
-      <View style={[styles.row, stacked && styles.wrap]} accessibilityLabel="Risk class" testID="risk-filter">
+      <View style={[styles.row, stacked && styles.wrap]} testID="risk-filter">
         <Text style={[styles.caption, stacked && styles.captionLine, { color: colors.text }]} aria-hidden>
           Risk
         </Text>
