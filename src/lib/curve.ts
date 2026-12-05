@@ -163,3 +163,42 @@ export function curveAccessibilityLabel(market: Market, points: CurvePoint[]): s
     `lowest ${formatPercent(Math.min(...yields))}, highest ${formatPercent(Math.max(...yields))}.`
   );
 }
+
+/**
+ * The placed point closest to a touch at `x` (in the same coordinates as the layout), for the
+ * curve's touch read-out. A touch left or right of the plot gets the first or last point. On a tie
+ * (two points equally close, or several contracts at the same maturity) the first in the curve's
+ * order wins, so the result is stable. `null` with no points.
+ */
+export function nearestPointAt(layout: Pick<CurveLayout, 'points'>, x: number): PlacedPoint | null {
+  let nearest: PlacedPoint | null = null;
+  let nearestDistance = Infinity;
+  for (const point of layout.points) {
+    const distance = Math.abs(point.x - x);
+    // Strictly closer only: an equally close later point never replaces an earlier one.
+    if (distance < nearestDistance) {
+      nearest = point;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
+
+/** The read-out line above the curve for a selected contract, and what VoiceOver reads for it. */
+export type CurveReadout = { text: string; accessibilityLabel: string };
+
+/** Shown in the read-out line while no contract on the curve is selected. */
+export const CURVE_READOUT_HINT = 'Tap the curve to read a contract';
+
+/**
+ * The read-out for a selected point, from published values only, formatted as the board's rows
+ * format them: "USDTRYZ2026 · 35.44% · 30 days".
+ */
+export function curveReadoutOf(market: Market, point: CurvePoint): CurveReadout {
+  const yieldText = formatPercent(point.yieldPercent);
+  const daysText = formatDays(point.days);
+  return {
+    text: `${point.symbol} · ${yieldText} · ${daysText}`,
+    accessibilityLabel: `${market.pair} ${point.symbol}: annual yield ${yieldText}, ${daysText} to maturity`,
+  };
+}

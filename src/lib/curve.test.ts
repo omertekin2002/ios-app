@@ -8,7 +8,9 @@ import {
   curveAccessibilityLabel,
   curveLayout,
   curvePointsOf,
+  curveReadoutOf,
   MIN_LABEL_GAP,
+  nearestPointAt,
   niceStep,
   type CurvePoint,
   type PlacedPoint,
@@ -287,4 +289,87 @@ test('reads an empty or one-point curve', () => {
     curveAccessibilityLabel(market, [point(1, 35.5)]),
     'USD/TRY implied annual yield curve, 1 contract, 35.50% at 1 day.',
   );
+});
+
+// --- touch read-out ---
+
+/** A layout with points at the given x positions, in that (curve) order. */
+function placedAt(...xs: number[]): { points: PlacedPoint[] } {
+  return { points: xs.map((x, i) => ({ ...point(30 * (i + 1), 30 + i, `P${i}`), x, y: 50 })) };
+}
+
+test('nearestPointAt picks the first, last and a middle point at their own x', () => {
+  const layout = placedAt(60, 120, 200, 344);
+  assert.equal(nearestPointAt(layout, 60)?.symbol, 'P0');
+  assert.equal(nearestPointAt(layout, 200)?.symbol, 'P2');
+  assert.equal(nearestPointAt(layout, 344)?.symbol, 'P3');
+});
+
+test('nearestPointAt picks the closer of two points between them', () => {
+  const layout = placedAt(60, 120, 200, 344);
+  assert.equal(nearestPointAt(layout, 89)?.symbol, 'P0');
+  assert.equal(nearestPointAt(layout, 91)?.symbol, 'P1');
+  assert.equal(nearestPointAt(layout, 159)?.symbol, 'P1');
+  assert.equal(nearestPointAt(layout, 161.5)?.symbol, 'P2');
+});
+
+test('nearestPointAt resolves ties to the earlier point in the curve order', () => {
+  // Halfway between two points.
+  assert.equal(nearestPointAt(placedAt(60, 120, 200), 90)?.symbol, 'P0');
+  assert.equal(nearestPointAt(placedAt(60, 120, 200), 160)?.symbol, 'P1');
+  // Several contracts at the same maturity share an x: the first always wins.
+  const same = placedAt(60, 150, 150, 150, 300);
+  for (const x of [140, 150, 160]) assert.equal(nearestPointAt(same, x)?.symbol, 'P1');
+});
+
+test('nearestPointAt gives the first or last point for touches outside the plot', () => {
+  const layout = placedAt(60, 120, 344);
+  assert.equal(nearestPointAt(layout, 0)?.symbol, 'P0');
+  assert.equal(nearestPointAt(layout, -40)?.symbol, 'P0');
+  assert.equal(nearestPointAt(layout, 360)?.symbol, 'P2');
+  assert.equal(nearestPointAt(layout, 10_000)?.symbol, 'P2');
+});
+
+test('nearestPointAt with one point always gives it, and with none gives null', () => {
+  for (const x of [-10, 0, 180, 999]) assert.equal(nearestPointAt(placedAt(180), x)?.symbol, 'P0');
+  assert.equal(nearestPointAt({ points: [] }, 100), null);
+});
+
+test('nearestPointAt finds every fixture contract at its placed x', () => {
+  for (const key of ['USDTRY', 'EURTRY', 'XAUTRY']) {
+    const layout = curveLayout(curvePointsOf(marketOf(key)), BOX);
+    const xs = new Set<number>();
+    for (const placed of layout.points) {
+      const found = nearestPointAt(layout, placed.x) as PlacedPoint;
+      // A contract sharing an x with an earlier one resolves to that earlier one.
+      if (xs.has(placed.x)) assert.equal(found.x, placed.x);
+      else assert.equal(found.symbol, placed.symbol, `${key} ${placed.symbol}`);
+      xs.add(placed.x);
+    }
+  }
+});
+
+test('curveReadoutOf shows the symbol, annual yield and days to maturity as the rows format them', () => {
+  const market = marketOf('USDTRY');
+  const [first] = curvePointsOf(market) as [CurvePoint];
+  const readout = curveReadoutOf(market, first);
+  assert.equal(readout.text, 'USDTRYZ2026 · 35.44% · 30 days');
+  assert.equal(readout.accessibilityLabel, 'USD/TRY USDTRYZ2026: annual yield 35.44%, 30 days to maturity');
+
+  for (const key of ['USDTRY', 'EURTRY', 'XAUTRY']) {
+    const m = marketOf(key);
+    for (const p of curvePointsOf(m)) {
+      const contract = m.contracts.find((c) => c.symbol === p.symbol) as Contract;
+      assert.equal(
+        curveReadoutOf(m, p).text,
+        `${contract.symbol} · ${formatPercent(contract.annualizedYieldPercent)} · ${contract.daysToMaturity} days`,
+      );
+    }
+  }
+});
+
+test('curveReadoutOf says "1 day" for a one-day contract', () => {
+  const readout = curveReadoutOf(marketOf('EURTRY'), point(1, 40.5, 'EURTRYZ2026'));
+  assert.equal(readout.text, 'EURTRYZ2026 · 40.50% · 1 day');
+  assert.equal(readout.accessibilityLabel, 'EUR/TRY EURTRYZ2026: annual yield 40.50%, 1 day to maturity');
 });

@@ -14,7 +14,14 @@ and a banner says how old the data is: fresh, delayed (older than two refresh in
 futuresyield should be publishing, weekdays 09:20–23:20 Istanbul time) or market closed.
 Under the spot price, a chart draws the chosen market's implied annual yield curve: one point per
 available contract with a published annual yield, by days to maturity, labelled with the lowest and
-highest yield and the first and last maturity.
+highest yield and the first and last maturity. Tapping the curve selects the nearest contract (a touch
+left or right of the plot picks the first or last one), and dragging sideways scrubs along it; a guide
+line and a larger dot mark the selection, and a line above the chart reads its symbol, annual yield and
+days to maturity as published, e.g. `USDTRYZ2026 · 35.44% · 30 days` (before a selection it says "Tap
+the curve to read a contract"). Tapping that line opens the contract; tapping the selected point again
+clears it. Switching market clears the selection, and a refresh keeps it while the contract is still on
+the curve. A mostly vertical drag that starts on the chart still scrolls the board and pulls to refresh,
+and leaves the selection as it was.
 Tapping a contract opens its detail screen: last price, change, bid, ask, premium, annualized
 premium, daily, monthly and annual yield, maturity date, days to maturity, status, update time and
 price source, each exactly as published (a missing value shows "—"). A star in its header pins the
@@ -116,7 +123,7 @@ copy because the refresh failed.
   the loading/error/offline reducer every feed shares in `load-state.ts`, the board's view of it in
   `market-state.ts`, the fund list's search, type and risk filters, return horizons, order, rows and view in `funds.ts`, which market the board shows in
   `market-select.ts`, the scale maths both charts share (padded y range, grid steps, label spacing) in
-  `scale.ts`, the yield curve's points, scaling and spoken summary in `curve.ts`, a fund's price
+  `scale.ts`, the yield curve's points, scaling, spoken summary and touch read-out (nearest point, read-out text) in `curve.ts`, a fund's price
   chart layout (a line that breaks at missing prices) and spoken summary in `price-chart.ts`, the
   contract detail screen's lookup and rows in `contract-detail.ts`, and the fund detail screen's in
   `fund-detail.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
