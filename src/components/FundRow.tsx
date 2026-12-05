@@ -5,6 +5,9 @@ import { useTextScale } from '../hooks/useTextScale.ts';
 import type { FundRow as FundRowText } from '../lib/funds.ts';
 import { changeColor } from './colors.ts';
 
+/** The name and umbrella lines' font size, which their whole-word cap follows. */
+const SECONDARY_SIZE = 13;
+
 type Props = {
   row: FundRowText;
   onPress: (code: string) => void;
@@ -21,7 +24,7 @@ type Props = {
  */
 export function FundRow({ row, onPress, testID = 'fund-row' }: Props) {
   const { colors } = useTheme();
-  const { stacked } = useTextScale();
+  const { stacked, wholeWordCap } = useTextScale();
   // One line each at the standard sizes; every line it needs at the accessibility sizes.
   const lines = stacked ? undefined : 1;
   return (
@@ -41,10 +44,15 @@ export function FundRow({ row, onPress, testID = 'fund-row' }: Props) {
         <Text style={[styles.code, { color: colors.text }]} testID="fund-code">
           {row.code}
         </Text>
-        <Text style={[styles.secondary, { color: colors.text }]} numberOfLines={lines} testID="fund-name">
+        <Text style={[styles.secondary, { color: colors.text }]} numberOfLines={lines}
+          maxFontSizeMultiplier={wholeWordCap(row.name, SECONDARY_SIZE)}
+          testID="fund-name">
           {row.name}
         </Text>
-        <Text style={[styles.secondary, { color: colors.text }]} numberOfLines={lines}>
+        <Text
+          style={[styles.secondary, { color: colors.text }]}
+          numberOfLines={lines}
+          maxFontSizeMultiplier={wholeWordCap(row.umbrella, SECONDARY_SIZE)}>
           <Text testID="fund-umbrella">{row.umbrella}</Text> · <Text testID="fund-risk">{row.risk}</Text>
         </Text>
       </View>
@@ -77,5 +85,5 @@ const styles = StyleSheet.create({
   under: { alignItems: 'flex-start', gap: 2 },
   code: { fontSize: 17, fontWeight: '600' },
   value: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  secondary: { fontSize: 13, opacity: 0.6 },
+  secondary: { fontSize: SECONDARY_SIZE, opacity: 0.6 },
 });

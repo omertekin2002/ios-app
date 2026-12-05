@@ -3,21 +3,18 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useTextScale } from '../hooks/useTextScale.ts';
 import type { DetailRow as Row } from '../lib/contract-detail.ts';
-import { wordsFitLine } from '../lib/text-scale.ts';
 
-/** The value's font size and the row's side margins, which the stacked value's line width follows. */
+/** The value's font size, which its whole-word cap follows. */
 const VALUE_SIZE = 17;
-const SIDE_PADDING = 20;
 
 /**
  * One label and value on a detail screen (contract or fund), read by VoiceOver as one element. At
- * the accessibility text sizes the value goes under the label, full width; a value with a word too
- * long for the line (e.g. a date or a long number) shrinks onto one line rather than break mid-word.
+ * the accessibility text sizes the value goes under the label, full width, and grows only as far as
+ * its longest word (e.g. a date or a long number) still fits a line, so it never breaks mid-word.
  */
 export function DetailRow({ row }: { row: Row }) {
   const { colors } = useTheme();
-  const { stacked, fontScale, windowWidth } = useTextScale();
-  const shrink = stacked && !wordsFitLine(row.value, VALUE_SIZE, fontScale, windowWidth - 2 * SIDE_PADDING);
+  const { stacked, wholeWordCap } = useTextScale();
   return (
     <View
       style={[styles.row, stacked && styles.stackedRow, { borderBottomColor: colors.border }]}
@@ -27,8 +24,8 @@ export function DetailRow({ row }: { row: Row }) {
       <Text style={[styles.label, { color: colors.text }]}>{row.label}</Text>
       <Text
         style={[styles.value, stacked && styles.valueUnder, { color: colors.text }]}
-        numberOfLines={shrink ? 1 : undefined}
-        adjustsFontSizeToFit={shrink}
+        // Beside the label the value has less room, but there it is never larger than XXXL.
+        maxFontSizeMultiplier={stacked ? wholeWordCap(row.value, VALUE_SIZE) : undefined}
         testID={`detail-value-${row.key}`}>
         {row.value}
       </Text>
@@ -42,7 +39,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 16,
-    paddingHorizontal: SIDE_PADDING,
+    paddingHorizontal: 20,
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },

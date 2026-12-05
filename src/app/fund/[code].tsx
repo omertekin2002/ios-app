@@ -9,6 +9,7 @@ import { PinButton } from '../../components/PinButton.tsx';
 import { PriceChart } from '../../components/PriceChart.tsx';
 import { useFunds } from '../../hooks/useFunds.tsx';
 import { usePins } from '../../hooks/usePins.tsx';
+import { useTextScale } from '../../hooks/useTextScale.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { fundsFreshnessBannerOf } from '../../lib/funds-freshness.ts';
 import {
@@ -31,6 +32,8 @@ export default function FundDetailScreen() {
   // The same snapshot as the Funds tab: opening a fund from the list downloads nothing.
   const { view, refresh, now } = useFunds();
   const { isPinned, togglePin } = usePins();
+  // A long word in a fund's name grows only as far as it still fits a line, so it never breaks mid-word.
+  const { wholeWordCap } = useTextScale();
   const [pulling, setPulling] = useState(false);
 
   const onPull = useCallback(() => {
@@ -90,10 +93,15 @@ export default function FundDetailScreen() {
       <Stack.Screen options={{ title: fundDetailTitle(fund), headerRight }} />
       <FreshnessBanner banner={fundsFreshnessBannerOf(snapshot.fetchedAt, view.notice, now)} />
       <View style={styles.header} accessible accessibilityLabel={header.accessibilityLabel} testID="fund-detail-header">
-        <Text style={[styles.name, { color: colors.text }]} testID="fund-detail-name">
+        <Text
+          style={[styles.name, { color: colors.text }]}
+          maxFontSizeMultiplier={wholeWordCap(header.name, NAME_SIZE)}
+          testID="fund-detail-name">
           {header.name}
         </Text>
-        <Text style={[styles.secondary, { color: colors.text }]}>
+        <Text
+          style={[styles.secondary, { color: colors.text }]}
+          maxFontSizeMultiplier={wholeWordCap(header.umbrella, SECONDARY_SIZE)}>
           <Text testID="fund-detail-umbrella">{header.umbrella}</Text> ·{' '}
           <Text testID="fund-detail-risk">{header.risk}</Text>
         </Text>
@@ -109,9 +117,13 @@ export default function FundDetailScreen() {
   );
 }
 
+/** The header's font sizes, which their whole-word caps follow. */
+const NAME_SIZE = 17;
+const SECONDARY_SIZE = 13;
+
 const styles = StyleSheet.create({
   header: { gap: 4, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12 },
-  name: { fontSize: 17, fontWeight: '600' },
-  secondary: { fontSize: 13, opacity: 0.6 },
+  name: { fontSize: NAME_SIZE, fontWeight: '600' },
+  secondary: { fontSize: SECONDARY_SIZE, opacity: 0.6 },
   caption: { fontSize: 12, opacity: 0.6, paddingHorizontal: 20, paddingVertical: 16 },
 });

@@ -146,13 +146,17 @@ export function readoutMinHeight(fontScale: number, lines: number): number {
 }
 
 /**
- * Whether every word of `text`, drawn at `fontSize` grown by `fontScale`, fits a line `width`
- * points wide. When one doesn't (a long number or date at the accessibility sizes), wrapping would
- * break it in the middle, so the value is shrunk onto one line instead.
+ * The text scale at which `text`, drawn at `fontSize`, keeps every word whole in a line `width`
+ * points wide: `fontScale` itself when its longest word already fits, otherwise the largest scale
+ * at which it does, so a long number or date wraps between words instead of breaking in the
+ * middle. Never below 1: at the default size the text is drawn as it always was.
  */
-export function wordsFitLine(text: string, fontSize: number, fontScale: number, width: number): boolean {
+export function wholeWordScale(text: string, fontSize: number, fontScale: number, width: number): number {
+  const scale = fontScaleOf(fontScale);
   const widest = Math.max(0, ...wordsOf(text).map(wordEms));
-  return widest * fontSize * fontScaleOf(fontScale) <= width * LINE_FILL;
+  if (widest === 0 || !(fontSize > 0) || !(width > 0)) return scale;
+  const fitting = (width * LINE_FILL) / (widest * fontSize);
+  return Math.max(1, Math.min(scale, fitting));
 }
 
 /** A fixed-size control (e.g. the search field's clear button) grown with the text, never shrunk. */

@@ -11,8 +11,8 @@ import {
   readoutLinesOf,
   readoutMinHeight,
   scaledSize,
+  wholeWordScale,
   wordEms,
-  wordsFitLine,
   wrappedLineCount,
 } from './text-scale.ts';
 
@@ -140,14 +140,20 @@ test('grows a fixed-size control with the text, never shrinking it', () => {
   assert.equal(scaledSize(18, Number.NaN), 18);
 });
 
-test('a value whose longest word is too wide for the line at the text size is flagged', () => {
-  // A maturity date at the default size, at XXXL and at AX5 (where it would break mid-number).
-  assert.equal(wordsFitLine('2026-12-31', 17, DEFAULT, WIDTH), true);
-  assert.equal(wordsFitLine('2026-12-31', 17, XXXL, WIDTH), true);
-  assert.equal(wordsFitLine('2026-12-31', 17, AX5, WIDTH), false);
-  // Words that each fit wrap normally, however long the whole value is.
-  assert.equal(wordsFitLine('Borsa Istanbul VIOP settlement', 17, AX5, WIDTH), true);
+test('a value grows only as far as its longest word still fits a line', () => {
+  // A maturity date fits whole at the default size and at XXXL; at AX5 it is capped just below.
+  assert.equal(wholeWordScale('2026-12-31', 17, DEFAULT, WIDTH), DEFAULT);
+  assert.equal(wholeWordScale('2026-12-31', 17, XXXL, WIDTH), XXXL);
+  const date = wholeWordScale('2026-12-31', 17, AX5, WIDTH);
+  assert.ok(date < AX5 && date > 2.5, `date scale ${date}`);
+  // Words that each fit keep the full size, however long the whole value is.
+  assert.equal(wholeWordScale('Borsa Istanbul via settlement', 17, AX5, WIDTH), AX5);
   // The longest word decides: a fund size's digits, not its currency.
-  assert.equal(wordsFitLine('1.097.694.261,28 TRY', 17, AX5, WIDTH), false);
-  assert.equal(wordsFitLine('', 17, AX5, WIDTH), true);
+  const size = wholeWordScale('1.097.694.261,28 TRY', 17, AX5, WIDTH);
+  assert.ok(size < date && size > 1, `size scale ${size}`);
+  // Never below the default size, however long the word or narrow the line.
+  assert.equal(wholeWordScale('0'.repeat(200), 17, AX5, WIDTH), 1);
+  // Nothing to measure: the text size as it is.
+  assert.equal(wholeWordScale('', 17, AX5, WIDTH), AX5);
+  assert.equal(wholeWordScale('2026-12-31', 17, AX5, 0), AX5);
 });
