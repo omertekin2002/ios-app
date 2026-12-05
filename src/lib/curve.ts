@@ -58,27 +58,32 @@ export type CurveLayoutOptions = {
 /** A point placed on screen, with the values it stands for. */
 export type PlacedPoint = CurvePoint & { x: number; y: number };
 
-/** A y-axis label: a published value, its text as `formatPercent` shows it, and where it goes. */
+/** A y-axis label: a published value, its text as the chart formats it, and where it goes. */
 export type YLabel = { value: number; text: string; y: number };
 
 /** An x-axis label: a maturity in days, its text as `formatDays` shows it, and where it goes. */
 export type XLabel = { value: number; text: string; x: number };
 
-export type CurveLayout = {
-  points: PlacedPoint[];
+/** A chart across maturities, whatever value it plots (the yield curve or the price curve). */
+export type TermLayout<P> = {
+  points: Array<P & { x: number; y: number }>;
   /** SVG path through every point in order (`M x y L x y …`); empty with no points. */
   path: string;
   /** The y-axis range drawn, with headroom and rounded to ticks; `null` with no points. */
   yDomain: { min: number; max: number } | null;
   /** Round values across `yDomain` for grid lines, with their screen y. */
   yTicks: Tick[];
-  /** The published lowest and highest yields (one label when they are equal), highest first. */
+  /** The published lowest and highest values (one label when they are equal), highest first. */
   yLabels: YLabel[];
   /** The first and last maturity (one when they are the same). */
   xLabels: XLabel[];
   /** The plotting area inside the padding. */
   plot: PlotArea;
+  /** Maps a value to its screen y; `null` with no points. */
+  yOf: ((value: number) => number) | null;
 };
+
+export type CurveLayout = Omit<TermLayout<CurvePoint>, 'yOf'>;
 
 /**
  * The smallest y span drawn, in percentage points. A curve flatter than this is drawn in the
@@ -86,26 +91,46 @@ export type CurveLayout = {
  */
 export const MIN_Y_SPAN = 1;
 
+/** How a {@link termLayoutOf} chart reads, labels and scales its plotted value. */
+export type TermScale<P> = {
+  /** The published value a point stands for. */
+  valueOf: (point: P) => number;
+  /** A y label's text for a published value. */
+  format: (value: number) => string;
+  /** The smallest y span drawn for these values. */
+  minSpan: (min: number, max: number) => number;
+  /** Values that are not points but must still be inside the y range (e.g. a reference line). */
+  include?: readonly number[];
+};
+
 /**
- * Places the curve's points in a `width` × `height` box: maturity runs left to right from the
- * first to the last contract, yield bottom to top over a padded range with round grid values.
- * A single point (or points all at the same maturity) sits in the horizontal middle.
+ * Places points across maturities in a `width` × `height` box: maturity runs left to right from the
+ * first to the last point, the value bottom to top over a padded range with round grid values that
+ * also covers every `include` value. A single point (or points all at the same maturity) sits in the
+ * horizontal middle. The y labels are the lowest and highest point, never an `include` value.
  */
-export function curveLayout(points: CurvePoint[], options: CurveLayoutOptions): CurveLayout {
+export function termLayoutOf<P extends { days: number }>(
+  points: readonly P[],
+  scale: TermScale<P>,
+  options: CurveLayoutOptions,
+): TermLayout<P> {
   const plot = plotAreaOf(options.width, options.height, options.padding);
   if (points.length === 0) {
-    return { points: [], path: '', yDomain: null, yTicks: [], yLabels: [], xLabels: [], plot };
+    return { points: [], path: '', yDomain: null, yTicks: [], yLabels: [], xLabels: [], plot, yOf: null };
   }
 
   const sorted = [...points].sort((a, b) => a.days - b.days);
-  const yields = sorted.map((point) => point.yieldPercent);
-  const minYield = Math.min(...yields);
-  const maxYield = Math.max(...yields);
-  const domain = yDomainOf(minYield, maxYield, MIN_Y_SPAN);
+  const values = sorted.map(scale.valueOf);
+  const minValue = Math.min(...values);
+  const maxValue = Math.max(...values);
+  const extra = (scale.include ?? []).filter((value) => Number.isFinite(value));
+  const low = Math.min(minValue, ...extra);
+  const high = Math.max(maxValue, ...extra);
+  const domain = yDomainOf(low, high, scale.minSpan(low, high));
   const yOf = yScale(domain, plot);
 
-  const firstDays = (sorted[0] as CurvePoint).days;
-  const lastDays = (sorted[sorted.length - 1] as CurvePoint).days;
+  const firstDays = (sorted[0] as P).days;
+  const lastDays = (sorted[sorted.length - 1] as P).days;
   const xOf = (days: number) =>
     round2(
       lastDays === firstDays
@@ -113,19 +138,19 @@ export function curveLayout(points: CurvePoint[], options: CurveLayoutOptions): 
         : plot.left + ((days - firstDays) / (lastDays - firstDays)) * plot.width,
     );
 
-  const placed = sorted.map((point) => ({ ...point, x: xOf(point.days), y: yOf(point.yieldPercent) }));
+  const placed = sorted.map((point) => ({ ...point, x: xOf(point.days), y: yOf(scale.valueOf(point)) }));
   const path = placed.map((point, i) => `${i === 0 ? 'M' : 'L'}${point.x} ${point.y}`).join(' ');
 
   const yTicks = yTicksOf(domain, yOf);
 
   let yLabels: YLabel[];
-  if (minYield === maxYield) {
-    yLabels = [{ value: maxYield, text: formatPercent(maxYield), y: yOf(maxYield) }];
+  if (minValue === maxValue) {
+    yLabels = [{ value: maxValue, text: scale.format(maxValue), y: yOf(maxValue) }];
   } else {
-    const [upper, lower] = separate(yOf(maxYield), yOf(minYield), plot.top, plot.top + plot.height);
+    const [upper, lower] = separate(yOf(maxValue), yOf(minValue), plot.top, plot.top + plot.height);
     yLabels = [
-      { value: maxYield, text: formatPercent(maxYield), y: round2(upper) },
-      { value: minYield, text: formatPercent(minYield), y: round2(lower) },
+      { value: maxValue, text: scale.format(maxValue), y: round2(upper) },
+      { value: minValue, text: scale.format(minValue), y: round2(lower) },
     ];
   }
 
@@ -140,7 +165,22 @@ export function curveLayout(points: CurvePoint[], options: CurveLayoutOptions): 
     yLabels,
     xLabels,
     plot,
+    yOf,
   };
+}
+
+/**
+ * Places the curve's points in a `width` × `height` box: maturity runs left to right from the
+ * first to the last contract, yield bottom to top over a padded range with round grid values.
+ * A single point (or points all at the same maturity) sits in the horizontal middle.
+ */
+export function curveLayout(points: CurvePoint[], options: CurveLayoutOptions): CurveLayout {
+  const { yOf: _yOf, ...layout } = termLayoutOf(
+    points,
+    { valueOf: (point) => point.yieldPercent, format: (value) => formatPercent(value), minSpan: () => MIN_Y_SPAN },
+    options,
+  );
+  return layout;
 }
 
 function contractsText(count: number): string {

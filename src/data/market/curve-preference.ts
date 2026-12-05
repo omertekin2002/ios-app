@@ -1,0 +1,56 @@
+/**
+ * Which curve the board draws (the implied annual yield curve or the futures price curve), as the
+ * user last chose it, remembered on the device.
+ *
+ * Storage is injected (AsyncStorage in the app, a Map in tests). Reading never throws: a value
+ * that is missing, corrupt or unreadable reads as {@link DEFAULT_CURVE}.
+ *
+ * Pure module: no React Native imports, so `node --test` can run it directly.
+ */
+
+import type { KeyValueStorage } from './cache.ts';
+
+/** Versioned, so a later change to the entry's shape can use a new key instead of misreading. */
+export const CURVE_PREFERENCE_KEY = 'vade.board.curve.v1';
+
+/** The board's two curves. */
+export const CURVE_KINDS = ['yield', 'price'] as const;
+export type CurveKind = (typeof CURVE_KINDS)[number];
+
+/** What the board draws on first launch, or when the stored choice can't be read. */
+export const DEFAULT_CURVE: CurveKind = 'yield';
+
+/** What is stored under {@link CURVE_PREFERENCE_KEY}, as JSON. */
+type PreferenceEntry = { curve: CurveKind };
+
+function isCurveKind(value: unknown): value is CurveKind {
+  return CURVE_KINDS.some((kind) => kind === value);
+}
+
+/** The remembered curve, or {@link DEFAULT_CURVE} when there is no usable one. Never throws. */
+export async function readPreferredCurve(storage: KeyValueStorage): Promise<CurveKind> {
+  try {
+    const text = await storage.getItem(CURVE_PREFERENCE_KEY);
+    if (text === null) return DEFAULT_CURVE;
+    const entry: unknown = JSON.parse(text);
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return DEFAULT_CURVE;
+    const curve = (entry as Record<string, unknown>).curve;
+    return isCurveKind(curve) ? curve : DEFAULT_CURVE;
+  } catch {
+    return DEFAULT_CURVE;
+  }
+}
+
+/**
+ * Remembers the chosen curve. Returns whether it was saved; storage failures are reported as
+ * `false`, never thrown: the board still switches, it just won't reopen on that curve.
+ */
+export async function savePreferredCurve(storage: KeyValueStorage, curve: CurveKind): Promise<boolean> {
+  const entry: PreferenceEntry = { curve };
+  try {
+    await storage.setItem(CURVE_PREFERENCE_KEY, JSON.stringify(entry));
+    return true;
+  } catch {
+    return false;
+  }
+}
