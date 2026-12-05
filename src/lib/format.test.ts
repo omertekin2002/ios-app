@@ -21,7 +21,12 @@ test('adds an explicit sign to non-zero values', () => {
 
 test('shows zero without a sign', () => {
   assert.equal(formatSignedPercent(0), '0.00%');
+  assert.equal(formatSignedPercent(-0), '0.00%');
   assert.equal(formatSignedPercent(-0.001), '0.00%');
+  assert.equal(formatSignedPercent(0.004), '0.00%');
+  assert.equal(formatSignedPercent(0.005), '+0.01%');
+  assert.equal(formatSignedPercent(-0.005), '-0.01%');
+  assert.equal(formatSignedPercent(-1234.5), '-1,234.50%');
 });
 
 test('respects the requested number of fraction digits', () => {

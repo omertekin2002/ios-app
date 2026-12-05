@@ -22,12 +22,13 @@ export function formatSignedPercent(
   separators: NumberSeparators = numberSeparators(),
 ): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING;
+  // The sign is written here rather than with `signDisplay`, which Hermes on iOS ignores.
   const formatted = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
-    signDisplay: 'exceptZero',
-  }).format(value);
-  return `${localizeNumber(formatted, separators)}%`;
+  }).format(Math.abs(value));
+  const sign = !/[1-9]/.test(formatted) ? '' : value > 0 ? '+' : '-';
+  return `${sign}${localizeNumber(formatted, separators)}%`;
 }
 
 function isFiniteNumber(value: number | null | undefined): value is number {
