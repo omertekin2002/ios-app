@@ -103,18 +103,27 @@ export function yTicksOf(domain: YDomain, yOf: (value: number) => number): Tick[
   return ticks;
 }
 
-/** Spreads two label centres to at least {@link MIN_LABEL_GAP} apart, kept inside `[top, bottom]`. */
-export function separate(upper: number, lower: number, top: number, bottom: number): [number, number] {
-  if (lower - upper >= MIN_LABEL_GAP) return [upper, lower];
+/**
+ * Spreads two label centres to at least `gap` apart ({@link MIN_LABEL_GAP} for the default 11 pt
+ * labels; larger labels need more), kept inside `[top, bottom]`.
+ */
+export function separate(
+  upper: number,
+  lower: number,
+  top: number,
+  bottom: number,
+  gap: number = MIN_LABEL_GAP,
+): [number, number] {
+  if (lower - upper >= gap) return [upper, lower];
   const middle = (upper + lower) / 2;
-  let newUpper = middle - MIN_LABEL_GAP / 2;
-  let newLower = middle + MIN_LABEL_GAP / 2;
+  let newUpper = middle - gap / 2;
+  let newLower = middle + gap / 2;
   if (newUpper < top) {
     newUpper = top;
-    newLower = top + MIN_LABEL_GAP;
+    newLower = top + gap;
   } else if (newLower > bottom) {
     newLower = bottom;
-    newUpper = bottom - MIN_LABEL_GAP;
+    newUpper = bottom - gap;
   }
   return [newUpper, newLower];
 }

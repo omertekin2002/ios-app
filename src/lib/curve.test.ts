@@ -4,12 +4,16 @@ import { test } from 'node:test';
 
 import { parseMarketSnapshot, type Contract, type Market, type MarketSnapshot } from '../data/market/schema.ts';
 import { formatPercent } from './format.ts';
+import { DEFAULT_SEPARATORS, setNumberSeparators } from './separators.ts';
 import {
   curveAccessibilityLabel,
   curveLayout,
   curvePointsOf,
+  curveReadoutOf,
   MIN_LABEL_GAP,
+  nearestPointAt,
   niceStep,
+  widestCurveLabel,
   type CurvePoint,
   type PlacedPoint,
 } from './curve.ts';
@@ -21,6 +25,19 @@ function fixture(): MarketSnapshot {
 
 function marketOf(key: string): Market {
   return fixture().markets[key] as Market;
+}
+
+/** `,` for decimals and `.` for grouping, as a device set to a Turkish region writes numbers. */
+const TR = { decimal: ',', grouping: '.' };
+
+/** Runs `check` with `separators` set as the device's, then restores the default. */
+function withSeparators(separators: { decimal: string; grouping: string }, check: () => void): void {
+  setNumberSeparators(separators);
+  try {
+    check();
+  } finally {
+    setNumberSeparators(DEFAULT_SEPARATORS);
+  }
 }
 
 const BOX = { width: 360, height: 160, padding: { top: 12, right: 16, bottom: 24, left: 60 } };
@@ -169,6 +186,16 @@ test('a nearly flat curve fills only a small part of the height', () => {
   assert.ok((layout.yLabels[1]?.y ?? 0) - (layout.yLabels[0]?.y ?? 0) >= MIN_LABEL_GAP);
 });
 
+test('larger labels are pushed further apart when the layout asks for a wider gap', () => {
+  const flat = [point(30, 35.0), point(90, 35.04), point(180, 35.02)];
+  const layout = curveLayout(flat, { ...BOX, labelGap: 21 });
+  const gap = (layout.yLabels[1]?.y ?? 0) - (layout.yLabels[0]?.y ?? 0);
+  assert.ok(gap >= 21 - 0.01, `gap ${gap}`);
+  // Without one, the default gap.
+  const base = curveLayout(flat, BOX);
+  assert.ok(gap > (base.yLabels[1]?.y ?? 0) - (base.yLabels[0]?.y ?? 0));
+});
+
 test('all-equal yields draw a level line in the middle with a single y label', () => {
   const layout = curveLayout([point(30, 40), point(60, 40), point(90, 40)], BOX);
   const ys = new Set(layout.points.map((p) => p.y));
@@ -287,4 +314,113 @@ test('reads an empty or one-point curve', () => {
     curveAccessibilityLabel(market, [point(1, 35.5)]),
     'USD/TRY implied annual yield curve, 1 contract, 35.50% at 1 day.',
   );
+});
+
+// --- touch read-out ---
+
+/** A layout with points at the given x positions, in that (curve) order. */
+function placedAt(...xs: number[]): { points: PlacedPoint[] } {
+  return { points: xs.map((x, i) => ({ ...point(30 * (i + 1), 30 + i, `P${i}`), x, y: 50 })) };
+}
+
+test('nearestPointAt picks the first, last and a middle point at their own x', () => {
+  const layout = placedAt(60, 120, 200, 344);
+  assert.equal(nearestPointAt(layout, 60)?.symbol, 'P0');
+  assert.equal(nearestPointAt(layout, 200)?.symbol, 'P2');
+  assert.equal(nearestPointAt(layout, 344)?.symbol, 'P3');
+});
+
+test('nearestPointAt picks the closer of two points between them', () => {
+  const layout = placedAt(60, 120, 200, 344);
+  assert.equal(nearestPointAt(layout, 89)?.symbol, 'P0');
+  assert.equal(nearestPointAt(layout, 91)?.symbol, 'P1');
+  assert.equal(nearestPointAt(layout, 159)?.symbol, 'P1');
+  assert.equal(nearestPointAt(layout, 161.5)?.symbol, 'P2');
+});
+
+test('nearestPointAt resolves ties to the earlier point in the curve order', () => {
+  // Halfway between two points.
+  assert.equal(nearestPointAt(placedAt(60, 120, 200), 90)?.symbol, 'P0');
+  assert.equal(nearestPointAt(placedAt(60, 120, 200), 160)?.symbol, 'P1');
+  // Several contracts at the same maturity share an x: the first always wins.
+  const same = placedAt(60, 150, 150, 150, 300);
+  for (const x of [140, 150, 160]) assert.equal(nearestPointAt(same, x)?.symbol, 'P1');
+});
+
+test('nearestPointAt gives the first or last point for touches outside the plot', () => {
+  const layout = placedAt(60, 120, 344);
+  assert.equal(nearestPointAt(layout, 0)?.symbol, 'P0');
+  assert.equal(nearestPointAt(layout, -40)?.symbol, 'P0');
+  assert.equal(nearestPointAt(layout, 360)?.symbol, 'P2');
+  assert.equal(nearestPointAt(layout, 10_000)?.symbol, 'P2');
+});
+
+test('nearestPointAt with one point always gives it, and with none gives null', () => {
+  for (const x of [-10, 0, 180, 999]) assert.equal(nearestPointAt(placedAt(180), x)?.symbol, 'P0');
+  assert.equal(nearestPointAt({ points: [] }, 100), null);
+});
+
+test('nearestPointAt finds every fixture contract at its placed x', () => {
+  for (const key of ['USDTRY', 'EURTRY', 'XAUTRY']) {
+    const layout = curveLayout(curvePointsOf(marketOf(key)), BOX);
+    const xs = new Set<number>();
+    for (const placed of layout.points) {
+      const found = nearestPointAt(layout, placed.x) as PlacedPoint;
+      // A contract sharing an x with an earlier one resolves to that earlier one.
+      if (xs.has(placed.x)) assert.equal(found.x, placed.x);
+      else assert.equal(found.symbol, placed.symbol, `${key} ${placed.symbol}`);
+      xs.add(placed.x);
+    }
+  }
+});
+
+test('curveReadoutOf shows the symbol, annual yield and days to maturity as the rows format them', () => {
+  const market = marketOf('USDTRY');
+  const [first] = curvePointsOf(market) as [CurvePoint];
+  const readout = curveReadoutOf(market, first);
+  assert.equal(readout.text, 'USDTRYZ2026 · 35.44% · 30 days');
+  assert.equal(readout.accessibilityLabel, 'USD/TRY USDTRYZ2026: annual yield 35.44%, 30 days to maturity');
+
+  for (const key of ['USDTRY', 'EURTRY', 'XAUTRY']) {
+    const m = marketOf(key);
+    for (const p of curvePointsOf(m)) {
+      const contract = m.contracts.find((c) => c.symbol === p.symbol) as Contract;
+      assert.equal(
+        curveReadoutOf(m, p).text,
+        `${contract.symbol} · ${formatPercent(contract.annualizedYieldPercent)} · ${contract.daysToMaturity} days`,
+      );
+    }
+  }
+});
+
+test('curveReadoutOf says "1 day" for a one-day contract', () => {
+  const readout = curveReadoutOf(marketOf('EURTRY'), point(1, 40.5, 'EURTRYZ2026'));
+  assert.equal(readout.text, 'EURTRYZ2026 · 40.50% · 1 day');
+  assert.equal(readout.accessibilityLabel, 'EUR/TRY EURTRYZ2026: annual yield 40.50%, 1 day to maturity');
+});
+
+test('the curve\'s labels, read-out and VoiceOver label use the separators set for the device', () => {
+  const market = marketOf('USDTRY');
+  withSeparators(TR, () => {
+    const points = curvePointsOf(market);
+    const [first] = points as [CurvePoint];
+    const readout = curveReadoutOf(market, first);
+    assert.equal(readout.text, 'USDTRYZ2026 · 35,44% · 30 days');
+    assert.equal(readout.accessibilityLabel, 'USD/TRY USDTRYZ2026: annual yield 35,44%, 30 days to maturity');
+    const layout = curveLayout(points, BOX);
+    for (const label of layout.yLabels) {
+      assert.match(label.text, /^\d+,\d\d%$/);
+      assert.equal(label.text, formatPercent(label.value, 2, TR));
+    }
+    const sentence = curveAccessibilityLabel(market, points);
+    assert.ok(sentence.startsWith('USD/TRY implied annual yield curve, 16 contracts, from 35,44% at 30 days'), sentence);
+    assert.doesNotMatch(sentence, /\d\.\d/);
+  });
+  assert.equal(curveReadoutOf(market, curvePointsOf(market)[0] as CurvePoint).text, 'USDTRYZ2026 · 35.44% · 30 days');
+});
+
+test('the widest y label is the longer of the lowest and highest yield as formatted', () => {
+  assert.equal(widestCurveLabel([]), 0);
+  assert.equal(widestCurveLabel([point(30, 35.44), point(90, 41.2)]), '35.44%'.length);
+  assert.equal(widestCurveLabel([point(30, 9.5), point(90, 123.45)]), '123.45%'.length);
 });

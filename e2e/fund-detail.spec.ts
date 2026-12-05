@@ -153,7 +153,8 @@ test('a fund shows its published price history as a labelled chart between the h
   await page.goto('/fund/AAL');
   const fund = fundOf('AAL');
   const chart = page.getByTestId('price-chart');
-  await expect(chart).toHaveAttribute('role', 'img');
+  // Adjustable for VoiceOver, which React Native Web renders as a slider.
+  await expect(chart).toHaveAttribute('role', 'slider');
   await expect(chart).toHaveAttribute('aria-label', priceChartAccessibilityLabel(fund.priceHistory));
   await expect(chart).toHaveAttribute(
     'aria-label',
@@ -218,6 +219,9 @@ test.describe('with gaps and malformed price lists in the file', () => {
       await page.goto(`/fund/${code}`);
       await expect(page.getByTestId('price-chart-empty')).toHaveText(NOT_ENOUGH_PRICES);
       await expect(page.getByTestId('price-chart-line')).toHaveCount(0);
+      // Nothing to step through: still one static image for VoiceOver.
+      await expect(page.getByTestId('price-chart')).toHaveAttribute('role', 'img');
+      await expect(page.getByTestId('price-chart')).not.toHaveAttribute('aria-valuetext', /.*/);
       await expect(page.getByTestId('fund-detail-name')).toHaveText(fundOf(code).name);
       const size = fundDetailRows(fundOf(code)).find((row) => row.key === 'size');
       await expect(page.getByTestId('detail-value-size')).toHaveText(size?.value ?? '');

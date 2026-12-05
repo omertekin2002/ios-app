@@ -59,12 +59,12 @@ test('the chips come from the data, labelled for display and for VoiceOver, with
   for (const [index, option] of UMBRELLAS.entries()) {
     await expect(page.getByTestId('umbrella-chip').nth(index)).toHaveAttribute('aria-label', option.accessibilityLabel);
   }
-  await expect(umbrellaChip(page, MONEY_MARKET)).toHaveAttribute('aria-label', 'Para Piyasası Şemsiye Fonu, 2 funds');
+  await expect(umbrellaChip(page, MONEY_MARKET)).toHaveAttribute('aria-label', 'Fund type: Para Piyasası Şemsiye Fonu, 2 funds');
 
   for (const option of riskOptionsOf(NO_FILTERS)) {
     const chip = page.getByTestId(`risk-chip-${option.risk}`);
     await expect(chip).toHaveText(String(option.risk));
-    await expect(chip).toHaveAttribute('aria-label', `Risk ${option.risk}`);
+    await expect(chip).toHaveAttribute('aria-label', `Risk class ${option.risk}`);
   }
   await expectSelected(page, NO_FILTERS);
   await expect(page.getByTestId('funds-count')).toHaveCount(0);

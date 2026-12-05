@@ -1,3 +1,4 @@
+import { getLocales } from 'expo-localization';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
@@ -5,6 +6,15 @@ import { useColorScheme } from 'react-native';
 import { FundsProvider } from '../hooks/useFunds.tsx';
 import { MarketProvider } from '../hooks/useMarket.tsx';
 import { ContractPinsProvider, PinsProvider } from '../hooks/usePins.tsx';
+import { separatorsFromLocales, setNumberSeparators } from '../lib/separators.ts';
+
+// Every number on screen uses the device's decimal and grouping separators (on iOS, the region
+// settings), read once before the first screen renders; `.` and `,` when they can't be read.
+try {
+  setNumberSeparators(separatorsFromLocales(getLocales()));
+} catch {
+  // Keep the default separators.
+}
 
 export default function RootLayout() {
   const scheme = useColorScheme();
@@ -25,9 +35,18 @@ export default function RootLayout() {
                   name="contract/[market]/[symbol]"
                   options={{ title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' }}
                 />
+                {/*
+                  Back by swiping from the left edge only: on iOS 26 a sideways drag anywhere would
+                  also go back, and a drag along the price chart reads it instead.
+                */}
                 <Stack.Screen
                   name="fund/[code]"
-                  options={{ title: 'Fund', headerLargeTitle: false, headerBackTitle: 'Funds' }}
+                  options={{
+                    title: 'Fund',
+                    headerLargeTitle: false,
+                    headerBackTitle: 'Funds',
+                    fullScreenGestureEnabled: false,
+                  }}
                 />
               </Stack>
             </ContractPinsProvider>

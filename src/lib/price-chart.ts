@@ -10,6 +10,7 @@
 import type { PricePoint } from '../data/funds/schema.ts';
 import { formatPublishedNumber } from './fund-detail.ts';
 import {
+  MIN_LABEL_GAP,
   plotAreaOf,
   round2,
   separate,
@@ -34,6 +35,11 @@ export type PriceChartOptions = {
   width: number;
   height: number;
   padding: number | Padding;
+  /**
+   * How far apart (in screen units) the two y labels' centres must be so their text can't overlap:
+   * {@link MIN_LABEL_GAP} when absent, more for labels drawn larger at a bigger text size.
+   */
+  labelGap?: number;
 };
 
 /** A published price placed on screen, with its index in the fund's series. */
@@ -163,7 +169,13 @@ export function priceChartLayout(series: readonly PricePoint[], options: PriceCh
   if (lowest.price === highest.price) {
     yLabels = [{ value: highest.price, text: formatPublishedNumber(highest.price), y: yOf(highest.price) }];
   } else {
-    const [upper, lower] = separate(yOf(highest.price), yOf(lowest.price), plot.top, plot.top + plot.height);
+    const [upper, lower] = separate(
+      yOf(highest.price),
+      yOf(lowest.price),
+      plot.top,
+      plot.top + plot.height,
+      options.labelGap ?? MIN_LABEL_GAP,
+    );
     yLabels = [
       { value: highest.price, text: formatPublishedNumber(highest.price), y: round2(upper) },
       { value: lowest.price, text: formatPublishedNumber(lowest.price), y: round2(lower) },
@@ -214,4 +226,23 @@ export function priceChartAccessibilityLabel(series: readonly PricePoint[]): str
       ? `every published price ${formatPublishedNumber(lowest.price)}`
       : `lowest ${at(lowest)}, highest ${at(highest)}`;
   return `Price history, ${days} ${range}: ${values}.`;
+}
+
+/** The read-out line above the price chart for a selected day, and what VoiceOver reads for it. */
+export type PriceReadout = { text: string; accessibilityLabel: string };
+
+/** Shown in the read-out line while no day on the chart is selected. */
+export const PRICE_READOUT_HINT = 'Tap the chart to read a price';
+
+/** VoiceOver's hint for the price chart, which a swipe up or down steps through day by day. */
+export const PRICE_STEP_HINT = 'Swipe up or down to read each day';
+
+/**
+ * The read-out for a selected day, from published values only: its date as the chart's labels show
+ * it and its price with every published digit, e.g. "4 Dec 2026 · 3.801234".
+ */
+export function priceReadoutOf(point: { date: string; price: number }): PriceReadout {
+  const date = formatChartDate(point.date);
+  const price = formatPublishedNumber(point.price);
+  return { text: `${date} · ${price}`, accessibilityLabel: `Price on ${date}: ${price}` };
 }

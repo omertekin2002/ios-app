@@ -3,16 +3,20 @@ import { useCallback, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text } from 'react-native';
 
 import { ContractRow } from '../../components/ContractRow.tsx';
+import { CurveSwitcher } from '../../components/CurveSwitcher.tsx';
 import { FreshnessBanner } from '../../components/FreshnessBanner.tsx';
 import { MarketError, MarketLoading } from '../../components/MarketStatus.tsx';
 import { MarketSwitcher } from '../../components/MarketSwitcher.tsx';
 import { PinnedContracts } from '../../components/PinnedContracts.tsx';
+import { PriceCurve } from '../../components/PriceCurve.tsx';
+import { SectionHeader } from '../../components/SectionHeader.tsx';
 import { SpotHeader } from '../../components/SpotHeader.tsx';
 import { YieldCurve } from '../../components/YieldCurve.tsx';
+import { useCurvePreference } from '../../hooks/useCurvePreference.ts';
 import { useMarket } from '../../hooks/useMarket.tsx';
 import { useMarketPreference } from '../../hooks/useMarketPreference.ts';
 import { useContractPins } from '../../hooks/usePins.tsx';
-import { pinnedContractRowsOf } from '../../lib/contract-pins.ts';
+import { CONTRACTS_HEADER, pinnedContractRowsOf } from '../../lib/contract-pins.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { marketTabsOf, selectedMarketOf } from '../../lib/market-select.ts';
 import { freshnessBannerOf } from '../../lib/market-state.ts';
@@ -21,7 +25,9 @@ export default function FuturesBoardScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { view, refresh, now } = useMarket();
-  const { preferredKey, loaded: preferenceLoaded, select } = useMarketPreference();
+  const { preferredKey, loaded: marketPreferenceLoaded, select } = useMarketPreference();
+  const { curve, loaded: curvePreferenceLoaded, select: selectCurve } = useCurvePreference();
+  const preferenceLoaded = marketPreferenceLoaded && curvePreferenceLoaded;
   const { pinnedContracts } = useContractPins();
   const [pulling, setPulling] = useState(false);
 
@@ -42,7 +48,7 @@ export default function FuturesBoardScreen() {
     [market, pinnedContracts],
   );
 
-  // The remembered market is read before the board shows, so it never opens on the wrong one first.
+  // The remembered market and curve are read before the board shows, so it never opens on the wrong one first.
   if (view.kind === 'loading' || (view.kind === 'board' && !preferenceLoaded)) {
     return <MarketLoading />;
   }
@@ -72,11 +78,19 @@ export default function FuturesBoardScreen() {
           <MarketSwitcher tabs={marketTabsOf(snapshot, preferredKey)} onSelect={select} />
           <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
           <SpotHeader market={market} />
-          <YieldCurve market={market} />
-          {/* Only when this market has pins; otherwise the board is unchanged. */}
+          <CurveSwitcher curve={curve} onSelect={selectCurve} />
+          {/* Switching curve mounts the other chart, so its selection starts cleared. */}
+          {curve === 'price' ? (
+            <PriceCurve market={market} onOpenContract={openContract} />
+          ) : (
+            <YieldCurve market={market} onOpenContract={openContract} />
+          )}
+          {/* With pins, the Pinned section ends with the list's "All contracts" heading. */}
           {pinnedRows.length > 0 ? (
             <PinnedContracts market={market} rows={pinnedRows} onPress={openContract} />
-          ) : null}
+          ) : (
+            <SectionHeader title={CONTRACTS_HEADER} testID="contracts-header" />
+          )}
         </>
       }
       ListFooterComponent={

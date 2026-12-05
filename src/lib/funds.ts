@@ -10,6 +10,7 @@ import { isOlderFunds } from '../data/funds/cache.ts';
 import type { FundsLoadError } from '../data/funds/load.ts';
 import type { Fund, FundReturns, FundsSnapshot } from '../data/funds/schema.ts';
 import { formatPercent, MISSING } from './format.ts';
+import { localizeNumber, numberSeparators, type NumberSeparators } from './separators.ts';
 import {
   createLoadReducer,
   initialLoadState,
@@ -137,9 +138,18 @@ export function isActiveQuery(query: string): boolean {
   return query.trim() !== '';
 }
 
-/** e.g. "3 of 1,078 funds". */
-export function fundCountText(shown: number, total: number): string {
-  const format = (n: number) => new Intl.NumberFormat('en-US').format(n);
+/** A count with grouping, e.g. 1078 → "1,078" (or "1.078" with `.` as grouping separator). */
+function formatCount(count: number, separators: NumberSeparators = numberSeparators()): string {
+  return localizeNumber(new Intl.NumberFormat('en-US').format(count), separators);
+}
+
+/** e.g. "3 of 1,078 funds" (or "3 of 1.078 funds" with `.` as grouping separator). */
+export function fundCountText(
+  shown: number,
+  total: number,
+  separators: NumberSeparators = numberSeparators(),
+): string {
+  const format = (n: number) => formatCount(n, separators);
   return `${format(shown)} of ${format(total)} ${total === 1 ? 'fund' : 'funds'}`;
 }
 
@@ -151,6 +161,37 @@ export function noMatchText(query: string, filters: FundFilters = NO_FILTERS): s
   if (!hasActiveFilters(filters)) return `No funds match \u201c${query.trim()}\u201d.`;
   if (!isActiveQuery(query)) return 'No funds match these filters.';
   return `No funds match \u201c${query.trim()}\u201d with these filters.`;
+}
+
+/**
+ * What VoiceOver announces once the list settles after the query, a filter or the horizon changes:
+ * the count line ("12 of 1,078 funds") or the no-match text while something narrows the list, and
+ * the whole list's size ("1,078 funds") once nothing does.
+ */
+export function resultsAnnouncementOf(
+  shown: number,
+  total: number,
+  query: string,
+  filters: FundFilters,
+  separators: NumberSeparators = numberSeparators(),
+): string {
+  if (!isFiltering(query, filters)) return fundsText(total, separators);
+  return shown > 0 ? fundCountText(shown, total, separators) : noMatchText(query, filters);
+}
+
+/** The list's heading while no Pinned section shows (with one, its "All funds" heading is used). */
+export const FUNDS_HEADER = 'Funds';
+
+/**
+ * What sits above the fund rows: the "N of 1,078 funds" count while a search or filter narrows the
+ * list (nothing when nothing matches: the no-match text replaces the list), the Pinned section when
+ * there are pins, or else the "Funds" heading.
+ */
+export type FundsListHead = 'count' | 'pinned' | 'heading' | 'none';
+
+export function fundsListHeadOf(filtering: boolean, shown: number, pinned: number): FundsListHead {
+  if (filtering) return shown > 0 ? 'count' : 'none';
+  return pinned > 0 ? 'pinned' : 'heading';
 }
 
 /**
@@ -202,8 +243,14 @@ export function toggleRisk(filters: FundFilters, risk: number): FundFilters {
 
 const UMBRELLA_SUFFIX = ' Şemsiye Fonu';
 
-function fundsText(count: number): string {
-  return `${new Intl.NumberFormat('en-US').format(count)} ${count === 1 ? 'fund' : 'funds'}`;
+/** The fund type chips' group, which each chip's VoiceOver label starts with. */
+export const FUND_TYPE_GROUP = 'Fund type';
+
+/** The risk chips' group, which each chip's VoiceOver label starts with. */
+export const RISK_CLASS_GROUP = 'Risk class';
+
+function fundsText(count: number, separators: NumberSeparators = numberSeparators()): string {
+  return `${formatCount(count, separators)} ${count === 1 ? 'fund' : 'funds'}`;
 }
 
 /** One fund type chip. */
@@ -212,7 +259,10 @@ export type UmbrellaOption = {
   umbrella: string;
   /** The umbrella without a trailing " Şemsiye Fonu", e.g. "Para Piyasası". */
   label: string;
-  /** e.g. "Para Piyasası Şemsiye Fonu, 52 funds", what VoiceOver speaks for the chip. */
+  /**
+   * e.g. "Fund type: Para Piyasası Şemsiye Fonu, 52 funds", what VoiceOver speaks for the chip: its
+   * group first, since iOS doesn't speak a label on the row that holds the chips.
+   */
   accessibilityLabel: string;
   /** How many funds in the snapshot have this umbrella. */
   count: number;
@@ -233,7 +283,7 @@ export function umbrellaOptionsOf(snapshot: FundsSnapshot): UmbrellaOption[] {
       umbrella.endsWith(UMBRELLA_SUFFIX) && umbrella.length > UMBRELLA_SUFFIX.length
         ? umbrella.slice(0, -UMBRELLA_SUFFIX.length)
         : umbrella,
-    accessibilityLabel: `${umbrella}, ${fundsText(count)}`,
+    accessibilityLabel: `${FUND_TYPE_GROUP}: ${umbrella}, ${fundsText(count)}`,
     count,
   }));
   const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -245,9 +295,9 @@ export function umbrellaOptionsOf(snapshot: FundsSnapshot): UmbrellaOption[] {
   );
 }
 
-/** The "All types" chip's VoiceOver label, e.g. "All types, 1,078 funds". */
+/** The "All types" chip's VoiceOver label, e.g. "Fund type: All types, 1,078 funds". */
 export function allTypesLabelOf(snapshot: FundsSnapshot): string {
-  return `All types, ${fundsText(snapshot.funds.length)}`;
+  return `${FUND_TYPE_GROUP}: All types, ${fundsText(snapshot.funds.length)}`;
 }
 
 /** One risk class chip. */
@@ -255,7 +305,7 @@ export type RiskOption = {
   risk: number;
   /** e.g. "3". */
   label: string;
-  /** e.g. "Risk 3". */
+  /** e.g. "Risk class 3", what VoiceOver speaks for the chip (the visible label is just "3"). */
   accessibilityLabel: string;
   selected: boolean;
 };
@@ -265,7 +315,7 @@ export function riskOptionsOf(filters: FundFilters): RiskOption[] {
   return RISK_CLASSES.map((risk) => ({
     risk,
     label: String(risk),
-    accessibilityLabel: `Risk ${risk}`,
+    accessibilityLabel: `${RISK_CLASS_GROUP} ${risk}`,
     selected: filters.risks.includes(risk),
   }));
 }
