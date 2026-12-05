@@ -76,3 +76,17 @@ test('cancel drops a pending announcement, and nothing or an empty text is never
   mock.timers.tick(ANNOUNCE_SETTLE_MS);
   assert.deepEqual(spoken, []);
 });
+
+test('a screen that loses focus during the wait announces nothing', (t) => {
+  t.after(() => mock.timers.reset());
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const spoken: string[] = [];
+  let focused = true;
+  // As useResultsAnnouncement reads it: nothing while the screen is not focused.
+  const announcer = createSettledAnnouncer(() => (focused ? '2 of 12 funds' : null), (said) => spoken.push(said));
+  announcer.changed();
+  mock.timers.tick(ANNOUNCE_SETTLE_MS / 2);
+  focused = false;
+  mock.timers.tick(ANNOUNCE_SETTLE_MS);
+  assert.deepEqual(spoken, []);
+});
