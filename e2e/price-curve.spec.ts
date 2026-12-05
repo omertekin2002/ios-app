@@ -234,6 +234,8 @@ test.describe('with few priced contracts', () => {
       await expect(page.getByTestId('price-curve-empty')).toHaveText(NOT_ENOUGH_PRICED_CONTRACTS);
       await expect(page.getByTestId('price-curve-svg')).toHaveCount(0);
       await expect(page.getByTestId('price-curve')).toHaveAttribute('aria-label', /XAU\/TRY futures price curve/);
+      // Nothing to step through: still one static image for VoiceOver.
+      await expect(page.getByTestId('price-curve')).toHaveAttribute('role', 'img');
     });
   }
 });

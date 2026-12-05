@@ -46,3 +46,34 @@ export function nearestPointAt<P extends { x: number }>(chart: { points: readonl
   }
   return nearest;
 }
+
+/** Which way a VoiceOver swipe on an adjustable chart steps: up is `next`, down is `previous`. */
+export type StepDirection = 'next' | 'previous';
+
+/**
+ * The key of the drawn point one step from the selected one, for VoiceOver's increment (`next`)
+ * and decrement (`previous`) on a chart. `keys` are the drawn points' keys in x order, so a
+ * value the chart leaves out (a missing price) is never stepped onto.
+ *
+ * With nothing selected, or a selected key no longer among `keys` (a refresh dropped it), `next`
+ * gives the first point and `previous` the last. Past either end it stays on that end point.
+ * `null` with no points.
+ */
+export function steppedKey(keys: readonly string[], selectedKey: string | null, direction: StepDirection): string | null {
+  if (keys.length === 0) return null;
+  const index = selectedKey === null ? -1 : keys.indexOf(selectedKey);
+  if (index === -1) return direction === 'next' ? keys[0] : keys[keys.length - 1];
+  const stepped = direction === 'next' ? Math.min(index + 1, keys.length - 1) : Math.max(index - 1, 0);
+  return keys[stepped];
+}
+
+/**
+ * The selected key after VoiceOver performs the accessibility action `actionName` on a chart whose
+ * drawn points have `keys` (in x order): `increment` steps to the next point and `decrement` to the
+ * previous one (see {@link steppedKey}). Any other action leaves the selection as it is.
+ */
+export function keyAfterAction(actionName: string, keys: readonly string[], selectedKey: string | null): string | null {
+  if (actionName === 'increment') return steppedKey(keys, selectedKey, 'next') ?? selectedKey;
+  if (actionName === 'decrement') return steppedKey(keys, selectedKey, 'previous') ?? selectedKey;
+  return selectedKey;
+}

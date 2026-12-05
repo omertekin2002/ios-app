@@ -4,13 +4,14 @@ import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
 import type { PricePoint } from '../data/funds/schema.ts';
-import { useChartTouch } from '../hooks/useChartTouch.ts';
+import { chartAdjustableProps, useChartTouch } from '../hooks/useChartTouch.ts';
 import { useTextScale } from '../hooks/useTextScale.ts';
 import { nearestPointAt } from '../lib/chart-touch.ts';
 import {
   hasEnoughPrices,
   NOT_ENOUGH_PRICES,
   PRICE_READOUT_HINT,
+  PRICE_STEP_HINT,
   priceChartAccessibilityLabel,
   priceChartLayout,
   priceReadoutOf,
@@ -42,7 +43,12 @@ type Props = {
 
 /**
  * A fund's published daily prices as a line, lifted where a price is missing, labelled with the
- * lowest and highest price and the first and last date. Read by VoiceOver as one sentence.
+ * lowest and highest price and the first and last date.
+ *
+ * VoiceOver reads the chart as one adjustable element: its one-sentence summary, then the selected
+ * day's read-out as the value. Swiping up or down steps to the next or previous day with a
+ * published price, through the same selection a touch makes. Without enough prices it is a static
+ * image.
  *
  * Touching the chart selects the nearest day with a published price (a horizontal drag scrubs along
  * the line), and a read-out line above the chart shows its published date and price. A mostly
@@ -102,7 +108,9 @@ export function PriceChart({ series, fundCode }: Props) {
   if (!enough) {
     return (
       <View style={styles.container} accessible accessibilityRole="image" accessibilityLabel={label} testID="price-chart">
-        <Text style={[styles.title, { color: colors.text }]}>Price history</Text>
+        <Text style={[styles.title, { color: colors.text }]} testID="price-chart-title">
+          Price history
+        </Text>
         <Text style={[styles.empty, { color: colors.text }]} testID="price-chart-empty">
           {NOT_ENOUGH_PRICES}
         </Text>
@@ -111,9 +119,19 @@ export function PriceChart({ series, fundCode }: Props) {
   }
 
   const readout = selected === null ? null : priceReadoutOf(selected);
+  // One adjustable element: a VoiceOver swipe up or down steps through the same selection as touch.
+  const adjustable = chartAdjustableProps({
+    label,
+    hint: PRICE_STEP_HINT,
+    keys: layout.points.map((point) => point.date),
+    valueText: readout?.accessibilityLabel ?? null,
+    updateSelection: setSelectedDate,
+  });
   return (
     <View style={styles.container}>
-      <Text style={[styles.title, { color: colors.text }]}>Price history</Text>
+      <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header" testID="price-chart-title">
+        Price history
+      </Text>
       <View style={[styles.readoutLine, { minHeight: readoutHeight }]}>
         {readout !== null ? (
           <Text
@@ -128,13 +146,7 @@ export function PriceChart({ series, fundCode }: Props) {
           </Text>
         )}
       </View>
-      <View
-        style={styles.chart}
-        onLayout={onLayout}
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={label}
-        testID="price-chart">
+      <View style={styles.chart} onLayout={onLayout} {...adjustable} testID="price-chart">
         {width > 0 ? (
           <Svg width={width} height={CHART_HEIGHT} testID="price-chart-svg">
             {layout.yTicks.map((tick) => (

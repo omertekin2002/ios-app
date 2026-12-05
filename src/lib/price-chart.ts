@@ -234,6 +234,9 @@ export type PriceReadout = { text: string; accessibilityLabel: string };
 /** Shown in the read-out line while no day on the chart is selected. */
 export const PRICE_READOUT_HINT = 'Tap the chart to read a price';
 
+/** VoiceOver's hint for the price chart, which a swipe up or down steps through day by day. */
+export const PRICE_STEP_HINT = 'Swipe up or down to read each day';
+
 /**
  * The read-out for a selected day, from published values only: its date as the chart's labels show
  * it and its price with every published digit, e.g. "4 Dec 2026 · 3.801234".

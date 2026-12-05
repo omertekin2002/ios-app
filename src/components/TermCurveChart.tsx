@@ -3,10 +3,10 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
-import { useChartTouch } from '../hooks/useChartTouch.ts';
+import { chartAdjustableProps, useChartTouch } from '../hooks/useChartTouch.ts';
 import { useTextScale } from '../hooks/useTextScale.ts';
 import { nearestPointAt } from '../lib/chart-touch.ts';
-import { CURVE_READOUT_HINT, type XLabel, type YLabel } from '../lib/curve.ts';
+import { CURVE_READOUT_HINT, CURVE_STEP_HINT, type XLabel, type YLabel } from '../lib/curve.ts';
 import type { SpotLine } from '../lib/price-curve.ts';
 import type { PlotArea, Tick } from '../lib/scale.ts';
 import { readoutLinesOf, readoutMinHeight, type ChartLabels } from '../lib/text-scale.ts';
@@ -34,14 +34,14 @@ export type TermCurveChartProps<P extends ChartPoint> = {
   title: string;
   /** The chart's test ID; its parts use it as a prefix (`yield-curve-svg`, `yield-curve-point`, …). */
   testID: string;
-  /** The one sentence VoiceOver reads for the chart. */
+  /** The one sentence VoiceOver reads for the chart (its label, once it can be stepped through). */
   accessibilityLabel: string;
   /** Whether there are enough points (two) to draw; otherwise `emptyText` is shown. */
   enough: boolean;
   emptyText: string;
   /** Lays the chart out for a measured width, with room for labels drawn as `labels` says. */
   layoutFor: (width: number, labels: ChartLabels) => TermChartLayout<P>;
-  /** The read-out line for a selected point. */
+  /** The read-out line for a selected point; VoiceOver reads its `accessibilityLabel` as the chart's value. */
   readoutOf: (point: P) => { text: string; accessibilityLabel: string };
   /** Changing it (another market) clears the selection. */
   resetKey: string;
@@ -52,8 +52,11 @@ export type TermCurveChartProps<P extends ChartPoint> = {
 /**
  * A curve across maturities, shared by the board's yield curve and price curve: one dot per
  * contract by days to maturity, grid lines, the lowest and highest value and the first and last
- * maturity as labels, and an optional dashed reference line. VoiceOver reads the chart as one
- * sentence.
+ * maturity as labels, and an optional dashed reference line.
+ *
+ * VoiceOver reads the chart as one adjustable element: its one-sentence summary, then the selected
+ * contract's read-out as the value. Swiping up or down steps to the next or previous contract,
+ * through the same selection a touch makes. Without enough points it is a static image.
  *
  * It follows the text size: the labels grow with it up to a cap (the chart's height never changes),
  * and the read-out line wraps, reserving room for its longest text so a selection never moves the
@@ -120,7 +123,9 @@ export function TermCurveChart<P extends ChartPoint>({
         accessibilityRole="image"
         accessibilityLabel={accessibilityLabel}
         testID={testID}>
-        <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
+        <Text style={[styles.title, { color: colors.text }]} testID={`${testID}-title`}>
+          {title}
+        </Text>
         <Text style={[styles.empty, { color: colors.text }]} testID={`${testID}-empty`}>
           {emptyText}
         </Text>
@@ -130,9 +135,19 @@ export function TermCurveChart<P extends ChartPoint>({
 
   const readout = selected === null ? null : readoutOf(selected);
   const spot = layout.spot ?? null;
+  // One adjustable element: a VoiceOver swipe up or down steps through the same selection as touch.
+  const adjustable = chartAdjustableProps({
+    label: accessibilityLabel,
+    hint: CURVE_STEP_HINT,
+    keys: layout.points.map((point) => point.symbol),
+    valueText: readout?.accessibilityLabel ?? null,
+    updateSelection: setSelectedSymbol,
+  });
   return (
     <View style={styles.container}>
-      <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
+      <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header" testID={`${testID}-title`}>
+        {title}
+      </Text>
       <View style={[styles.readoutLine, { minHeight: readoutHeight }]}>
         {selected !== null && readout !== null ? (
           <Pressable
@@ -151,13 +166,7 @@ export function TermCurveChart<P extends ChartPoint>({
           </Text>
         )}
       </View>
-      <View
-        style={styles.chart}
-        onLayout={onLayout}
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={accessibilityLabel}
-        testID={testID}>
+      <View style={styles.chart} onLayout={onLayout} {...adjustable} testID={testID}>
         {width > 0 ? (
           <Svg width={width} height={CHART_HEIGHT} testID={`${testID}-svg`}>
             {layout.yTicks.map((tick) => (

@@ -21,12 +21,19 @@ days to maturity as published, e.g. `USDTRYZ2026 · 35.44% · 30 days` (before a
 the curve to read a contract"). Tapping that line opens the contract; tapping the selected point again
 clears it. Switching market clears the selection, and a refresh keeps it while the contract is still on
 the curve. A mostly vertical drag that starts on the chart still scrolls the board and pulls to refresh,
-and leaves the selection as it was.
+and leaves the selection as it was. VoiceOver reads the chart as one adjustable element: its spoken
+summary as the label and the selected contract's read-out as the value (e.g. "USD/TRY USDTRYZ2026:
+annual yield 35.44%, 30 days to maturity"), with the hint "Swipe up or down to read each contract".
+Swiping up steps to the next contract and down to the previous one (from the first or last one with
+nothing selected, staying on the end one past either end), through the same selection as touch, so the
+guide line, dot and read-out line follow along. The chart's title is a heading for VoiceOver's rotor. A
+chart with fewer than two points stays a single static image.
 A Yield/Price control above the chart switches it to the futures price curve: one point per available
 contract with a published last price, by days to maturity, labelled with the lowest and highest price
 (in the market's `price_digits`) and the first and last maturity, and a dashed line at the published
 spot, labelled e.g. `Spot 50.8367` (the y range always includes it). It reads by touch the same way,
-e.g. `USDTRYZ2026 · 52.1200 · 30 days`, and tapping that line opens the contract. Switching between
+e.g. `USDTRYZ2026 · 52.1200 · 30 days`, and tapping that line opens the contract; VoiceOver steps
+through it by swiping up or down in the same way. Switching between
 Yield and Price clears the selection. The choice is saved on the device (`vade.board.curve.v1`) and
 survives a relaunch; a missing or corrupt value opens on Yield.
 Tapping a contract opens its detail screen: last price, change, bid, ask, premium, annualized
@@ -68,7 +75,10 @@ published digit, e.g. `3 Dec 2026 · 3.803447` (before a selection it says "Tap 
 price"; VoiceOver reads "Price on 3 Dec 2026: 3.803447"). Tapping the selected day again clears it. A
 refresh keeps the selection while that day still has a published price, and another fund opens with
 none. A mostly vertical drag that starts on the chart still scrolls the screen and pulls to refresh,
-and leaves the selection as it was. On this screen, swiping back works from the left edge of the
+and leaves the selection as it was. VoiceOver reads the chart as one adjustable element, as on the
+board: its summary, then the selected day's read-out as the value, with the hint "Swipe up or down to
+read each day"; swiping up or down steps to the next or previous day with a published price, never a
+missing one. "Price history" is a heading. On this screen, swiping back works from the left edge of the
 screen only (iOS 26 would otherwise also go back on a sideways drag anywhere, including along the
 chart). Back returns to the list as it was: query, horizon, filters
 and scroll position. A fund link whose code the current file doesn't list says "This fund is no
@@ -132,7 +142,8 @@ At the default size every screen looks as it did before.
   pinned funds and contracts, held once in `PinsProvider` and `ContractPinsProvider` so a star toggled
   on a detail screen shows on its tab after Back, each reading only its own key and never `funds.json`
   or `market.json`; `useFeed`: the cache-then-refresh wiring both share; `useChartTouch`: the tap, scrub
-  and scroll handling both charts' touch read-outs share; `useTextScale`: the device's text size and
+  and scroll handling both charts' touch read-outs share, and the adjustable VoiceOver props
+  (`chartAdjustableProps`) that step through the same selection; `useTextScale`: the device's text size and
   the layout rules of `text-scale.ts` for it).
 - `src/data/http.ts`: the download every feed shares: a 10 s timeout and the typed network, timeout
   and HTTP errors.
@@ -164,7 +175,8 @@ At the default size every screen looks as it did before.
   the loading/error/offline reducer every feed shares in `load-state.ts`, the board's view of it in
   `market-state.ts`, the fund list's search, type and risk filters, return horizons, order, rows and view in `funds.ts`, which market the board shows in
   `market-select.ts`, the scale maths both charts share (padded y range, grid steps, label spacing) in
-  `scale.ts`, the touch read-out both charts share (nearest drawn point, tap/scrub/scroll) in
+  `scale.ts`, the touch read-out both charts share (nearest drawn point, tap/scrub/scroll, the next or previous
+  point for a VoiceOver swipe) in
   `chart-touch.ts`, the yield curve's points, scaling, spoken summary and read-out text in `curve.ts` (whose layout across
   maturities the price curve shares), the price curve's points, spot line, spoken summary and read-out
   text in `price-curve.ts`, a fund's price

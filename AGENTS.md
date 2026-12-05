@@ -96,6 +96,31 @@ old size in a run on 2026-12-05. `scroll` moves less than its `--amount` suggest
 calls to reach the bottom of a long screen, and read `element-tree --visible-only` to check that a
 label's whole text is there.
 
+### Checking an adjustable element (VoiceOver)
+
+The board's curves and a fund's price chart are adjustable: VoiceOver steps through their points with
+a one-finger swipe up or down. Read one with `element-tree` and step it with `perform`, whose
+`incrementElement` and `decrementElement` actions send the same accessibility increment and decrement
+VoiceOver does:
+
+```bash
+npx -y lim ios element-tree --visible-only     # the chart: Adjustable trait, its summary as the label, the read-out as the value
+npx -y lim ios perform --action 'type=incrementElement,selector={"AXLabel":"<the chart'"'"'s label>"}'
+npx -y lim ios perform --action 'type=decrementElement,selector={"AXLabel":"<the chart'"'"'s label>"}'
+```
+
+`AXUniqueId` works as the selector too (`{"AXUniqueId":"yield-curve"}`, `price-curve` or
+`price-chart`), which avoids quoting the long label. In `element-tree` an adjustable chart shows
+`"traits": ["Adjustable", ...]` (role `AXSlider`), its summary as `AXLabel`, the hint as `help`, and
+the selected point's read-out as `AXValue` (`null` with nothing selected). The first increment
+selects the first point and the first decrement the last; the read-out line above the chart and the
+guide line follow, so a screenshot shows the same point. Checked this way on 2026-12-05 with lim
+0.70.0: stepping the yield curve, the price curve and a fund's chart, and clamping at each end.
+`perform` also takes `-f <file>.json` with `touchDown`, `touchMove` (with `wait` actions between
+them) and `touchUp` to scrub along a chart by touch. In that run, moves without `wait` actions
+between them read as a tap, and the same 24 moves passed as repeated `--action` flags were rejected
+with a usage error.
+
 ### 4. Clean up
 
 ```bash
