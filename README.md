@@ -94,6 +94,20 @@ with `expo-localization` (`.` and `,` when they can't be read): with a Turkish r
 `5.890,61`, `35,44%` and `+1,50%`, and a fund size `1.097.694.261,28 TRY`. Only the separators change:
 every published digit, the `%`, signs, dates and words stay as they are. The examples here use `en-US`.
 
+Every screen follows the iPhone's text size (Dynamic Type), from the default up to the largest
+accessibility size (AX5), and re-lays out when it changes while the app is open (it reads
+`fontScale` from `useWindowDimensions()`). At the accessibility sizes (AX1 and up, `fontScale` 1.6 or
+more) rows put their value under their label, fund names and umbrellas wrap instead of being cut to
+one line, the market switcher stacks its segments, the horizon picker and the risk chips wrap onto
+more lines, and the Funds tab's search and filters scroll with the list so the list keeps room. The
+charts keep their height; their labels grow with the text up to 1.6 times their size, with padding
+that fits them, and the read-out line wraps and reserves room for its longest text so a selection
+never moves the chart. A value, fund name or umbrella grows only as far as its longest word (a date,
+a long number) still fits a line, so nothing breaks mid-word. A few things cap their growth: the fund
+type chips at twice their size (they scroll sideways), the detail screens' header star at XXXL (the
+navigation bar doesn't grow), and the tabs' header title keeps its size, as iOS's own bar titles do.
+At the default size every screen looks as it did before.
+
 ## Layout
 
 - `src/app/`: Expo Router screens: `_layout.tsx` sets the device's number separators, is the root Stack and mounts `MarketProvider`,
@@ -118,7 +132,8 @@ every published digit, the `%`, signs, dates and words stay as they are. The exa
   pinned funds and contracts, held once in `PinsProvider` and `ContractPinsProvider` so a star toggled
   on a detail screen shows on its tab after Back, each reading only its own key and never `funds.json`
   or `market.json`; `useFeed`: the cache-then-refresh wiring both share; `useChartTouch`: the tap, scrub
-  and scroll handling both charts' touch read-outs share).
+  and scroll handling both charts' touch read-outs share; `useTextScale`: the device's text size and
+  the layout rules of `text-scale.ts` for it).
 - `src/data/http.ts`: the download every feed shares: a 10 s timeout and the typed network, timeout
   and HTTP errors.
 - `src/data/market/`: futuresyield's `market.json`: the typed reader (`schema.ts`, schema version 4),
@@ -156,7 +171,9 @@ every published digit, the `%`, signs, dates and words stay as they are. The exa
   chart layout (a line that breaks at missing prices), spoken summary and read-out text in `price-chart.ts`, the
   contract detail screen's lookup and rows in `contract-detail.ts`, and the fund detail screen's in
   `fund-detail.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
-  section's rows in `contract-pins.ts`, and the live-feed contract check in `feed-contract.ts`).
+  section's rows in `contract-pins.ts`, the live-feed contract check in `feed-contract.ts`, and how
+  layouts follow the text size (`fontScale` to stacked rows, chart label size and padding, read-out
+  line height, whole-word caps) in `text-scale.ts`).
 - `scripts/check-feeds.ts`: `npm run check:feeds`, the live-feed check the Feeds workflow runs.
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
   with `market.json` and `funds.json` answered from the committed fixtures, the browser clock fixed and other network
