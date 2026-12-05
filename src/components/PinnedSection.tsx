@@ -2,7 +2,9 @@ import { useTheme } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useTextScale } from '../hooks/useTextScale.ts';
 import { PINNED_HEADER } from '../lib/pins.ts';
+import { SectionHeader } from './SectionHeader.tsx';
 
 type SectionProps = {
   /** The header above the full list below, e.g. "All funds". */
@@ -18,22 +20,11 @@ type SectionProps = {
  * header for the full list below. Shared by the Funds tab and the futures board.
  */
 export function PinnedSection({ allHeader, allHeaderTestID, children }: SectionProps) {
-  const { colors } = useTheme();
   return (
     <View testID="pinned-section">
-      <Text
-        style={[styles.header, { color: colors.text }]}
-        accessibilityRole="header"
-        testID="pinned-header">
-        {PINNED_HEADER}
-      </Text>
+      <SectionHeader title={PINNED_HEADER} testID="pinned-header" />
       {children}
-      <Text
-        style={[styles.header, styles.all, { color: colors.text }]}
-        accessibilityRole="header"
-        testID={allHeaderTestID}>
-        {allHeader}
-      </Text>
+      <SectionHeader title={allHeader} spaced testID={allHeaderTestID} />
     </View>
   );
 }
@@ -53,15 +44,17 @@ type UnlistedProps = {
 
 /**
  * A pin the current file does not list; it opens the "no longer listed" screen, whose star can
- * unpin it.
+ * unpin it. At the accessibility text sizes the status goes under the name.
  */
 export function UnlistedPinRow({ name, status, accessibilityLabel, accessibilityHint, nameTestID, onPress }: UnlistedProps) {
   const { colors } = useTheme();
+  const { stacked } = useTextScale();
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
+        stacked && styles.stackedRow,
         { borderBottomColor: colors.border },
         pressed && { backgroundColor: colors.border },
       ]}
@@ -80,8 +73,6 @@ export function UnlistedPinRow({ name, status, accessibilityLabel, accessibility
 }
 
 const styles = StyleSheet.create({
-  header: { fontSize: 13, fontWeight: '600', opacity: 0.6, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
-  all: { paddingTop: 16 },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -91,6 +82,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  stackedRow: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
   name: { fontSize: 17, fontWeight: '600' },
   secondary: { fontSize: 13, opacity: 0.6 },
 });

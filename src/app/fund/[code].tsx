@@ -7,15 +7,17 @@ import { FreshnessBanner } from '../../components/FreshnessBanner.tsx';
 import { MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
 import { PinButton } from '../../components/PinButton.tsx';
 import { PriceChart } from '../../components/PriceChart.tsx';
+import { SectionHeader } from '../../components/SectionHeader.tsx';
 import { useFunds } from '../../hooks/useFunds.tsx';
 import { usePins } from '../../hooks/usePins.tsx';
+import { useTextScale } from '../../hooks/useTextScale.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { fundsFreshnessBannerOf } from '../../lib/funds-freshness.ts';
 import {
   findFund,
   FUND_NO_LONGER_LISTED,
   fundDetailHeader,
-  fundDetailRows,
+  fundDetailGroups,
   fundDetailTitle,
 } from '../../lib/fund-detail.ts';
 
@@ -31,6 +33,8 @@ export default function FundDetailScreen() {
   // The same snapshot as the Funds tab: opening a fund from the list downloads nothing.
   const { view, refresh, now } = useFunds();
   const { isPinned, togglePin } = usePins();
+  // A long word in a fund's name grows only as far as it still fits a line, so it never breaks mid-word.
+  const { wholeWordCap } = useTextScale();
   const [pulling, setPulling] = useState(false);
 
   const onPull = useCallback(() => {
@@ -89,18 +93,34 @@ export default function FundDetailScreen() {
       testID="fund-detail">
       <Stack.Screen options={{ title: fundDetailTitle(fund), headerRight }} />
       <FreshnessBanner banner={fundsFreshnessBannerOf(snapshot.fetchedAt, view.notice, now)} />
-      <View style={styles.header} accessible accessibilityLabel={header.accessibilityLabel} testID="fund-detail-header">
-        <Text style={[styles.name, { color: colors.text }]} testID="fund-detail-name">
+      {/* The screen's heading, read with its umbrella and risk as one element. */}
+      <View
+        style={styles.header}
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={header.accessibilityLabel}
+        testID="fund-detail-header">
+        <Text
+          style={[styles.name, { color: colors.text }]}
+          maxFontSizeMultiplier={wholeWordCap(header.name, NAME_SIZE)}
+          testID="fund-detail-name">
           {header.name}
         </Text>
-        <Text style={[styles.secondary, { color: colors.text }]}>
+        <Text
+          style={[styles.secondary, { color: colors.text }]}
+          maxFontSizeMultiplier={wholeWordCap(header.umbrella, SECONDARY_SIZE)}>
           <Text testID="fund-detail-umbrella">{header.umbrella}</Text> ·{' '}
           <Text testID="fund-detail-risk">{header.risk}</Text>
         </Text>
       </View>
-      <PriceChart series={fund.priceHistory} />
-      {fundDetailRows(fund).map((row) => (
-        <DetailRow key={row.key} row={row} />
+      <PriceChart series={fund.priceHistory} fundCode={fund.code} />
+      {fundDetailGroups(fund).map((group) => (
+        <View key={group.key} testID={`detail-group-${group.key}`}>
+          <SectionHeader title={group.heading} spaced testID={`detail-heading-${group.key}`} />
+          {group.rows.map((row) => (
+            <DetailRow key={row.key} row={row} />
+          ))}
+        </View>
       ))}
       <Text style={[styles.caption, { color: colors.text }]} testID="fund-detail-caption">
         Data from fund-returns (TEFAS), fetched {formatTimestamp(snapshot.fetchedAt)}.
@@ -109,9 +129,13 @@ export default function FundDetailScreen() {
   );
 }
 
+/** The header's font sizes, which their whole-word caps follow. */
+const NAME_SIZE = 17;
+const SECONDARY_SIZE = 13;
+
 const styles = StyleSheet.create({
   header: { gap: 4, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12 },
-  name: { fontSize: 17, fontWeight: '600' },
-  secondary: { fontSize: 13, opacity: 0.6 },
+  name: { fontSize: NAME_SIZE, fontWeight: '600' },
+  secondary: { fontSize: SECONDARY_SIZE, opacity: 0.6 },
   caption: { fontSize: 12, opacity: 0.6, paddingHorizontal: 20, paddingVertical: 16 },
 });

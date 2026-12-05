@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { parseMarketSnapshot, type Contract, type MarketSnapshot } from '../data/market/schema.ts';
-import { contractDetailRows, contractDetailTitle, findContract } from './contract-detail.ts';
+import { contractDetailGroups, contractDetailRows, contractDetailTitle, findContract } from './contract-detail.ts';
 
 function fixture(): MarketSnapshot {
   const url = new URL('../data/market/fixtures/market.v4.json', import.meta.url);
@@ -156,4 +156,36 @@ test('contractDetailRows shows an unavailable status as published', () => {
   assert.equal(status?.value, 'unavailable');
   assert.equal(status?.accessibilityLabel, 'Status: unavailable');
   assert.equal(rows.find((row) => row.key === 'last')?.accessibilityLabel, 'Last price: not available');
+});
+
+test('contractDetailGroups puts every row under a heading, in the rows\' order', () => {
+  const snapshot = fixture();
+  for (const market of Object.values(snapshot.markets)) {
+    for (const contract of market.contracts) {
+      const groups = contractDetailGroups(contract, market);
+      assert.deepEqual(
+        groups.map((group) => [group.key, group.heading]),
+        [
+          ['prices', 'Prices'],
+          ['yield-maturity', 'Yield and maturity'],
+          ['data', 'Data'],
+        ],
+      );
+      assert.deepEqual(groups.flatMap((group) => group.rows), contractDetailRows(contract, market));
+    }
+  }
+});
+
+test('contractDetailGroups groups prices, then yields and maturity, then the update and source', () => {
+  const match = findContract(fixture(), 'USDTRY', 'USDTRYZ2026');
+  assert.ok(match !== null);
+  const groups = contractDetailGroups(match.contract, match.market);
+  assert.deepEqual(
+    groups.map((group) => group.rows.map((row) => row.key)),
+    [
+      ['last', 'change', 'bid', 'ask', 'premium', 'annualized-premium'],
+      ['daily-yield', 'monthly-yield', 'annual-yield', 'maturity-date', 'days-to-maturity', 'status'],
+      ['updated-at', 'source'],
+    ],
+  );
 });

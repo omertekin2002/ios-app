@@ -2,6 +2,7 @@ import { useTheme } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Contract } from '../data/market/schema.ts';
+import { useTextScale } from '../hooks/useTextScale.ts';
 import { contractAccessibilityLabel, isAvailable } from '../lib/board.ts';
 import { formatDays, formatPercent, formatPrice } from '../lib/format.ts';
 
@@ -15,16 +16,18 @@ type Props = {
 
 /**
  * One contract on the board (the full list or the Pinned section); pressing it opens the contract's
- * detail screen.
+ * detail screen. At the accessibility text sizes the price and yield go under the label, full width.
  */
 export function ContractRow({ contract, priceDigits, onPress, testID = 'contract-row' }: Props) {
   const { colors } = useTheme();
+  const { stacked } = useTextScale();
   const available = isAvailable(contract);
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
+        stacked && styles.stackedRow,
         { borderBottomColor: colors.border },
         pressed && { backgroundColor: colors.border },
       ]}
@@ -33,7 +36,7 @@ export function ContractRow({ contract, priceDigits, onPress, testID = 'contract
       accessibilityHint="Shows contract details"
       testID={testID}>
       <View style={styles.left}>
-        <View style={styles.labelLine}>
+        <View style={[styles.labelLine, stacked && styles.wrap]}>
           <Text style={[styles.label, { color: colors.text }]} testID="contract-label">
             {contract.label}
           </Text>
@@ -47,7 +50,7 @@ export function ContractRow({ contract, priceDigits, onPress, testID = 'contract
           {formatDays(contract.daysToMaturity)}
         </Text>
       </View>
-      <View style={styles.right}>
+      <View style={stacked ? styles.under : styles.right}>
         <Text style={[styles.price, { color: colors.text }, !available && styles.muted]}>
           {formatPrice(contract.last, priceDigits)}
         </Text>
@@ -68,8 +71,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  // At the accessibility sizes: label, then price and yield underneath, left-aligned.
+  stackedRow: { flexDirection: 'column', alignItems: 'stretch', gap: 4 },
   left: { flexShrink: 1, gap: 2 },
   right: { alignItems: 'flex-end', gap: 2 },
+  under: { alignItems: 'flex-start', gap: 2 },
+  wrap: { flexWrap: 'wrap' },
   labelLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   label: { fontSize: 17, fontWeight: '600' },
   price: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },

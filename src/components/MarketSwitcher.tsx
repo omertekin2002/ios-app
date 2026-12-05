@@ -1,16 +1,21 @@
 import { useTheme } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useTextScale } from '../hooks/useTextScale.ts';
 import type { MarketTab } from '../lib/market-select.ts';
 
 type Props = { tabs: MarketTab[]; onSelect: (key: string) => void };
 
-/** One segment per market (USD/TRY, EUR/TRY, XAU/TRY); the selected one is the board's market. */
+/**
+ * One segment per market (USD/TRY, EUR/TRY, XAU/TRY); the selected one is the board's market. At
+ * the accessibility text sizes the segments stack, one per line, so each pair fits.
+ */
 export function MarketSwitcher({ tabs, onSelect }: Props) {
   const { colors } = useTheme();
+  const { stacked } = useTextScale();
   return (
     <View
-      style={[styles.track, { backgroundColor: colors.border }]}
+      style={[styles.track, stacked && styles.stackedTrack, { backgroundColor: colors.border }]}
       accessibilityRole="tablist"
       testID="market-switcher">
       {tabs.map((tab) => (
@@ -26,6 +31,7 @@ export function MarketSwitcher({ tabs, onSelect }: Props) {
           aria-selected={tab.selected}
           style={({ pressed }) => [
             styles.segment,
+            stacked && styles.stackedSegment,
             tab.selected && { backgroundColor: colors.primary },
             pressed && !tab.selected && styles.pressed,
           ]}
@@ -46,6 +52,7 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     gap: 2,
   },
+  stackedTrack: { flexDirection: 'column' },
   segment: {
     flex: 1,
     alignItems: 'center',
@@ -54,6 +61,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 7,
   },
+  stackedSegment: { flex: 0, paddingVertical: 4 },
   label: { fontSize: 14, fontWeight: '600' },
   pressed: { opacity: 0.6 },
 });

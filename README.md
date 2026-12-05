@@ -14,17 +14,39 @@ and a banner says how old the data is: fresh, delayed (older than two refresh in
 futuresyield should be publishing, weekdays 09:20–23:20 Istanbul time) or market closed.
 Under the spot price, a chart draws the chosen market's implied annual yield curve: one point per
 available contract with a published annual yield, by days to maturity, labelled with the lowest and
-highest yield and the first and last maturity.
-Tapping a contract opens its detail screen: last price, change, bid, ask, premium, annualized
-premium, daily, monthly and annual yield, maturity date, days to maturity, status, update time and
-price source, each exactly as published (a missing value shows "—"). A star in its header pins the
+highest yield and the first and last maturity. Tapping the curve selects the nearest contract (a touch
+left or right of the plot picks the first or last one), and dragging sideways scrubs along it; a guide
+line and a larger dot mark the selection, and a line above the chart reads its symbol, annual yield and
+days to maturity as published, e.g. `USDTRYZ2026 · 35.44% · 30 days` (before a selection it says "Tap
+the curve to read a contract"). Tapping that line opens the contract; tapping the selected point again
+clears it. Switching market clears the selection, and a refresh keeps it while the contract is still on
+the curve. A mostly vertical drag that starts on the chart still scrolls the board and pulls to refresh,
+and leaves the selection as it was. VoiceOver reads the chart as one adjustable element: its spoken
+summary as the label and the selected contract's read-out as the value (e.g. "USD/TRY USDTRYZ2026:
+annual yield 35.44%, 30 days to maturity"), with the hint "Swipe up or down to read each contract".
+Swiping up steps to the next contract and down to the previous one (from the first or last one with
+nothing selected, staying on the end one past either end), through the same selection as touch, so the
+guide line, dot and read-out line follow along. The chart's title is a heading for VoiceOver's rotor. A
+chart with fewer than two points stays a single static image.
+A Yield/Price control above the chart switches it to the futures price curve: one point per available
+contract with a published last price, by days to maturity, labelled with the lowest and highest price
+(in the market's `price_digits`) and the first and last maturity, and a dashed line at the published
+spot, labelled e.g. `Spot 50.8367` (the y range always includes it). It reads by touch the same way,
+e.g. `USDTRYZ2026 · 52.1200 · 30 days`, and tapping that line opens the contract; VoiceOver steps
+through it by swiping up or down in the same way. Switching between
+Yield and Price clears the selection. The choice is saved on the device (`vade.board.curve.v1`) and
+survives a relaunch; a missing or corrupt value opens on Yield.
+Tapping a contract opens its detail screen: under a "Prices" heading last price, change, bid, ask,
+premium and annualized premium; under "Yield and maturity" daily, monthly and annual yield, maturity
+date, days to maturity and status; and under "Data" update time and price source, each exactly as
+published (a missing value shows "—"). A star in its header pins the
 contract (or unpins it); pins are saved on the device (`vade.contracts.pins.v1`, each a market key plus
 the contract's published symbol, e.g. `USDTRY` + `USDTRYZ2026`) and survive a relaunch. When the chosen
 market has at least one pin, a "Pinned" section above its contract list (headed "All contracts") shows
 those contracts with the same rows as the list, in the file's order; pins of other markets show when you
 switch to them. A pinned symbol the current file doesn't list (an expired or dropped contract) stays
 pinned, shows as "No longer listed" and opens the "This contract is no longer listed." screen, whose
-star can unpin it. A market with no pins shows the board as before.
+star can unpin it. A market with no pins heads its contract list "Contracts" instead.
 
 **Funds** lists every TEFAS fund in fund-returns' live `funds.json`
 (`https://omertekin2002.github.io/fund-returns/data/funds.json`, about 1.7 MB, updated on weekdays
@@ -38,15 +60,29 @@ with the types read from the data and ordered by how many funds they have; and r
 number at once (with none selected every fund shows, including those with no published risk; with
 any selected, funds with no published risk are hidden). Search, filters and horizon combine; while
 any of them narrows the list it shows "N of 1,078 funds", and when nothing matches it says so and
-offers "Clear filters", which keeps the query. The tab opens on every fund by 1-year return; the
+offers "Clear filters", which keeps the query. With nothing narrowing it and no pins, the list is
+headed "Funds". The tab opens on every fund by 1-year return; the
 query, filters and horizon last only until the app is closed. Tapping a fund opens its detail
 screen, titled with the fund code: the full name, umbrella and risk class, a chart of the fund's
 published daily prices (about six months, one point per trading day, labelled with the lowest and
 highest price and the first and last date; a missing price leaves a gap in the line, never a 0, and a
 fund with fewer than two published prices says so instead), all seven published
-returns (1 mo to 5 yr, in the picker's order), the fund size in TRY with every published digit, and
-the latest price with its date (the last entry of the fund's `prices`, dated by `priceDates`), each
-exactly as published ("—" when missing). Back returns to the list as it was: query, horizon, filters
+returns (1 mo to 5 yr, in the picker's order) under a "Returns" heading, and under "Details" the fund
+size in TRY with every published digit and the latest price with its date (the last entry of the fund's `prices`, dated by `priceDates`), each
+exactly as published ("—" when missing). Tapping the price chart selects the nearest day with a
+published price (a touch left or right of the plot picks the first or last one, and a day whose price
+is missing is never picked), and dragging sideways scrubs along the line; a guide line and a larger dot
+mark the selection, and a line above the chart reads its published date and price with every
+published digit, e.g. `3 Dec 2026 · 3.803447` (before a selection it says "Tap the chart to read a
+price"; VoiceOver reads "Price on 3 Dec 2026: 3.803447"). Tapping the selected day again clears it. A
+refresh keeps the selection while that day still has a published price, and another fund opens with
+none. A mostly vertical drag that starts on the chart still scrolls the screen and pulls to refresh,
+and leaves the selection as it was. VoiceOver reads the chart as one adjustable element, as on the
+board: its summary, then the selected day's read-out as the value, with the hint "Swipe up or down to
+read each day"; swiping up or down steps to the next or previous day with a published price, never a
+missing one. "Price history" is a heading. On this screen, swiping back works from the left edge of the
+screen only (iOS 26 would otherwise also go back on a sideways drag anywhere, including along the
+chart). Back returns to the list as it was: query, horizon, filters
 and scroll position. A fund link whose code the current file doesn't list says "This fund is no
 longer listed." and leads back to the tab. A star in the detail screen's header pins the fund (or
 unpins it); pins are saved on the device and survive a relaunch. With at least one pin and no search
@@ -65,35 +101,74 @@ or when `fetchedAt` can't be read. So Friday's file stays up to date until Monda
 holidays aren't known to the app and show as delayed. The banner also says when it is showing a saved
 copy because the refresh failed.
 
+Numbers use the decimal and grouping separators of the device's region settings, read once at launch
+with `expo-localization` (`.` and `,` when they can't be read): with a Turkish region the board shows
+`5.890,61`, `35,44%` and `+1,50%`, and a fund size `1.097.694.261,28 TRY`. Only the separators change:
+every published digit, the `%`, signs, dates and words stay as they are. The examples here use `en-US`.
+
+Every screen follows the iPhone's text size (Dynamic Type), from the default up to the largest
+accessibility size (AX5), and re-lays out when it changes while the app is open (it reads
+`fontScale` from `useWindowDimensions()`). At the accessibility sizes (AX1 and up, `fontScale` 1.6 or
+more) rows put their value under their label, fund names and umbrellas wrap instead of being cut to
+one line, the market switcher stacks its segments, the horizon picker and the risk chips wrap onto
+more lines, and the Funds tab's search and filters scroll with the list so the list keeps room. The
+charts keep their height; their labels grow with the text up to 1.6 times their size, with padding
+that fits them, and the read-out line wraps and reserves room for its longest text so a selection
+never moves the chart. A value, fund name or umbrella grows only as far as its longest word (a date,
+a long number) still fits a line, so nothing breaks mid-word. A few things cap their growth: the fund
+type chips at twice their size (they scroll sideways), the detail screens' header star at XXXL (the
+navigation bar doesn't grow), and the tabs' header title keeps its size, as iOS's own bar titles do.
+At the default size every screen looks as it did before.
+
+For VoiceOver, every screen reads in its visual order, and its sections are headings the rotor can
+jump between: on the board the spot price, the chart's title and the contract list ("Contracts", or
+"Pinned" and "All contracts"); on the Funds tab the list ("Funds", or "Pinned" and "All funds", while
+no search or filter narrows it); on a fund the name (read with its umbrella and risk as one element),
+"Price history", "Returns" and "Details"; and on a contract "Prices", "Yield and maturity" and
+"Data". The headings use the section header style and wrap at large text sizes. Each filter chip
+says its group: "Risk class 3", "Fund type: Para Piyasası Şemsiye Fonu, 2 funds" (the visible chip
+still says "3" or "Para Piyasası"). When the query, a chip or the horizon changes, VoiceOver
+announces the result once the list settles (about 0.75 s after the last change, so a typed word
+is announced once, not per letter): the count line ("12 of 1,078 funds"), the no-match text, or the
+whole list's size ("1,078 funds") once nothing narrows it. The count line and the no-match text are
+also polite live regions (`aria-live="polite"` on the web build).
+
 ## Layout
 
-- `src/app/`: Expo Router screens: `_layout.tsx` is the root Stack and mounts `MarketProvider`,
+- `src/app/`: Expo Router screens: `_layout.tsx` sets the device's number separators, is the root Stack and mounts `MarketProvider`,
   `FundsProvider`, `PinsProvider` and `ContractPinsProvider`; `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at
   `/`) and `(tabs)/funds.tsx` the fund list (at `/funds`); `contract/[market]/[symbol].tsx` is a
   contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`), both on the root Stack and
   both with the pin star in their header.
 - `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner` (the
   board's and the fund screens' freshness banner),
-  `SpotHeader`, `YieldCurve` (the board's yield curve, drawn with `react-native-svg`), `PriceChart`
-  (a fund's price history, drawn the same way), `ContractRow`,
+  `SpotHeader`, `CurveSwitcher` (the board's Yield/Price control), `YieldCurve` and `PriceCurve` (the
+  board's yield and price curves, both drawn by `TermCurveChart` with `react-native-svg`), `PriceChart`
+  (a fund's price history, drawn the same way, with the same touch read-out), `ContractRow`,
   `DetailRow` (a detail screen's row), `FundRow`, `PinnedFunds` (the Funds tab's Pinned section),
   `PinnedContracts` (the board's), `PinnedSection` (the headers and the "No longer listed" row both
-  share), `PinButton` (the detail screens' star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
+  share), `SectionHeader` (the section heading style the Pinned sections, the tabs' list headings and
+  the detail screens' groups share), `PinButton` (the detail screens' star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
   tab's fund type and risk chips), `TabIcons`, and `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
-  refresh; `useMarketPreference`: the remembered market; `useFunds.tsx`: the fund data, held once in
+  refresh; `useMarketPreference`: the remembered market; `useCurvePreference`: the remembered Yield/Price choice; `useFunds.tsx`: the fund data, held once in
   `FundsProvider` for the Funds tab and the fund detail screen, loaded only when one of them
   first opens, and refreshed on return to the foreground (AppState) only after that; `usePins.tsx`: the
   pinned funds and contracts, held once in `PinsProvider` and `ContractPinsProvider` so a star toggled
   on a detail screen shows on its tab after Back, each reading only its own key and never `funds.json`
-  or `market.json`; `useFeed`: the cache-then-refresh wiring both share).
+  or `market.json`; `useFeed`: the cache-then-refresh wiring both share; `useChartTouch`: the tap, scrub
+  and scroll handling both charts' touch read-outs share, and the adjustable VoiceOver props
+  (`chartAdjustableProps`) that step through the same selection; `useTextScale`: the device's text size and
+  the layout rules of `text-scale.ts` for it; `useResultsAnnouncement`: the Funds tab's VoiceOver
+  announcement of its result, through `announcer.ts`).
 - `src/data/http.ts`: the download every feed shares: a 10 s timeout and the typed network, timeout
   and HTTP errors.
 - `src/data/market/`: futuresyield's `market.json`: the typed reader (`schema.ts`, schema version 4),
   the fetch with a 10 s timeout and typed errors (`fetch.ts`, which holds the URL), the offline cache
   (`cache.ts`, a versioned AsyncStorage key), one refresh (`load.ts`), the market the user chose
-  (`preference.ts`, its own versioned key) and the pinned contracts (`contract-pins.ts`, key
+  (`preference.ts`, its own versioned key), the curve the board draws (`curve-preference.ts`, key
+  `vade.board.curve.v1`, `yield` or `price`; anything else reads as `yield`) and the pinned contracts (`contract-pins.ts`, key
   `vade.contracts.pins.v1`, `{ market, symbol }` pairs, each once, oldest pin first; a corrupt or
   unreadable entry reads as no pins and a refused write keeps the pin for the session). `fixtures/market.v4.json` is a copy of
   `https://omertekin2002.github.io/futuresyield/data/market.json` used by tests only; the app never
@@ -110,21 +185,30 @@ copy because the refresh failed.
   keeps the pin for the session). `fixtures/funds.trimmed.json` is a trimmed real copy of the
   live file for tests (12 unchanged funds, `prices` and `priceDates` cut to their last 5 values; see
   `funds.test.ts`).
-- `src/lib/`: pure TypeScript logic with no React Native imports (formatting, board text, the board's
+- `src/lib/`: pure TypeScript logic with no React Native imports (formatting, the number separators
+  every formatter uses in `separators.ts` (set from the device in `src/app/_layout.tsx`), board text, the board's
   freshness and the banner both feeds share in `freshness.ts`, the fund data's freshness rule and
   banner in `funds-freshness.ts`,
   the loading/error/offline reducer every feed shares in `load-state.ts`, the board's view of it in
-  `market-state.ts`, the fund list's search, type and risk filters, return horizons, order, rows and view in `funds.ts`, which market the board shows in
+  `market-state.ts`, the fund list's search, type and risk filters, return horizons, order, rows, list heading, spoken result and view in `funds.ts`, which market the board shows in
   `market-select.ts`, the scale maths both charts share (padded y range, grid steps, label spacing) in
-  `scale.ts`, the yield curve's points, scaling and spoken summary in `curve.ts`, a fund's price
-  chart layout (a line that breaks at missing prices) and spoken summary in `price-chart.ts`, the
-  contract detail screen's lookup and rows in `contract-detail.ts`, and the fund detail screen's in
-  `fund-detail.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
-  section's rows in `contract-pins.ts`, and the live-feed contract check in `feed-contract.ts`).
+  `scale.ts`, the touch read-out both charts share (nearest drawn point, tap/scrub/scroll, the next or previous
+  point for a VoiceOver swipe) in
+  `chart-touch.ts`, the yield curve's points, scaling, spoken summary and read-out text in `curve.ts` (whose layout across
+  maturities the price curve shares), the price curve's points, spot line, spoken summary and read-out
+  text in `price-curve.ts`, a fund's price
+  chart layout (a line that breaks at missing prices), spoken summary and read-out text in `price-chart.ts`, the
+  contract detail screen's lookup and rows (in their headed groups) in `contract-detail.ts`, and the
+  fund detail screen's in `fund-detail.ts`, the wait before a screen reader announcement (one per
+  settled change) in `announcer.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
+  section's rows in `contract-pins.ts`, the live-feed contract check in `feed-contract.ts`, and how
+  layouts follow the text size (`fontScale` to stacked rows, chart label size and padding, read-out
+  line height, whole-word caps) in `text-scale.ts`).
 - `scripts/check-feeds.ts`: `npm run check:feeds`, the live-feed check the Feeds workflow runs.
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
   with `market.json` and `funds.json` answered from the committed fixtures, the browser clock fixed and other network
-  requests blocked (`fixture.ts`); `serve.ts` serves `dist/` on 127.0.0.1 for it.
+  requests blocked (`fixture.ts`); `serve.ts` serves `dist/` on 127.0.0.1 for it. The browser locale
+  is `en-US` (`playwright.config.ts`); `locale.spec.ts` runs the app in `tr-TR`.
 
 Everything except `src/app/`, `src/components/` and `src/hooks/` is pure TypeScript, tested with `node --test`.
 

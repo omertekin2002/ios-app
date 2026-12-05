@@ -6,10 +6,11 @@ import { DetailRow } from '../../../components/DetailRow.tsx';
 import { FreshnessBanner } from '../../../components/FreshnessBanner.tsx';
 import { MarketError, MarketLoading, MarketMessage } from '../../../components/MarketStatus.tsx';
 import { PinButton } from '../../../components/PinButton.tsx';
+import { SectionHeader } from '../../../components/SectionHeader.tsx';
 import { useMarket } from '../../../hooks/useMarket.tsx';
 import { useContractPins } from '../../../hooks/usePins.tsx';
 import {
-  contractDetailRows,
+  contractDetailGroups,
   contractDetailTitle,
   findContract,
   NO_LONGER_LISTED,
@@ -86,9 +87,13 @@ export default function ContractDetailScreen() {
       testID="contract-detail">
       <Stack.Screen options={{ title: contractDetailTitle(contract, market), headerRight }} />
       <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
-      <View style={styles.spacer} />
-      {contractDetailRows(contract, market).map((row) => (
-        <DetailRow key={row.key} row={row} />
+      {contractDetailGroups(contract, market).map((group, index) => (
+        <View key={group.key} testID={`detail-group-${group.key}`}>
+          <SectionHeader title={group.heading} spaced={index > 0} testID={`detail-heading-${group.key}`} />
+          {group.rows.map((row) => (
+            <DetailRow key={row.key} row={row} />
+          ))}
+        </View>
       ))}
       <Text style={[styles.caption, { color: colors.text }]} testID="data-caption">
         Data from futuresyield, generated {formatTimestamp(snapshot.generatedAt)}.
@@ -98,6 +103,5 @@ export default function ContractDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  spacer: { height: 8 },
   caption: { fontSize: 12, opacity: 0.6, paddingHorizontal: 20, paddingVertical: 16 },
 });

@@ -8,17 +8,34 @@ import {
   formatChartDate,
   hasEnoughPrices,
   NOT_ENOUGH_PRICES,
+  PRICE_READOUT_HINT,
   priceChartAccessibilityLabel,
   priceChartLayout,
+  priceReadoutOf,
   widestPriceLabel,
+  type PlacedPrice,
 } from './price-chart.ts';
 import { MIN_LABEL_GAP } from './scale.ts';
+import { DEFAULT_SEPARATORS, setNumberSeparators } from './separators.ts';
 
 function fundOf(code: string): Fund {
   const url = new URL('../data/funds/fixtures/funds.trimmed.json', import.meta.url);
   const fund = parseFundsSnapshot(JSON.parse(readFileSync(url, 'utf8'))).funds.find((f) => f.code === code);
   if (fund === undefined) throw new Error(`The fixture has no fund ${code}`);
   return fund;
+}
+
+/** `,` for decimals and `.` for grouping, as a device set to a Turkish region writes numbers. */
+const TR = { decimal: ',', grouping: '.' };
+
+/** Runs `check` with `separators` set as the device's, then restores the default. */
+function withSeparators(separators: { decimal: string; grouping: string }, check: () => void): void {
+  setNumberSeparators(separators);
+  try {
+    check();
+  } finally {
+    setNumberSeparators(DEFAULT_SEPARATORS);
+  }
 }
 
 const BOX = { width: 360, height: 160, padding: { top: 10, right: 10, bottom: 24, left: 70 } };
@@ -174,6 +191,11 @@ test('close lowest and highest labels are pushed apart so they cannot overlap', 
   assert.ok((near.yLabels[1]?.y as number) - (near.yLabels[0]?.y as number) >= MIN_LABEL_GAP - 0.01);
 });
 
+test('a wider label gap pushes the lowest and highest labels further apart', () => {
+  const layout = priceChartLayout(series(100, 100.5), { ...BOX, labelGap: 21 });
+  assert.ok((layout.yLabels[1]?.y as number) - (layout.yLabels[0]?.y as number) >= 21 - 0.01);
+});
+
 test('no published price gives an empty layout', () => {
   for (const empty of [[], series(null, null)]) {
     const layout = priceChartLayout(empty, BOX);
@@ -237,4 +259,50 @@ test('the spoken summary for one, none or equal prices', () => {
     priceChartAccessibilityLabel(series(1, 3, 1, 3)),
     'Price history, 4 trading days from 1 Dec 2026 to 4 Dec 2026: lowest 1 on 1 Dec 2026, highest 3 on 2 Dec 2026.',
   );
+});
+
+// --- touch read-out ---
+
+test('the read-out hint asks for a tap on the chart', () => {
+  assert.equal(PRICE_READOUT_HINT, 'Tap the chart to read a price');
+});
+
+test('priceReadoutOf shows the published date and price with every published digit', () => {
+  const readout = priceReadoutOf({ date: '2026-12-04', price: 3.801234 });
+  assert.equal(readout.text, '4 Dec 2026 · 3.801234');
+  assert.equal(readout.accessibilityLabel, 'Price on 4 Dec 2026: 3.801234');
+  // Large prices keep their grouping and every decimal; trailing digits are never rounded.
+  assert.equal(priceReadoutOf({ date: '2026-06-05', price: 12345.6789012 }).text, '5 Jun 2026 · 12,345.6789012');
+  assert.equal(priceReadoutOf({ date: '2026-01-01', price: 1 }).text, '1 Jan 2026 · 1');
+  // A date the chart can't read is shown as published.
+  assert.equal(priceReadoutOf({ date: 'yesterday', price: 2.5 }).accessibilityLabel, 'Price on yesterday: 2.5');
+});
+
+test('priceReadoutOf matches the chart\'s labels and latest price for every fixture day', () => {
+  const fund = fundOf('AAL');
+  const layout = priceChartLayout(fund.priceHistory, BOX);
+  for (const point of layout.points) {
+    assert.equal(priceReadoutOf(point).text, `${formatChartDate(point.date)} · ${formatPublishedNumber(point.price)}`);
+  }
+  const last = layout.points[layout.points.length - 1];
+  assert.equal(priceReadoutOf(last as PlacedPrice).text, '3 Dec 2026 · 3.803447');
+});
+
+test('the price chart\'s labels, read-out and VoiceOver label use the separators set for the device', () => {
+  const fund = fundOf('AAL');
+  withSeparators(TR, () => {
+    const layout = priceChartLayout(fund.priceHistory, BOX);
+    for (const label of layout.yLabels) assert.equal(label.text, formatPublishedNumber(label.value, TR));
+    const last = layout.points[layout.points.length - 1] as PlacedPrice;
+    assert.equal(priceReadoutOf(last).text, '3 Dec 2026 · 3,803447');
+    assert.equal(priceReadoutOf(last).accessibilityLabel, 'Price on 3 Dec 2026: 3,803447');
+    assert.equal(priceReadoutOf({ date: '2026-06-05', price: 12345.6789012 }).text, '5 Jun 2026 · 12.345,6789012');
+    assert.equal(priceReadoutOf({ date: '2026-06-05', price: -0.5 }).text, '5 Jun 2026 · -0,5');
+    const sentence = priceChartAccessibilityLabel(fund.priceHistory);
+    assert.match(sentence, /highest 3,803447 on 3 Dec 2026\.$/);
+    assert.doesNotMatch(sentence, /\d\.\d/);
+    assert.equal(priceChartAccessibilityLabel(series(2.5, 2.5)), 'Price history, 2 trading days from 1 Dec 2026 to 2 Dec 2026: every published price 2,5.');
+    assert.equal(widestPriceLabel(series(3.8, 1097.123456)), '1.097,123456'.length);
+  });
+  assert.equal(priceReadoutOf({ date: '2026-12-03', price: 3.803447 }).text, '3 Dec 2026 · 3.803447');
 });
