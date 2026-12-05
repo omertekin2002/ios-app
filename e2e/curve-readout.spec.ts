@@ -89,7 +89,12 @@ test('a drag from left to right scrubs along the curve and ends on the last cont
 
   await page.mouse.move(first.x, first.y);
   await page.mouse.down();
-  await expect(page.getByTestId('curve-readout')).toHaveText(readoutFor('USDTRY', 0).text);
+  // Pressing alone selects nothing yet: it may turn into a vertical scroll.
+  await expect(page.getByTestId('curve-readout-hint')).toHaveText(CURVE_READOUT_HINT);
+
+  // A short horizontal move starts the scrub at the finger.
+  await page.mouse.move(positions[1]!.x, first.y, { steps: 5 });
+  await expect(page.getByTestId('curve-readout')).toHaveText(readoutFor('USDTRY', 1).text);
 
   // Part way: the selection follows the finger.
   const middleIndex = Math.floor(positions.length / 2);
@@ -100,6 +105,22 @@ test('a drag from left to right scrubs along the curve and ends on the last cont
   await page.mouse.move(last.x + 40, first.y, { steps: 10 });
   await page.mouse.up();
   await expect(page.getByTestId('curve-readout')).toHaveText(readoutFor('USDTRY', positions.length - 1).text);
+});
+
+test('a mostly vertical drag on the chart leaves the selection as it was', async ({ page }) => {
+  await page.goto('/');
+  const positions = await pointPositions(page);
+  const box = (await page.getByTestId('yield-curve-svg').boundingBox())!;
+  await page.mouse.click(positions[2]!.x, positions[2]!.y);
+  await expect(page.getByTestId('curve-readout')).toHaveText(readoutFor('USDTRY', 2).text);
+
+  // Starts over another contract and moves mostly down, with a little sideways drift.
+  const x = positions[8]!.x;
+  await page.mouse.move(x, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(x + 15, box.y + box.height - 10, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.getByTestId('curve-readout')).toHaveText(readoutFor('USDTRY', 2).text);
 });
 
 test('tapping the selected contract again clears the selection', async ({ page }) => {

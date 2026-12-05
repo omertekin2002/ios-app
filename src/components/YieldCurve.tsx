@@ -43,9 +43,12 @@ type Touch = {
   /** The chart's left edge in page coordinates, so every move maps to the chart's own x. */
   originPageX: number;
   startPageX: number;
-  moved: boolean;
-  /** The touch began on the contract that was already selected (a second tap clears it). */
-  onSelected: boolean;
+  startPageY: number;
+  /**
+   * `tap` until the finger moves past {@link TAP_SLOP}; then `scrub` for a mostly horizontal move
+   * (the selection follows the finger) or `scroll` for a mostly vertical one (left to the list).
+   */
+  kind: 'tap' | 'scrub' | 'scroll';
 };
 
 /**
@@ -92,28 +95,35 @@ export function YieldCurve({ market, onOpenContract }: Props) {
     if (nearest !== null && nearest.symbol !== selectedSymbol) setSelectedSymbol(nearest.symbol);
   };
 
+  // Nothing changes when the finger lands: a vertical drag that starts here scrolls the board and
+  // keeps the last selection, so only a tap or a horizontal drag selects.
   const onGrant = (event: GestureResponderEvent) => {
-    const { pageX, locationX } = event.nativeEvent;
-    const originPageX = pageX - locationX;
-    const nearest = nearestPointAt(layout, locationX);
-    const onSelected = nearest !== null && nearest.symbol === selectedSymbol;
-    touch.current = { originPageX, startPageX: pageX, moved: false, onSelected };
-    if (!onSelected) selectAt(pageX, originPageX);
+    const { pageX, pageY, locationX } = event.nativeEvent;
+    touch.current = { originPageX: pageX - locationX, startPageX: pageX, startPageY: pageY, kind: 'tap' };
   };
 
   const onMove = (event: GestureResponderEvent) => {
     const current = touch.current;
-    if (current === null) return;
-    const { pageX } = event.nativeEvent;
-    if (Math.abs(pageX - current.startPageX) > TAP_SLOP) current.moved = true;
-    if (current.moved) selectAt(pageX, current.originPageX);
+    if (current === null || current.kind === 'scroll') return;
+    const { pageX, pageY } = event.nativeEvent;
+    if (current.kind === 'tap') {
+      const dx = Math.abs(pageX - current.startPageX);
+      const dy = Math.abs(pageY - current.startPageY);
+      if (Math.max(dx, dy) <= TAP_SLOP) return;
+      current.kind = dx >= dy ? 'scrub' : 'scroll';
+      if (current.kind === 'scroll') return;
+    }
+    selectAt(pageX, current.originPageX);
   };
 
   const onRelease = () => {
     const current = touch.current;
     touch.current = null;
-    // A tap on the contract that was already selected clears it.
-    if (current !== null && !current.moved && current.onSelected) setSelectedSymbol(null);
+    if (current === null || current.kind !== 'tap') return;
+    // A tap selects the nearest contract, or clears it when it is already the selected one.
+    const nearest = nearestPointAt(layout, current.startPageX - current.originPageX);
+    if (nearest === null) return;
+    setSelectedSymbol(nearest.symbol === selectedSymbol ? null : nearest.symbol);
   };
 
   // The list took over (a vertical scroll or pull to refresh): keep the last selection.

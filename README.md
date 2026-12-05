@@ -20,7 +20,8 @@ line and a larger dot mark the selection, and a line above the chart reads its s
 days to maturity as published, e.g. `USDTRYZ2026 · 35.44% · 30 days` (before a selection it says "Tap
 the curve to read a contract"). Tapping that line opens the contract; tapping the selected point again
 clears it. Switching market clears the selection, and a refresh keeps it while the contract is still on
-the curve. A mostly vertical drag that starts on the chart still scrolls the board and pulls to refresh.
+the curve. A mostly vertical drag that starts on the chart still scrolls the board and pulls to refresh,
+and leaves the selection as it was.
 Tapping a contract opens its detail screen: last price, change, bid, ask, premium, annualized
 premium, daily, monthly and annual yield, maturity date, days to maturity, status, update time and
 price source, each exactly as published (a missing value shows "—"). A star in its header pins the
