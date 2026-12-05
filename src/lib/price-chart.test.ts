@@ -8,9 +8,12 @@ import {
   formatChartDate,
   hasEnoughPrices,
   NOT_ENOUGH_PRICES,
+  PRICE_READOUT_HINT,
   priceChartAccessibilityLabel,
   priceChartLayout,
+  priceReadoutOf,
   widestPriceLabel,
+  type PlacedPrice,
 } from './price-chart.ts';
 import { MIN_LABEL_GAP } from './scale.ts';
 
@@ -237,4 +240,31 @@ test('the spoken summary for one, none or equal prices', () => {
     priceChartAccessibilityLabel(series(1, 3, 1, 3)),
     'Price history, 4 trading days from 1 Dec 2026 to 4 Dec 2026: lowest 1 on 1 Dec 2026, highest 3 on 2 Dec 2026.',
   );
+});
+
+// --- touch read-out ---
+
+test('the read-out hint asks for a tap on the chart', () => {
+  assert.equal(PRICE_READOUT_HINT, 'Tap the chart to read a price');
+});
+
+test('priceReadoutOf shows the published date and price with every published digit', () => {
+  const readout = priceReadoutOf({ date: '2026-12-04', price: 3.801234 });
+  assert.equal(readout.text, '4 Dec 2026 · 3.801234');
+  assert.equal(readout.accessibilityLabel, 'Price on 4 Dec 2026: 3.801234');
+  // Large prices keep their grouping and every decimal; trailing digits are never rounded.
+  assert.equal(priceReadoutOf({ date: '2026-06-05', price: 12345.6789012 }).text, '5 Jun 2026 · 12,345.6789012');
+  assert.equal(priceReadoutOf({ date: '2026-01-01', price: 1 }).text, '1 Jan 2026 · 1');
+  // A date the chart can't read is shown as published.
+  assert.equal(priceReadoutOf({ date: 'yesterday', price: 2.5 }).accessibilityLabel, 'Price on yesterday: 2.5');
+});
+
+test('priceReadoutOf matches the chart\'s labels and latest price for every fixture day', () => {
+  const fund = fundOf('AAL');
+  const layout = priceChartLayout(fund.priceHistory, BOX);
+  for (const point of layout.points) {
+    assert.equal(priceReadoutOf(point).text, `${formatChartDate(point.date)} · ${formatPublishedNumber(point.price)}`);
+  }
+  const last = layout.points[layout.points.length - 1];
+  assert.equal(priceReadoutOf(last as PlacedPrice).text, '3 Dec 2026 · 3.803447');
 });

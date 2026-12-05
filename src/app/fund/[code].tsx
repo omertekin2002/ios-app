@@ -98,7 +98,7 @@ export default function FundDetailScreen() {
           <Text testID="fund-detail-risk">{header.risk}</Text>
         </Text>
       </View>
-      <PriceChart series={fund.priceHistory} />
+      <PriceChart series={fund.priceHistory} fundCode={fund.code} />
       {fundDetailRows(fund).map((row) => (
         <DetailRow key={row.key} row={row} />
       ))}

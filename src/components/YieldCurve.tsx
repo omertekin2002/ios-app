@@ -1,16 +1,10 @@
 import { useTheme } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type GestureResponderEvent,
-  type LayoutChangeEvent,
-} from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
 import type { Market } from '../data/market/schema.ts';
+import { useChartTouch } from '../hooks/useChartTouch.ts';
 import {
   CURVE_READOUT_HINT,
   curveAccessibilityLabel,
@@ -27,8 +21,6 @@ const PADDING = { top: 10, right: 10, bottom: 24, left: 56 };
 const LABEL_SIZE = 11;
 /** The read-out line's fixed height, so the chart never moves when a contract is selected. */
 const READOUT_HEIGHT = 20;
-/** How far (in points) a touch may move before it counts as a drag rather than a tap. */
-const TAP_SLOP = 6;
 
 export const NOT_ENOUGH_POINTS = 'Not enough contracts with a yield to draw a curve.';
 
@@ -36,19 +28,6 @@ type Props = {
   market: Market;
   /** Opens a contract's detail screen; the read-out calls it for the selected contract. */
   onOpenContract: (marketKey: string, symbol: string) => void;
-};
-
-/** What the chart remembers about the touch in progress. */
-type Touch = {
-  /** The chart's left edge in page coordinates, so every move maps to the chart's own x. */
-  originPageX: number;
-  startPageX: number;
-  startPageY: number;
-  /**
-   * `tap` until the finger moves past {@link TAP_SLOP}; then `scrub` for a mostly horizontal move
-   * (the selection follows the finger) or `scroll` for a mostly vertical one (left to the list).
-   */
-  kind: 'tap' | 'scrub' | 'scroll';
 };
 
 /**
@@ -65,7 +44,6 @@ export function YieldCurve({ market, onOpenContract }: Props) {
   const [width, setWidth] = useState(0);
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const [shownMarketKey, setShownMarketKey] = useState(market.key);
-  const touch = useRef<Touch | null>(null);
 
   const points = useMemo(() => curvePointsOf(market), [market]);
   const layout = useMemo(
@@ -90,46 +68,12 @@ export function YieldCurve({ market, onOpenContract }: Props) {
     if (measured !== width) setWidth(measured);
   };
 
-  const selectAt = (pageX: number, origin: number) => {
-    const nearest = nearestPointAt(layout, pageX - origin);
-    if (nearest !== null && nearest.symbol !== selectedSymbol) setSelectedSymbol(nearest.symbol);
-  };
-
-  // Nothing changes when the finger lands: a vertical drag that starts here scrolls the board and
-  // keeps the last selection, so only a tap or a horizontal drag selects.
-  const onGrant = (event: GestureResponderEvent) => {
-    const { pageX, pageY, locationX } = event.nativeEvent;
-    touch.current = { originPageX: pageX - locationX, startPageX: pageX, startPageY: pageY, kind: 'tap' };
-  };
-
-  const onMove = (event: GestureResponderEvent) => {
-    const current = touch.current;
-    if (current === null || current.kind === 'scroll') return;
-    const { pageX, pageY } = event.nativeEvent;
-    if (current.kind === 'tap') {
-      const dx = Math.abs(pageX - current.startPageX);
-      const dy = Math.abs(pageY - current.startPageY);
-      if (Math.max(dx, dy) <= TAP_SLOP) return;
-      current.kind = dx >= dy ? 'scrub' : 'scroll';
-      if (current.kind === 'scroll') return;
-    }
-    selectAt(pageX, current.originPageX);
-  };
-
-  const onRelease = () => {
-    const current = touch.current;
-    touch.current = null;
-    if (current === null || current.kind !== 'tap') return;
-    // A tap selects the nearest contract, or clears it when it is already the selected one.
-    const nearest = nearestPointAt(layout, current.startPageX - current.originPageX);
-    if (nearest === null) return;
-    setSelectedSymbol(nearest.symbol === selectedSymbol ? null : nearest.symbol);
-  };
-
-  // The list took over (a vertical scroll or pull to refresh): keep the last selection.
-  const onTerminate = () => {
-    touch.current = null;
-  };
+  // Touches select by symbol: tap, scrub, or a vertical drag left to the board's list.
+  const touchHandlers = useChartTouch({
+    keyAt: (x) => nearestPointAt(layout, x)?.symbol ?? null,
+    selectedKey: selectedSymbol,
+    onSelect: setSelectedSymbol,
+  });
 
   const enough = points.length >= 2;
   if (!enough) {
@@ -263,12 +207,7 @@ export function YieldCurve({ market, onOpenContract }: Props) {
         {/* Takes every touch on the chart, so locations are always relative to the chart's box. */}
         <View
           style={StyleSheet.absoluteFill}
-          onStartShouldSetResponder={() => true}
-          onResponderGrant={onGrant}
-          onResponderMove={onMove}
-          onResponderRelease={onRelease}
-          onResponderTerminate={onTerminate}
-          onResponderTerminationRequest={() => true}
+          {...touchHandlers}
           testID="yield-curve-touch"
         />
       </View>

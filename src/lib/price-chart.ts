@@ -215,3 +215,19 @@ export function priceChartAccessibilityLabel(series: readonly PricePoint[]): str
       : `lowest ${at(lowest)}, highest ${at(highest)}`;
   return `Price history, ${days} ${range}: ${values}.`;
 }
+
+/** The read-out line above the price chart for a selected day, and what VoiceOver reads for it. */
+export type PriceReadout = { text: string; accessibilityLabel: string };
+
+/** Shown in the read-out line while no day on the chart is selected. */
+export const PRICE_READOUT_HINT = 'Tap the chart to read a price';
+
+/**
+ * The read-out for a selected day, from published values only: its date as the chart's labels show
+ * it and its price with every published digit, e.g. "4 Dec 2026 · 3.801234".
+ */
+export function priceReadoutOf(point: { date: string; price: number }): PriceReadout {
+  const date = formatChartDate(point.date);
+  const price = formatPublishedNumber(point.price);
+  return { text: `${date} · ${price}`, accessibilityLabel: `Price on ${date}: ${price}` };
+}
