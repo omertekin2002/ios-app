@@ -58,8 +58,10 @@ export function useChartTouch({ keyAt, selectedKey, onSelect }: ChartTouchOption
       current.kind = touchKindAfterMove(pageX - current.startPageX, pageY - current.startPageY);
       if (current.kind !== 'scrub') return;
     }
+    // Every move sets its key, even the one last rendered: moves that arrive before a re-render
+    // compare against a stale `selectedKey`, so skipping "unchanged" keys could drop a return to it.
     const key = keyAt(pageX - current.originPageX);
-    if (key !== null && key !== selectedKey) onSelect(key);
+    if (key !== null) onSelect(key);
   };
 
   const onResponderRelease = () => {
