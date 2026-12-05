@@ -21,6 +21,8 @@ import {
   type Tick,
 } from './scale.ts';
 
+// The touch read-out's nearest-point search is shared with the fund price chart.
+export { nearestPointAt } from './chart-touch.ts';
 export { MIN_LABEL_GAP, niceStep, TARGET_Y_STEPS, Y_HEADROOM, type Padding, type Tick } from './scale.ts';
 
 /** One contract on the curve: its days to maturity (x) and published annual yield (y). */
@@ -162,26 +164,6 @@ export function curveAccessibilityLabel(market: Market, points: CurvePoint[]): s
     `${title}, ${contractsText(sorted.length)}, from ${at(first)} to ${at(last)}, ` +
     `lowest ${formatPercent(Math.min(...yields))}, highest ${formatPercent(Math.max(...yields))}.`
   );
-}
-
-/**
- * The placed point closest to a touch at `x` (in the same coordinates as the layout), for the
- * curve's touch read-out. A touch left or right of the plot gets the first or last point. On a tie
- * (two points equally close, or several contracts at the same maturity) the first in the curve's
- * order wins, so the result is stable. `null` with no points.
- */
-export function nearestPointAt(layout: Pick<CurveLayout, 'points'>, x: number): PlacedPoint | null {
-  let nearest: PlacedPoint | null = null;
-  let nearestDistance = Infinity;
-  for (const point of layout.points) {
-    const distance = Math.abs(point.x - x);
-    // Strictly closer only: an equally close later point never replaces an earlier one.
-    if (distance < nearestDistance) {
-      nearest = point;
-      nearestDistance = distance;
-    }
-  }
-  return nearest;
 }
 
 /** The read-out line above the curve for a selected contract, and what VoiceOver reads for it. */
