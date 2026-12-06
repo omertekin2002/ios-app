@@ -282,7 +282,7 @@ npm run doctor      # npx expo-doctor
 npm run export      # expo export -p ios -p web: iOS Hermes bundle and static web build in dist/
 npx playwright install chromium   # once
 npm run e2e         # Playwright on the web build in dist/ (run `npm run export` first)
-npm run check:feeds # download the live market.json and funds.json and check they still fit the readers
+npm run check:feeds # download the live market.json, funds.json and history archives and check they still fit the readers
 npm start           # dev server (expo start)
 ```
 
@@ -293,17 +293,25 @@ fails. The web build exists only for headless tests; it is not a release target.
 The tests only use committed fixtures, so they stay green when a live feed changes shape. The Feeds
 workflow (`.github/workflows/feeds.yml`) covers that: on weekdays at 09:00 UTC (12:00 Istanbul,
 after fund-returns' morning run), on manual dispatch, and on pull requests that touch `src/data/`,
-`src/lib/feed-contract.ts`, `scripts/check-feeds.ts` or the workflow, it runs `npm run check:feeds`.
-That downloads both live files with the app's own fetches and runs them through its readers and
+`src/lib/feed-contract.ts`, `src/lib/contract-history.ts`, `scripts/check-feeds.ts` or the workflow,
+it runs `npm run check:feeds`.
+That downloads the live files with the app's own fetches and runs them through its readers and
 `src/lib/feed-contract.ts`: `market.json` must be accepted (schema version 4), keep USD/TRY, EUR/TRY
 and XAU/TRY in `markets` and `market_order`, each with contracts and at least one published annual
 yield; `funds.json`, which has no schema version, must be accepted, list at least 800 funds with
 almost none skipped, and keep each field (1-month and 1-year return, risk, umbrella, size, latest
 price, a chartable price history) on at least a floor share of funds, set well below the live
-values, so a renamed key fails instead of showing "—" everywhere. It prints a report per feed with the measured
-numbers and each file's age (an old file is not a failure), and exits non-zero on any problem,
+values, so a renamed key fails instead of showing "—" everywhere. futuresyield's history archive
+(`data/history/markets/USDTRY.json`, `EURTRY.json` and `XAUTRY.json`, one report each) must be
+accepted (file schema version 1, the right market), keep at least 20 readable days with almost none
+skipped by the reader, have a published annual yield and last price on its latest day, and list a
+contract on that day whose yield and price series can each draw a History chart (two or more
+published values); each file, as served, must stay under a 2,000,000-byte ceiling, since the app
+downloads and caches a market's whole archive when a contract opens. It prints a report per feed with the measured
+numbers (and each archive's size) and each file's age (an old file is not a failure), and exits non-zero on any problem,
 saying whether a download failed (network, timeout, HTTP status) or the format changed.
-`FEEDS_MARKET_URL` and `FEEDS_FUNDS_URL` override the URLs. A failed scheduled run emails the
+`FEEDS_MARKET_URL`, `FEEDS_FUNDS_URL` and `FEEDS_HISTORY_BASE_URL` (the folder holding
+`<MARKET>.json`) override the URLs. A failed scheduled run emails the
 owner. GitHub only runs scheduled workflows from the default branch, so the weekday runs start once
 the workflow is on `main`.
 
