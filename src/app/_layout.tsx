@@ -3,6 +3,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 
+import { AlertsProvider } from '../hooks/useAlerts.tsx';
 import { ContractHistoryProvider } from '../hooks/useContractHistory.tsx';
 import { FundsProvider } from '../hooks/useFunds.tsx';
 import { MarketProvider } from '../hooks/useMarket.tsx';
@@ -29,40 +30,43 @@ export default function RootLayout() {
           <PinsProvider>
             {/* The pinned contracts, shared by the board and contract details; reading them downloads nothing. */}
             <ContractPinsProvider>
-              {/* Each market's history archive, loaded when one of its contracts first opens (never by the board). */}
-              <ContractHistoryProvider>
-                <Stack>
-                  {/* The Futures and Funds tabs; each tab draws its own header. */}
-                  <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Vade' }} />
-                  {/*
-                    Back by swiping from the left edge only, here and on a fund: on iOS 26 a sideways
-                    drag anywhere would also go back, and a drag along the yield history chart reads it
-                    instead.
-                  */}
-                  <Stack.Screen
-                    name="contract/[market]/[symbol]"
-                    options={{
-                      title: 'Contract',
-                      headerLargeTitle: false,
-                      headerBackTitle: 'Board',
-                      fullScreenGestureEnabled: false,
-                    }}
-                  />
-                  {/*
-                    Back by swiping from the left edge only: on iOS 26 a sideways drag anywhere would
-                    also go back, and a drag along the price chart reads it instead.
-                  */}
-                  <Stack.Screen
-                    name="fund/[code]"
-                    options={{
-                      title: 'Fund',
-                      headerLargeTitle: false,
-                      headerBackTitle: 'Funds',
-                      fullScreenGestureEnabled: false,
-                    }}
-                  />
-                </Stack>
-              </ContractHistoryProvider>
+              {/* The contract alerts, checked against every snapshot MarketProvider delivers; they fetch nothing. */}
+              <AlertsProvider>
+                {/* Each market's history archive, loaded when one of its contracts first opens (never by the board). */}
+                <ContractHistoryProvider>
+                  <Stack>
+                    {/* The Futures and Funds tabs; each tab draws its own header. */}
+                    <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Vade' }} />
+                    {/*
+                      Back by swiping from the left edge only, here and on a fund: on iOS 26 a sideways
+                      drag anywhere would also go back, and a drag along the yield history chart reads it
+                      instead.
+                    */}
+                    <Stack.Screen
+                      name="contract/[market]/[symbol]"
+                      options={{
+                        title: 'Contract',
+                        headerLargeTitle: false,
+                        headerBackTitle: 'Board',
+                        fullScreenGestureEnabled: false,
+                      }}
+                    />
+                    {/*
+                      Back by swiping from the left edge only: on iOS 26 a sideways drag anywhere would
+                      also go back, and a drag along the price chart reads it instead.
+                    */}
+                    <Stack.Screen
+                      name="fund/[code]"
+                      options={{
+                        title: 'Fund',
+                        headerLargeTitle: false,
+                        headerBackTitle: 'Funds',
+                        fullScreenGestureEnabled: false,
+                      }}
+                    />
+                  </Stack>
+                </ContractHistoryProvider>
+              </AlertsProvider>
             </ContractPinsProvider>
           </PinsProvider>
         </FundsProvider>

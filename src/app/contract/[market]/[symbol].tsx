@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { ContractAlertEditor } from '../../../components/ContractAlertEditor.tsx';
 import { ContractHistory } from '../../../components/ContractHistory.tsx';
 import { DetailRow } from '../../../components/DetailRow.tsx';
 import { FreshnessBanner } from '../../../components/FreshnessBanner.tsx';
@@ -72,13 +73,22 @@ export default function ContractDetailScreen() {
     return (
       <>
         <Stack.Screen options={{ title: 'Contract', headerRight }} />
-        <MarketMessage
-          message={NO_LONGER_LISTED}
-          action="Back to the board"
-          onAction={backToBoard}
-          testID="contract-not-listed"
-          actionTestID="contract-back"
-        />
+        {/* Scrolls, so a saved alert's status stays readable at the largest text sizes. */}
+        <ScrollView contentContainerStyle={styles.unlisted} testID="contract-not-listed-scroll">
+          <MarketMessage
+            message={NO_LONGER_LISTED}
+            action="Back to the board"
+            onAction={backToBoard}
+            testID="contract-not-listed"
+            actionTestID="contract-back"
+          />
+          {/* A saved alert stays when its contract leaves the file; it shows here and can be removed. */}
+          {marketKey === '' || symbol === '' ? null : (
+            <View style={styles.unlistedAlert}>
+              <ContractAlertEditor market={marketKey} symbol={symbol} reference={snapshot.generatedAt} editable={false} />
+            </View>
+          )}
+        </ScrollView>
       </>
     );
   }
@@ -87,11 +97,16 @@ export default function ContractDetailScreen() {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
+      // A tap on Save or Remove while the keyboard is up presses the button (and keeps the keyboard).
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
       testID="contract-detail">
       <Stack.Screen options={{ title: contractDetailTitle(contract, market), headerRight }} />
       <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
       <ContractHistory market={market.key} symbol={contract.symbol} />
+      {/* Below the History chart, outside its touch area. */}
+      <ContractAlertEditor market={market.key} symbol={contract.symbol} reference={snapshot.generatedAt} />
       {contractDetailGroups(contract, market).map((group) => (
         <View key={group.key} testID={`detail-group-${group.key}`}>
           <SectionHeader title={group.heading} spaced testID={`detail-heading-${group.key}`} />
@@ -109,4 +124,7 @@ export default function ContractDetailScreen() {
 
 const styles = StyleSheet.create({
   caption: { fontSize: 12, opacity: 0.6, paddingHorizontal: 20, paddingVertical: 16 },
+  // The message stays centred in the space the alert leaves.
+  unlisted: { flexGrow: 1 },
+  unlistedAlert: { paddingBottom: 32 },
 });

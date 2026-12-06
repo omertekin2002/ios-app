@@ -11,12 +11,15 @@ import { PinnedContracts } from '../../components/PinnedContracts.tsx';
 import { PriceCurve } from '../../components/PriceCurve.tsx';
 import { SectionHeader } from '../../components/SectionHeader.tsx';
 import { SpotHeader } from '../../components/SpotHeader.tsx';
+import { TriggeredAlerts } from '../../components/TriggeredAlerts.tsx';
 import { YieldCurve } from '../../components/YieldCurve.tsx';
 import { CURVE_PREFERENCE_KEY } from '../../data/market/curve-preference.ts';
+import { useAlerts } from '../../hooks/useAlerts.tsx';
 import { useCurvePreference } from '../../hooks/useCurvePreference.ts';
 import { useMarket } from '../../hooks/useMarket.tsx';
 import { useMarketPreference } from '../../hooks/useMarketPreference.ts';
 import { useContractPins } from '../../hooks/usePins.tsx';
+import { triggeredAlertRowsOf } from '../../lib/alerts.ts';
 import { CONTRACTS_HEADER, pinnedContractRowsOf } from '../../lib/contract-pins.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { marketTabsOf, selectedMarketOf } from '../../lib/market-select.ts';
@@ -30,6 +33,7 @@ export default function FuturesBoardScreen() {
   const { curve, loaded: curvePreferenceLoaded, select: selectCurve } = useCurvePreference(CURVE_PREFERENCE_KEY);
   const preferenceLoaded = marketPreferenceLoaded && curvePreferenceLoaded;
   const { pinnedContracts } = useContractPins();
+  const { alerts } = useAlerts();
   const [pulling, setPulling] = useState(false);
 
   const onPull = useCallback(() => {
@@ -47,6 +51,11 @@ export default function FuturesBoardScreen() {
   const pinnedRows = useMemo(
     () => (market === null ? [] : pinnedContractRowsOf(market, pinnedContracts)),
     [market, pinnedContracts],
+  );
+  // Every market's alerts past their threshold, not only the selected market's.
+  const alertRows = useMemo(
+    () => (view.kind === 'board' ? triggeredAlertRowsOf(view.snapshot, alerts) : []),
+    [view, alerts],
   );
 
   // The remembered market and curve are read before the board shows, so it never opens on the wrong one first.
@@ -78,6 +87,7 @@ export default function FuturesBoardScreen() {
         <>
           <MarketSwitcher tabs={marketTabsOf(snapshot, preferredKey)} onSelect={select} />
           <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
+          <TriggeredAlerts rows={alertRows} onPress={openContract} />
           <SpotHeader market={market} />
           <CurveSwitcher curve={curve} onSelect={selectCurve} />
           {/* Switching curve mounts the other chart, so its selection starts cleared. */}

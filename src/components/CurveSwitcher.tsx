@@ -1,7 +1,5 @@
-import { useTheme } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-
 import { CURVE_KINDS, type CurveKind } from '../data/market/curve-preference.ts';
+import { SegmentedControl } from './SegmentedControl.tsx';
 
 const LABELS: Record<CurveKind, string> = { yield: 'Yield', price: 'Price' };
 const BOARD_ACCESSIBILITY_LABELS: Readonly<Record<CurveKind, string>> = { yield: 'Yield curve', price: 'Price curve' };
@@ -25,58 +23,15 @@ export function CurveSwitcher({
   accessibilityLabels = BOARD_ACCESSIBILITY_LABELS,
   testIDPrefix = 'curve',
 }: Props) {
-  const { colors } = useTheme();
   return (
-    <View
-      style={[styles.track, { backgroundColor: colors.border }]}
-      accessibilityRole="tablist"
+    <SegmentedControl
+      options={CURVE_KINDS}
+      selected={curve}
+      onSelect={onSelect}
+      labels={LABELS}
+      accessibilityLabels={accessibilityLabels}
       accessibilityLabel="Chart"
-      testID={`${testIDPrefix}-switcher`}>
-      {CURVE_KINDS.map((kind) => {
-        const selected = kind === curve;
-        return (
-          <Pressable
-            key={kind}
-            onPress={() => {
-              if (!selected) onSelect(kind);
-            }}
-            accessibilityRole="tab"
-            accessibilityLabel={accessibilityLabels[kind]}
-            accessibilityState={{ selected }}
-            // react-native-web reads aria-* rather than accessibilityState; native reads both the same way.
-            aria-selected={selected}
-            style={({ pressed }) => [
-              styles.segment,
-              selected && { backgroundColor: colors.primary },
-              pressed && !selected && styles.pressed,
-            ]}
-            testID={`${testIDPrefix}-tab-${kind}`}>
-            <Text style={[styles.label, { color: selected ? '#FFFFFF' : colors.text }]}>{LABELS[kind]}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
+      testIDPrefix={testIDPrefix}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  track: {
-    flexDirection: 'row',
-    alignSelf: 'flex-start',
-    marginHorizontal: 20,
-    marginBottom: 8,
-    padding: 2,
-    borderRadius: 9,
-    gap: 2,
-  },
-  segment: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 28,
-    minWidth: 64,
-    paddingHorizontal: 12,
-    borderRadius: 7,
-  },
-  label: { fontSize: 13, fontWeight: '600' },
-  pressed: { opacity: 0.6 },
-});
