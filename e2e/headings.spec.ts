@@ -140,14 +140,14 @@ test('a fund\'s name, "Price history", "Returns" and "Details" are its headings,
   await expectBefore(page.getByTestId('price-chart'), page.getByTestId('detail-heading-returns'));
 });
 
-test('a contract\'s "Yield history" comes first, then its rows under "Prices", "Yield and maturity" and "Data"', async ({ page }) => {
+test('a contract\'s "History" comes first, then its rows under "Prices", "Yield and maturity" and "Data"', async ({ page }) => {
   const match = findContract(fixture, 'USDTRY', 'USDTRYZ2026')!;
   const groups = contractDetailGroups(match.contract, match.market);
   await page.goto('/contract/USDTRY/USDTRYZ2026');
   await expect(page.getByTestId('contract-detail')).toBeVisible();
   await expect.poll(() => headings(page)).toEqual([
     contractDetailTitle(match.contract, match.market),
-    'Yield history',
+    'History',
     'Prices',
     'Yield and maturity',
     'Data',

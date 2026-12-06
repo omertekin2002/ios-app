@@ -5,19 +5,28 @@ import { test } from 'node:test';
 import { NetworkError } from '../data/http.ts';
 import { parseMarketHistory, type MarketHistory } from '../data/market/history.ts';
 import {
+  contractHistoryOf,
   contractHistorySeries,
+  contractPriceSeries,
   hasEnoughCloses,
+  HISTORY_HEADING,
+  HISTORY_LOADING,
   HISTORY_READOUT_HINT,
   HISTORY_SAVED_COPY,
   HISTORY_STEP_HINT,
+  HISTORY_SWITCH_LABELS,
   historiesReducer,
+  historyAccessibilityLabel,
+  historyCaption,
+  historyLayout,
+  historyPriceDigits,
   historyReadoutOf,
   historyViewOf,
+  NOT_ENOUGH_CLOSES,
+  priceMeasure,
   selectableCloses,
-  widestYieldLabel,
-  yieldHistoryAccessibilityLabel,
-  yieldHistoryCaption,
-  yieldHistoryLayout,
+  widestHistoryLabel,
+  YIELD_MEASURE,
   type ContractHistorySeries,
 } from './contract-history.ts';
 import { keyAfterAction, nearestPointAt } from './chart-touch.ts';
@@ -94,7 +103,7 @@ test('a skipped malformed day is simply not a point', () => {
 
 test('draws the series with the published lowest and highest yield and the first and last session', () => {
   const series = contractHistorySeries(history(), 'USDTRYZ2026');
-  const layout = yieldHistoryLayout(series, BOX);
+  const layout = historyLayout(series, YIELD_MEASURE, BOX);
   assert.equal(layout.points.length, 6);
   assert.deepEqual(commands(layout.path), ['M', 'L', 'L', 'L', 'L', 'L']);
   assert.deepEqual(
@@ -114,7 +123,7 @@ test('draws the series with the published lowest and highest yield and the first
 
 test('the line breaks at a null yield, which is never drawn or chosen as lowest or highest', () => {
   const series = contractHistorySeries(history(), 'USDTRYK2027');
-  const layout = yieldHistoryLayout(series, BOX);
+  const layout = historyLayout(series, YIELD_MEASURE, BOX);
   assert.equal(layout.points.length, 5);
   assert.ok(layout.points.every((point) => point.date !== '2026-11-17'));
   assert.deepEqual(commands(layout.path), ['M', 'L', 'L', 'M', 'L']);
@@ -132,29 +141,29 @@ test('labels use the device’s separators', () => {
   try {
     const series = contractHistorySeries(history(), 'USDTRYZ2026');
     assert.deepEqual(
-      yieldHistoryLayout(series, BOX).yLabels.map((label) => label.text),
+      historyLayout(series, YIELD_MEASURE, BOX).yLabels.map((label) => label.text),
       ['35,44%', '32,16%'],
     );
-    assert.match(yieldHistoryAccessibilityLabel(series), /lowest 32,16%, highest 35,44%$/);
+    assert.match(historyAccessibilityLabel(series, YIELD_MEASURE), /lowest 32,16%, highest 35,44%$/);
   } finally {
     setNumberSeparators(DEFAULT_SEPARATORS);
   }
 });
 
 test('the widest y label is the longest formatted yield', () => {
-  assert.equal(widestYieldLabel(contractHistorySeries(history(), 'USDTRYZ2026')), '35.44%'.length);
-  assert.equal(widestYieldLabel({ points: [], leftOut: 0 }), 0);
+  assert.equal(widestHistoryLabel(contractHistorySeries(history(), 'USDTRYZ2026'), YIELD_MEASURE), '35.44%'.length);
+  assert.equal(widestHistoryLabel({ points: [], leftOut: 0 }, YIELD_MEASURE), 0);
 });
 
 // --- spoken summary ---
 
 test('the spoken summary names the closes, the dates and the published lowest and highest yield', () => {
   assert.equal(
-    yieldHistoryAccessibilityLabel(contractHistorySeries(history(), 'USDTRYZ2026')),
+    historyAccessibilityLabel(contractHistorySeries(history(), 'USDTRYZ2026'), YIELD_MEASURE),
     'Annual yield at 6 closes from 12 Nov to 1 Dec 2026, lowest 32.16%, highest 35.44%',
   );
   assert.equal(
-    yieldHistoryAccessibilityLabel(contractHistorySeries(history(), 'USDTRYK2027')),
+    historyAccessibilityLabel(contractHistorySeries(history(), 'USDTRYK2027'), YIELD_MEASURE),
     'Annual yield at 5 closes (1 more without a published yield) from 12 Nov to 1 Dec 2026, lowest 32.02%, highest 33.42%',
   );
 });
@@ -168,7 +177,7 @@ test('the spoken summary writes both years across a new year, and handles flat, 
     leftOut: 0,
   };
   assert.equal(
-    yieldHistoryAccessibilityLabel(across),
+    historyAccessibilityLabel(across, YIELD_MEASURE),
     'Annual yield at 2 closes from 31 Dec 2026 to 4 Jan 2027, lowest 30.00%, highest 31.50%',
   );
   const flat: ContractHistorySeries = {
@@ -178,21 +187,21 @@ test('the spoken summary writes both years across a new year, and handles flat, 
     ],
     leftOut: 0,
   };
-  assert.equal(yieldHistoryAccessibilityLabel(flat), 'Annual yield at 2 closes from 1 Dec to 2 Dec 2026, every one 30.00%');
+  assert.equal(historyAccessibilityLabel(flat, YIELD_MEASURE), 'Annual yield at 2 closes from 1 Dec to 2 Dec 2026, every one 30.00%');
   assert.equal(
-    yieldHistoryAccessibilityLabel(contractHistorySeries(history(), 'USDTRYH2028')),
+    historyAccessibilityLabel(contractHistorySeries(history(), 'USDTRYH2028'), YIELD_MEASURE),
     'Annual yield at 1 close, 1 Dec 2026: 31.76%',
   );
-  assert.equal(yieldHistoryAccessibilityLabel({ points: [], leftOut: 0 }), 'Annual yield: no archived closes.');
+  assert.equal(historyAccessibilityLabel({ points: [], leftOut: 0 }, YIELD_MEASURE), 'Annual yield: no archived closes.');
 });
 
 // --- read-out (touch and VoiceOver) ---
 
 test('the read-out is the close\'s session date and its published annual yield, written as the board writes yields', () => {
-  const readout = historyReadoutOf({ date: '2026-12-04', price: 35.43543236628539 });
+  const readout = historyReadoutOf({ date: '2026-12-04', price: 35.43543236628539 }, YIELD_MEASURE);
   assert.equal(readout.text, '4 Dec 2026 · 35.44%');
   assert.equal(readout.accessibilityLabel, 'Annual yield on 4 Dec 2026: 35.44%');
-  assert.equal(historyReadoutOf({ date: '2026-01-02', price: -1.5 }).text, '2 Jan 2026 · -1.50%');
+  assert.equal(historyReadoutOf({ date: '2026-01-02', price: -1.5 }, YIELD_MEASURE).text, '2 Jan 2026 · -1.50%');
   assert.equal(HISTORY_READOUT_HINT, 'Tap the chart to read a close');
   assert.equal(HISTORY_STEP_HINT, 'Swipe up or down to read each close');
 });
@@ -200,7 +209,7 @@ test('the read-out is the close\'s session date and its published annual yield, 
 test('the read-out uses the device’s separators', () => {
   setNumberSeparators(TR);
   try {
-    const readout = historyReadoutOf({ date: '2026-12-01', price: 35.43543236628539 });
+    const readout = historyReadoutOf({ date: '2026-12-01', price: 35.43543236628539 }, YIELD_MEASURE);
     assert.equal(readout.text, '1 Dec 2026 · 35,44%');
     assert.equal(readout.accessibilityLabel, 'Annual yield on 1 Dec 2026: 35,44%');
   } finally {
@@ -210,9 +219,9 @@ test('the read-out uses the device’s separators', () => {
 
 test('every drawn close reads its own archived yield, never a recalculated one', () => {
   const series = contractHistorySeries(history(), 'USDTRYZ2026');
-  const layout = yieldHistoryLayout(series, BOX);
+  const layout = historyLayout(series, YIELD_MEASURE, BOX);
   assert.deepEqual(
-    layout.points.map((point) => historyReadoutOf(point).text),
+    layout.points.map((point) => historyReadoutOf(point, YIELD_MEASURE).text),
     [
       '12 Nov 2026 · 34.12%',
       '13 Nov 2026 · 32.16%',
@@ -228,7 +237,7 @@ test('every drawn close reads its own archived yield, never a recalculated one',
 
 test('a tap or swipe selects published closes only: a null yield is skipped and the ends clamp', () => {
   const series = contractHistorySeries(history(), 'USDTRYK2027');
-  const layout = yieldHistoryLayout(series, BOX);
+  const layout = historyLayout(series, YIELD_MEASURE, BOX);
   const keys = selectableCloses(layout);
   assert.deepEqual(keys, ['2026-11-12', '2026-11-13', '2026-11-16', '2026-11-18', '2026-12-01']);
   assert.ok(!keys.includes('2026-11-17'));
@@ -257,15 +266,183 @@ test('a tap or swipe selects published closes only: a null yield is skipped and 
 
 test('the caption names the archive’s latest day, then the closes left out and a saved copy', () => {
   const h = history();
-  assert.deepEqual(yieldHistoryCaption(h, contractHistorySeries(h, 'USDTRYZ2026'), false), [
+  assert.deepEqual(historyCaption(h, contractHistorySeries(h, 'USDTRYZ2026'), false), [
     "End-of-day closes from futuresyield's history archive, latest 1 Dec 2026.",
     "2 closes captured after midnight aren't shown.",
   ]);
-  assert.deepEqual(yieldHistoryCaption(h, contractHistorySeries(h, 'USDTRYH2028'), true), [
+  assert.deepEqual(historyCaption(h, contractHistorySeries(h, 'USDTRYH2028'), true), [
     "End-of-day closes from futuresyield's history archive, latest 1 Dec 2026.",
     HISTORY_SAVED_COPY,
   ]);
-  assert.deepEqual(yieldHistoryCaption(h, { points: [], leftOut: 1 }, false)[1], "1 close captured after midnight isn't shown.");
+  assert.deepEqual(historyCaption(h, { points: [], leftOut: 1 }, false)[1], "1 close captured after midnight isn't shown.");
+});
+
+// --- price view ---
+
+const PRICE = priceMeasure(4);
+
+test('the section is "History", with a Yield/Price switch VoiceOver reads as "Yield history" and "Price history"', () => {
+  assert.equal(HISTORY_HEADING, 'History');
+  assert.deepEqual(HISTORY_SWITCH_LABELS, { yield: 'Yield history', price: 'Price history' });
+  assert.equal(HISTORY_LOADING, 'Loading history');
+  assert.equal(NOT_ENOUGH_CLOSES, 'Not enough archived closes yet.');
+});
+
+test('the price series has one point per archived day that lists the exact symbol, with its published last price, late-captured closes included', () => {
+  const series = contractPriceSeries(history(), 'USDTRYZ2026');
+  assert.deepEqual(series.points, [
+    // 10 and 11 Nov were captured after midnight: left out of the yield view, kept here.
+    { date: '2026-11-10', value: 52.222 },
+    { date: '2026-11-11', value: 52.228 },
+    { date: '2026-11-12', value: 52.272 },
+    { date: '2026-11-13', value: 52.245 },
+    { date: '2026-11-16', value: 52.229 },
+    { date: '2026-11-17', value: 52.204 },
+    { date: '2026-11-18', value: 52.232 },
+    { date: '2026-12-01', value: 52.12 },
+  ]);
+  // Nothing is left out, so the caption has no "captured after midnight" line.
+  assert.equal(series.leftOut, 0);
+  assert.equal(hasEnoughCloses(series), true);
+  const h = history();
+  assert.deepEqual(historyCaption(h, contractPriceSeries(h, 'USDTRYZ2026'), false), [
+    "End-of-day closes from futuresyield's history archive, latest 1 Dec 2026.",
+  ]);
+});
+
+test('the price series matches the symbol exactly', () => {
+  assert.deepEqual(contractPriceSeries(history(), 'USDTRYZ202').points, []);
+  assert.deepEqual(contractPriceSeries(history(), 'usdtryz2026').points, []);
+  assert.deepEqual(contractPriceSeries(history(), 'NOT-LISTED').points, []);
+  // Another contract's prices are never mixed in.
+  assert.ok(contractPriceSeries(history(), 'USDTRYK2027').points.every((point) => point.value === null || point.value >= 58.6));
+});
+
+test('a missing price is a gap, never 0, and is never drawn, labelled or selectable', () => {
+  const series = contractPriceSeries(history(), 'USDTRYK2027');
+  assert.equal(series.points.length, 8);
+  assert.deepEqual(series.points[5], { date: '2026-11-17', value: null });
+  const layout = historyLayout(series, PRICE, BOX);
+  assert.equal(layout.points.length, 7);
+  assert.deepEqual(commands(layout.path), ['M', 'L', 'L', 'L', 'L', 'M', 'L']);
+  assert.ok(!selectableCloses(layout).includes('2026-11-17'));
+  assert.deepEqual(
+    layout.yLabels.map((label) => label.text),
+    ['58.6510', '58.6000'],
+  );
+  assert.equal(
+    historyAccessibilityLabel(series, PRICE),
+    'Last price at 7 closes (1 more without a published price) from 10 Nov to 1 Dec 2026, lowest 58.6000, highest 58.6510',
+  );
+
+  // A non-finite price reads as a gap too.
+  const raw = rawFixture();
+  raw.days[7].market.contracts[0].last = null; // 1 Dec, USDTRYZ2026
+  const withGap = contractPriceSeries(parseMarketHistory(raw, 'USDTRY'), 'USDTRYZ2026');
+  assert.deepEqual(withGap.points.at(-1), { date: '2026-12-01', value: null });
+});
+
+test('prices are written with the archive’s latest price_digits, as the board writes them', () => {
+  const h = history();
+  assert.equal(historyPriceDigits(h), 4);
+  const raw = rawFixture();
+  raw.days[7].market.price_digits = 2; // the latest day
+  const two = parseMarketHistory(raw, 'USDTRY');
+  assert.equal(historyPriceDigits(two), 2);
+  const { measure } = contractHistoryOf(two, 'USDTRYZ2026', 'price');
+  assert.equal(measure.format(52.272), '52.27');
+  assert.equal(historyPriceDigits({ market: 'USDTRY', days: [], skipped: 0 }), 2);
+
+  // Grouping for large prices, e.g. gold.
+  assert.equal(priceMeasure(2).format(6875), '6,875.00');
+  setNumberSeparators(TR);
+  try {
+    assert.equal(priceMeasure(2).format(6875), '6.875,00');
+    assert.equal(PRICE.format(52.12), '52,1200');
+  } finally {
+    setNumberSeparators(DEFAULT_SEPARATORS);
+  }
+});
+
+test('the price chart is labelled with the lowest and highest published price and the first and last session', () => {
+  const series = contractPriceSeries(history(), 'USDTRYZ2026');
+  const layout = historyLayout(series, PRICE, BOX);
+  assert.equal(layout.points.length, 8);
+  assert.deepEqual(commands(layout.path), ['M', 'L', 'L', 'L', 'L', 'L', 'L', 'L']);
+  assert.deepEqual(
+    layout.yLabels.map((label) => label.text),
+    ['52.2720', '52.1200'],
+  );
+  assert.deepEqual(
+    layout.xLabels.map((label) => label.text),
+    ['10 Nov 2026', '1 Dec 2026'],
+  );
+  assert.equal(widestHistoryLabel(series, PRICE), '52.2720'.length);
+});
+
+test('the price spoken summary and read-out name the last price', () => {
+  assert.equal(
+    historyAccessibilityLabel(contractPriceSeries(history(), 'USDTRYZ2026'), PRICE),
+    'Last price at 8 closes from 10 Nov to 1 Dec 2026, lowest 52.1200, highest 52.2720',
+  );
+  assert.equal(
+    historyAccessibilityLabel(contractPriceSeries(history(), 'USDTRYH2028'), PRICE),
+    'Last price at 1 close, 1 Dec 2026: 73.3980',
+  );
+  assert.equal(historyAccessibilityLabel({ points: [], leftOut: 0 }, PRICE), 'Last price: no archived closes.');
+  const readout = historyReadoutOf({ date: '2026-12-04', price: 52.12 }, PRICE);
+  assert.equal(readout.text, '4 Dec 2026 · 52.1200');
+  assert.equal(readout.accessibilityLabel, 'Last price on 4 Dec 2026: 52.1200');
+
+  // Every drawn close reads its own published price.
+  const layout = historyLayout(contractPriceSeries(history(), 'USDTRYZ2026'), PRICE, BOX);
+  assert.deepEqual(
+    layout.points.map((point) => historyReadoutOf(point, PRICE).text),
+    [
+      '10 Nov 2026 · 52.2220',
+      '11 Nov 2026 · 52.2280',
+      '12 Nov 2026 · 52.2720',
+      '13 Nov 2026 · 52.2450',
+      '16 Nov 2026 · 52.2290',
+      '17 Nov 2026 · 52.2040',
+      '18 Nov 2026 · 52.2320',
+      '1 Dec 2026 · 52.1200',
+    ],
+  );
+});
+
+test('fewer than two published prices is not enough to draw', () => {
+  assert.equal(hasEnoughCloses(contractPriceSeries(history(), 'USDTRYH2028')), false);
+  const raw = rawFixture();
+  for (const day of raw.days) {
+    for (const contract of day.market.contracts) if (contract.symbol === 'USDTRYZ2026' && day.date !== '2026-11-13') contract.last = null;
+  }
+  const one = contractPriceSeries(parseMarketHistory(raw, 'USDTRY'), 'USDTRYZ2026');
+  assert.equal(one.points.length, 8);
+  assert.equal(hasEnoughCloses(one), false);
+  // The yield view of the same contract still draws.
+  assert.equal(hasEnoughCloses(contractHistorySeries(parseMarketHistory(raw, 'USDTRY'), 'USDTRYZ2026')), true);
+});
+
+test('stepping the price view skips a missing price and clamps at the ends', () => {
+  const layout = historyLayout(contractPriceSeries(history(), 'USDTRYK2027'), PRICE, BOX);
+  const keys = selectableCloses(layout);
+  assert.equal(keyAfterAction('increment', keys, null), '2026-11-10');
+  assert.equal(keyAfterAction('decrement', keys, null), '2026-12-01');
+  assert.equal(keyAfterAction('increment', keys, '2026-11-16'), '2026-11-18');
+  assert.equal(keyAfterAction('decrement', keys, '2026-11-18'), '2026-11-16');
+  assert.equal(keyAfterAction('increment', keys, '2026-12-01'), '2026-12-01');
+});
+
+test('contractHistoryOf picks the series and measure for each view; the yield view is unchanged', () => {
+  const h = history();
+  const yieldView = contractHistoryOf(h, 'USDTRYZ2026', 'yield');
+  assert.equal(yieldView.measure, YIELD_MEASURE);
+  assert.deepEqual(yieldView.series, contractHistorySeries(h, 'USDTRYZ2026'));
+  assert.equal(yieldView.series.leftOut, 2);
+  const priceView = contractHistoryOf(h, 'USDTRYZ2026', 'price');
+  assert.equal(priceView.measure.curve, 'price');
+  assert.deepEqual(priceView.series, contractPriceSeries(h, 'USDTRYZ2026'));
 });
 
 // --- load state ---

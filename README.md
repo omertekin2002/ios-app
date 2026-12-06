@@ -36,8 +36,9 @@ e.g. `USDTRYZ2026 · 52.1200 · 30 days`, and tapping that line opens the contra
 through it by swiping up or down in the same way. Switching between
 Yield and Price clears the selection. The choice is saved on the device (`vade.board.curve.v1`) and
 survives a relaunch; a missing or corrupt value opens on Yield.
-Tapping a contract opens its detail screen. First, under a "Yield history" heading, a chart of the
-contract's published annual yield at each archived close, from futuresyield's end-of-day history archive
+Tapping a contract opens its detail screen. First, under a "History" heading, a Yield/Price switch and a
+chart. Yield (the default) shows the contract's published annual yield at each archived close, from
+futuresyield's end-of-day history archive
 (`https://omertekin2002.github.io/futuresyield/data/history/markets/<MARKET>.json`, one file per
 market): one point per archived session that lists this exact symbol, by session date, labelled with the
 lowest and highest yield and the first and last session date. Nothing is recalculated; a missing yield
@@ -56,11 +57,23 @@ vertical drag that starts on the chart still scrolls the screen and pulls to ref
 selection as it was. VoiceOver reads the chart as one adjustable element: its spoken summary, e.g.
 "Annual yield at 24 closes from 27 Oct to 4 Dec 2026, lowest 31.18%, highest 36.76%", then the selected
 close's read-out as the value, with the hint "Swipe up or down to read each close"; swiping up or down
-steps to the next or previous close with a published yield and stops at either end. "Yield history"
-stays the section heading. On this screen, as on a fund, swiping back works from the left edge of the
+steps to the next or previous close with a published yield and stops at either end. "History"
+stays the section heading. Price shows the contract's published last price at each archived close the
+same way: one point per archived session that lists the symbol, labelled with the lowest and highest
+price in the market's `price_digits` (from the archive's latest day, as the board writes prices) and the
+first and last session date. A missing price breaks the line, and the closes captured after midnight are
+included (the price is what was published for that session; only a yield's days to maturity would be
+counted from the wrong day), so the caption has no "captured after midnight" line. It reads by touch and
+VoiceOver in the same way, e.g. `4 Dec 2026 · 52.1200` (VoiceOver: "Last price on 4 Dec 2026: 52.1200"),
+with the spoken summary e.g. "Last price at 27 closes from 26 Oct to 4 Dec 2026, lowest …, highest …",
+and a close without a published price is never picked. VoiceOver reads the switch's segments as "Yield
+history" and "Price history". Switching clears the selection, and a refresh keeps it while that close
+still has a published value in the view shown. The choice is saved on the device
+(`vade.history.curve.v1`, the same for every contract and separate from the board's) and survives a
+relaunch; a missing or corrupt value opens on Yield. On this screen, as on a fund, swiping back works from the left edge of the
 screen only (iOS 26 would otherwise also go back on a sideways drag anywhere, including along the
-chart). A contract with fewer than two archived yields says "Not enough archived closes
-yet." The archive is downloaded only when a contract of that market first opens (never by the board),
+chart). A contract with fewer than two published values in the view shown says "Not enough archived
+closes yet." The archive is downloaded only when a contract of that market first opens (never by the board),
 once per market while the app runs and again on the detail screen's pull to refresh, and saved on the
 device (`vade.history.<MARKET>.v1`, e.g. `vade.history.USDTRY.v1`; a refused write is tolerated). The
 section loads on its own: a spinner while it loads, "History unavailable." with "Try again" when the
@@ -153,7 +166,7 @@ For VoiceOver, every screen reads in its visual order, and its sections are head
 jump between: on the board the spot price, the chart's title and the contract list ("Contracts", or
 "Pinned" and "All contracts"); on the Funds tab the list ("Funds", or "Pinned" and "All funds", while
 no search or filter narrows it); on a fund the name (read with its umbrella and risk as one element),
-"Price history", "Returns" and "Details"; and on a contract "Yield history", "Prices", "Yield and maturity" and
+"Price history", "Returns" and "Details"; and on a contract "History", "Prices", "Yield and maturity" and
 "Data". The headings use the section header style and wrap at large text sizes. Each filter chip
 says its group: "Risk class 3", "Fund type: Para Piyasası Şemsiye Fonu, 2 funds" (the visible chip
 still says "3" or "Para Piyasası"). When the query, a chip or the horizon changes, VoiceOver
@@ -172,18 +185,18 @@ also polite live regions (`aria-live="polite"` on the web build).
   (`fullScreenGestureEnabled: false`), so a sideways drag along their charts reads them.
 - `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner` (the
   board's and the fund screens' freshness banner),
-  `SpotHeader`, `CurveSwitcher` (the board's Yield/Price control), `YieldCurve` and `PriceCurve` (the
+  `SpotHeader`, `CurveSwitcher` (the Yield/Price control on the board and in a contract's history), `YieldCurve` and `PriceCurve` (the
   board's yield and price curves, both drawn by `TermCurveChart` with `react-native-svg`), `PriceChart`
   (a fund's price history, drawn the same way, with the same touch read-out), `ContractRow`,
   `DetailRow` (a detail screen's row), `FundRow`, `PinnedFunds` (the Funds tab's Pinned section),
   `PinnedContracts` (the board's), `PinnedSection` (the headers and the "No longer listed" row both
   share), `SectionHeader` (the section heading style the Pinned sections, the tabs' list headings and
-  the detail screens' groups share), `YieldHistory` (a contract's "Yield history" section and its
-  states, with the same touch read-out and adjustable chart as `PriceChart`), `LineChartSvg` (the dated line chart `PriceChart` and `YieldHistory` both draw), `PinButton` (the detail screens' star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
+  the detail screens' groups share), `ContractHistory` (a contract's "History" section, its Yield/Price
+  switch and its states, with the same touch read-out and adjustable chart as `PriceChart`), `LineChartSvg` (the dated line chart `PriceChart` and `ContractHistory` both draw), `PinButton` (the detail screens' star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
   tab's fund type and risk chips), `TabIcons`, and `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
-  refresh; `useMarketPreference`: the remembered market; `useCurvePreference`: the remembered Yield/Price choice; `useFunds.tsx`: the fund data, held once in
+  refresh; `useMarketPreference`: the remembered market; `useCurvePreference`: a remembered Yield/Price choice, the board's or the history chart's; `useFunds.tsx`: the fund data, held once in
   `FundsProvider` for the Funds tab and the fund detail screen, loaded only when one of them
   first opens, and refreshed on return to the foreground (AppState) only after that; `usePins.tsx`: the
   pinned funds and contracts, held once in `PinsProvider` and `ContractPinsProvider` so a star toggled
@@ -192,7 +205,7 @@ also polite live regions (`aria-live="polite"` on the web build).
   `ContractHistoryProvider` so every contract of a market shares one download, loaded only when one of
   its contracts first opens; `useFeed`: the cache-then-refresh wiring both share; `useChartTouch`: the tap, scrub
   and scroll handling every chart's touch read-out shares (the board's curves, a fund's price chart and
-  a contract's yield history), and the adjustable VoiceOver props
+  a contract's history chart), and the adjustable VoiceOver props
   (`chartAdjustableProps`) that step through the same selection; `useTextScale`: the device's text size and
   the layout rules of `text-scale.ts` for it; `useResultsAnnouncement`: the Funds tab's VoiceOver
   announcement of its result, through `announcer.ts`).
@@ -201,8 +214,8 @@ also polite live regions (`aria-live="polite"` on the web build).
 - `src/data/market/`: futuresyield's `market.json`: the typed reader (`schema.ts`, schema version 4),
   the fetch with a 10 s timeout and typed errors (`fetch.ts`, which holds the URL), the offline cache
   (`cache.ts`, a versioned AsyncStorage key), one refresh (`load.ts`), the market the user chose
-  (`preference.ts`, its own versioned key), the curve the board draws (`curve-preference.ts`, key
-  `vade.board.curve.v1`, `yield` or `price`; anything else reads as `yield`) and the pinned contracts (`contract-pins.ts`, key
+  (`preference.ts`, its own versioned key), the curve the board draws and the one a contract's history chart shows (`curve-preference.ts`, keys
+  `vade.board.curve.v1` and `vade.history.curve.v1`, `yield` or `price`; anything else reads as `yield`) and the pinned contracts (`contract-pins.ts`, key
   `vade.contracts.pins.v1`, `{ market, symbol }` pairs, each once, oldest pin first; a corrupt or
   unreadable entry reads as no pins and a refused write keeps the pin for the session), and
   futuresyield's end-of-day history archive: the reader (`history.ts`, file schema version 1, each
@@ -240,8 +253,9 @@ also polite live regions (`aria-live="polite"` on the web build).
   maturities the price curve shares), the price curve's points, spot line, spoken summary and read-out
   text in `price-curve.ts`, a fund's price
   chart layout (a line that breaks at missing prices), spoken summary and read-out text in `price-chart.ts`, a
-  contract's yield history (the series from the archive, its chart layout with percentage labels, spoken
-  summary, read-out text, selectable closes, caption and per-market load state) in `contract-history.ts`, the
+  contract's history (the yield and price series from the archive, the measure each view labels and reads
+  with, its chart layout, spoken summary, read-out text, selectable closes, caption and per-market load
+  state) in `contract-history.ts`, the
   contract detail screen's lookup and rows (in their headed groups) in `contract-detail.ts`, and the
   fund detail screen's in `fund-detail.ts`, the wait before a screen reader announcement (one per
   settled change) in `announcer.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned

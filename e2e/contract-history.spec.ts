@@ -1,5 +1,5 @@
 /**
- * The contract detail screen's "Yield history" section, drawn from futuresyield's history archive
+ * The contract detail screen's "History" section (its default Yield view), drawn from futuresyield's history archive
  * (answered from `src/data/market/fixtures/history.USDTRY.trimmed.json`, see `fixture.ts`).
  */
 
@@ -10,7 +10,8 @@ import {
   HISTORY_SAVED_COPY,
   HISTORY_UNAVAILABLE,
   NOT_ENOUGH_CLOSES,
-  yieldHistoryAccessibilityLabel,
+  historyAccessibilityLabel,
+  YIELD_MEASURE,
 } from '../src/lib/contract-history.ts';
 import { DEFAULT_SEPARATORS, setNumberSeparators } from '../src/lib/separators.ts';
 import { expect, HISTORY_BODY, marketOf, test } from './fixture.ts';
@@ -25,10 +26,10 @@ test('a USD/TRY contract charts its published annual yield at each archived clos
   const series = contractHistorySeries(history, 'USDTRYZ2026');
   await page.goto('/contract/USDTRY/USDTRYZ2026');
 
-  await expect(page.getByRole('heading', { name: 'Yield history', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'History', exact: true })).toBeVisible();
   const chart = page.getByTestId('history-chart');
   await expect(chart).toHaveAttribute('role', 'slider');
-  await expect(chart).toHaveAttribute('aria-label', yieldHistoryAccessibilityLabel(series));
+  await expect(chart).toHaveAttribute('aria-label', historyAccessibilityLabel(series, YIELD_MEASURE));
   await expect(chart).toHaveAttribute(
     'aria-label',
     'Annual yield at 6 closes from 12 Nov to 1 Dec 2026, lowest 32.16%, highest 35.44%',
@@ -73,7 +74,7 @@ test('the board never downloads the archive; opening contracts downloads it once
   await page.goBack();
   await page.getByTestId('contract-row').nth(1).click();
   await expect(page).toHaveURL(new RegExp(`/contract/USDTRY/${usd.contracts[1]!.symbol}$`));
-  await expect(page.getByTestId('yield-history')).toBeVisible();
+  await expect(page.getByTestId('contract-history')).toBeVisible();
   await expect(page.getByTestId('history-loading')).toHaveCount(0);
   await page.waitForTimeout(300);
   expect(feed.historyRequests).toEqual([historyUrl('USDTRY')]);
@@ -151,7 +152,7 @@ test.describe('in Turkish', () => {
     setNumberSeparators({ decimal: ',', grouping: '.' });
     let label: string;
     try {
-      label = yieldHistoryAccessibilityLabel(contractHistorySeries(history, 'USDTRYZ2026'));
+      label = historyAccessibilityLabel(contractHistorySeries(history, 'USDTRYZ2026'), YIELD_MEASURE);
     } finally {
       setNumberSeparators(DEFAULT_SEPARATORS);
     }

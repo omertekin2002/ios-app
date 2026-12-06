@@ -1,5 +1,5 @@
 /**
- * Reading a contract's "Yield history" chart one close at a time, by touch and as one adjustable
+ * Reading a contract's history chart (the default Yield view) one close at a time, by touch and as one adjustable
  * element (answered from `src/data/market/fixtures/history.USDTRY.trimmed.json`, see `fixture.ts`).
  * React Native Web renders `adjustable` as `role="slider"` and the value as `aria-valuetext`; it has
  * no equivalent of VoiceOver's increment and decrement, so stepping itself is covered by
@@ -15,7 +15,8 @@ import {
   HISTORY_READOUT_HINT,
   HISTORY_STEP_HINT,
   historyReadoutOf,
-  yieldHistoryAccessibilityLabel,
+  historyAccessibilityLabel,
+  YIELD_MEASURE,
 } from '../src/lib/contract-history.ts';
 import { DEFAULT_SEPARATORS, setNumberSeparators } from '../src/lib/separators.ts';
 import { expect, HISTORY_BODY, marketOf, test } from './fixture.ts';
@@ -33,7 +34,7 @@ function publishedOf(symbol: string): Array<{ date: string; price: number }> {
 function readoutFor(symbol: string, index: number): string {
   const point = publishedOf(symbol)[index];
   if (point === undefined) throw new Error(`${symbol} has no published close ${index}`);
-  return historyReadoutOf(point).text;
+  return historyReadoutOf(point, YIELD_MEASURE).text;
 }
 
 /** The page position of every published close on the chart, read from the line's path, in date order. */
@@ -85,12 +86,12 @@ test('the chart is one adjustable element: the summary as its label, the read-ou
   await page.goto('/contract/USDTRY/USDTRYZ2026');
   const chart = page.getByTestId('history-chart');
   await expect(chart).toHaveAttribute('role', 'slider');
-  await expect(chart).toHaveAttribute('aria-label', yieldHistoryAccessibilityLabel(contractHistorySeries(history, 'USDTRYZ2026')));
+  await expect(chart).toHaveAttribute('aria-label', historyAccessibilityLabel(contractHistorySeries(history, 'USDTRYZ2026'), YIELD_MEASURE));
   // Nothing selected: no value.
   await expect(chart).not.toHaveAttribute('aria-valuetext', /.*/);
-  // The screen's only adjustable element; "Yield history" stays the section heading.
+  // The screen's only adjustable element; "History" stays the section heading.
   await expect(page.getByRole('slider')).toHaveCount(1);
-  await expect(page.getByRole('heading', { name: 'Yield history', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'History', exact: true })).toBeVisible();
 
   const positions = await pointPositions(page);
   await page.mouse.click(positions[0]!.x, positions[0]!.y);
