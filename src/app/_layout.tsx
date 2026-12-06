@@ -34,9 +34,19 @@ export default function RootLayout() {
                 <Stack>
                   {/* The Futures and Funds tabs; each tab draws its own header. */}
                   <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Vade' }} />
+                  {/*
+                    Back by swiping from the left edge only, here and on a fund: on iOS 26 a sideways
+                    drag anywhere would also go back, and a drag along the yield history chart reads it
+                    instead.
+                  */}
                   <Stack.Screen
                     name="contract/[market]/[symbol]"
-                    options={{ title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' }}
+                    options={{
+                      title: 'Contract',
+                      headerLargeTitle: false,
+                      headerBackTitle: 'Board',
+                      fullScreenGestureEnabled: false,
+                    }}
                   />
                   {/*
                     Back by swiping from the left edge only: on iOS 26 a sideways drag anywhere would
