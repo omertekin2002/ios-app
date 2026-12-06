@@ -3,12 +3,17 @@ import { test } from 'node:test';
 
 import {
   ALERTS_KEY,
+  isAlertOn,
+  isSpotAlertOn,
   readAlerts,
   removeContractAlert,
+  removeSpotAlert,
   saveAlerts,
   setContractAlert,
+  setSpotAlert,
   type AlertState,
   type ContractAlert,
+  type SpotAlert,
 } from './alerts.ts';
 import { CACHE_KEY, type KeyValueStorage } from './cache.ts';
 import { CONTRACT_PINS_KEY } from './contract-pins.ts';
@@ -145,4 +150,90 @@ test('removing an alert drops only that contract\'s', () => {
   assert.deepEqual(removeContractAlert([Z26, EUR], 'USDTRY', 'USDTRYZ2026'), [EUR]);
   assert.deepEqual(removeContractAlert([Z26, EUR], 'USDTRY', 'EURTRYZ2026'), [Z26, EUR]);
   assert.deepEqual(removeContractAlert([], 'USDTRY', 'USDTRYZ2026'), []);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Spot price alerts
+// ---------------------------------------------------------------------------------------------
+
+function spot(market: string, overrides: Partial<SpotAlert> = {}): SpotAlert {
+  return { kind: 'spot-price', market, direction: 'above', threshold: 51, state: null, ...overrides };
+}
+
+const USD_SPOT = spot('USDTRY', { state: { ...STATE, lastValue: 51.2345 } });
+const XAU_SPOT = spot('XAUTRY', { direction: 'below', threshold: 5800 });
+
+test('spot alerts are saved and read back with contract alerts in one entry, in order', async () => {
+  const storage = new MemoryStorage();
+  assert.equal(await saveAlerts(storage, [Z26, USD_SPOT, EUR, XAU_SPOT]), true);
+  assert.deepEqual(await readAlerts(storage), [Z26, USD_SPOT, EUR, XAU_SPOT]);
+  assert.deepEqual(JSON.parse(storage.items.get(ALERTS_KEY) ?? 'null'), { alerts: [Z26, USD_SPOT, EUR, XAU_SPOT] });
+});
+
+test('contract alerts saved before spot alerts existed read unchanged', async () => {
+  const storage = new MemoryStorage();
+  storage.items.set(ALERTS_KEY, JSON.stringify({ alerts: [Z26, EUR] }));
+  assert.deepEqual(await readAlerts(storage), [Z26, EUR]);
+});
+
+test('a spot alert keeps no symbol, and a repeated market spot is read once, the first kept', async () => {
+  const storage = new MemoryStorage();
+  storage.items.set(ALERTS_KEY, JSON.stringify({ alerts: [{ ...USD_SPOT, symbol: 'USDTRYZ2026' }] }));
+  assert.deepEqual(await readAlerts(storage), [USD_SPOT]);
+  await saveAlerts(storage, [USD_SPOT, spot('USDTRY', { threshold: 60 }), XAU_SPOT]);
+  assert.deepEqual(await readAlerts(storage), [USD_SPOT, XAU_SPOT]);
+  // A spot alert and a contract alert on the same market are different alerts.
+  await saveAlerts(storage, [USD_SPOT, Z26]);
+  assert.deepEqual(await readAlerts(storage), [USD_SPOT, Z26]);
+});
+
+test('a wrongly shaped spot alert makes the entry read as no alerts', async () => {
+  const storage = new MemoryStorage();
+  for (const bad of [
+    { ...USD_SPOT, market: '' },
+    { ...USD_SPOT, market: 7 },
+    { ...USD_SPOT, direction: 'up' },
+    { ...USD_SPOT, threshold: null },
+  ]) {
+    const value = JSON.stringify({ alerts: [Z26, bad] });
+    storage.items.set(ALERTS_KEY, value);
+    assert.deepEqual(await readAlerts(storage), [], value);
+  }
+});
+
+test('setting a spot alert adds it last, or replaces the market\'s spot alert in place', () => {
+  const added = setSpotAlert([Z26], { market: 'USDTRY', direction: 'above', threshold: 51 });
+  assert.deepEqual(added, [Z26, spot('USDTRY')]);
+  const withXau = setSpotAlert(added, { market: 'XAUTRY', direction: 'below', threshold: 5800 });
+  assert.deepEqual(withXau, [Z26, spot('USDTRY'), XAU_SPOT]);
+  const replaced = setSpotAlert(withXau, { market: 'USDTRY', direction: 'below', threshold: 50.5 });
+  assert.deepEqual(replaced, [Z26, spot('USDTRY', { direction: 'below', threshold: 50.5 }), XAU_SPOT]);
+  // Never touches the market's contract alerts.
+  assert.deepEqual(replaced.filter((alert) => alert.kind === 'contract-yield'), [Z26]);
+});
+
+test('saving a spot alert\'s same direction and threshold keeps its state; a change starts it again', () => {
+  assert.deepEqual(setSpotAlert([USD_SPOT], { market: 'USDTRY', direction: 'above', threshold: 51 }), [USD_SPOT]);
+  assert.equal(setSpotAlert([USD_SPOT], { market: 'USDTRY', direction: 'above', threshold: 51.5 })[0]?.state, null);
+  assert.equal(setSpotAlert([USD_SPOT], { market: 'USDTRY', direction: 'below', threshold: 51 })[0]?.state, null);
+});
+
+test('an empty market or a threshold that is not a number sets no spot alert', () => {
+  assert.deepEqual(setSpotAlert([USD_SPOT], { market: '', direction: 'above', threshold: 1 }), [USD_SPOT]);
+  assert.deepEqual(setSpotAlert([], { market: 'USDTRY', direction: 'above', threshold: Number.POSITIVE_INFINITY }), []);
+});
+
+test('removing a spot alert drops only that market\'s spot alert', () => {
+  assert.deepEqual(removeSpotAlert([Z26, USD_SPOT, XAU_SPOT], 'USDTRY'), [Z26, XAU_SPOT]);
+  assert.deepEqual(removeSpotAlert([Z26, XAU_SPOT], 'USDTRY'), [Z26, XAU_SPOT]);
+  // Removing a contract alert leaves the market's spot alert.
+  assert.deepEqual(removeContractAlert([Z26, USD_SPOT], 'USDTRY', 'USDTRYZ2026'), [USD_SPOT]);
+});
+
+test('a contract alert and a spot alert are told apart', () => {
+  assert.equal(isAlertOn(Z26, 'USDTRY', 'USDTRYZ2026'), true);
+  assert.equal(isAlertOn(USD_SPOT, 'USDTRY', 'USDTRYZ2026'), false);
+  assert.equal(isSpotAlertOn(USD_SPOT, 'USDTRY'), true);
+  assert.equal(isSpotAlertOn(USD_SPOT, 'EURTRY'), false);
+  assert.equal(isSpotAlertOn(Z26, 'USDTRY'), false);
 });
