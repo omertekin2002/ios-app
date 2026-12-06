@@ -300,6 +300,13 @@ test('a contract that leaves the file keeps its alert; its no-longer-listed scre
   await expect(page.getByTestId('alert-condition')).toHaveText('Above 35.00%');
   await expectStatus(page, ['Above 35.00% since 28 Nov 2026 10:20.', 'Last checked 28 Nov 2026 14:20 at 35.44%.']);
   await expect(page.getByTestId('alert-threshold')).toHaveCount(0);
+  // On a short screen the message and the saved alert scroll, so the whole status can be read.
+  await page.setViewportSize({ width: 390, height: 360 });
+  const scroll = page.getByTestId('contract-not-listed-scroll');
+  expect(await scroll.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  await page.getByTestId('alert-note').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('alert-note')).toBeInViewport();
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId('alert-remove').click();
   await expect(page.getByTestId('alert-section')).toHaveCount(0);
   expect(await storedAlerts(page)).toEqual({ alerts: [] });

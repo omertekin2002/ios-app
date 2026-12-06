@@ -73,19 +73,22 @@ export default function ContractDetailScreen() {
     return (
       <>
         <Stack.Screen options={{ title: 'Contract', headerRight }} />
-        <MarketMessage
-          message={NO_LONGER_LISTED}
-          action="Back to the board"
-          onAction={backToBoard}
-          testID="contract-not-listed"
-          actionTestID="contract-back"
-        />
-        {/* A saved alert stays when its contract leaves the file; it shows here and can be removed. */}
-        {marketKey === '' || symbol === '' ? null : (
-          <View style={styles.unlistedAlert}>
-            <ContractAlertEditor market={marketKey} symbol={symbol} reference={snapshot.generatedAt} editable={false} />
-          </View>
-        )}
+        {/* Scrolls, so a saved alert's status stays readable at the largest text sizes. */}
+        <ScrollView contentContainerStyle={styles.unlisted} testID="contract-not-listed-scroll">
+          <MarketMessage
+            message={NO_LONGER_LISTED}
+            action="Back to the board"
+            onAction={backToBoard}
+            testID="contract-not-listed"
+            actionTestID="contract-back"
+          />
+          {/* A saved alert stays when its contract leaves the file; it shows here and can be removed. */}
+          {marketKey === '' || symbol === '' ? null : (
+            <View style={styles.unlistedAlert}>
+              <ContractAlertEditor market={marketKey} symbol={symbol} reference={snapshot.generatedAt} editable={false} />
+            </View>
+          )}
+        </ScrollView>
       </>
     );
   }
@@ -121,5 +124,7 @@ export default function ContractDetailScreen() {
 
 const styles = StyleSheet.create({
   caption: { fontSize: 12, opacity: 0.6, paddingHorizontal: 20, paddingVertical: 16 },
+  // The message stays centred in the space the alert leaves.
+  unlisted: { flexGrow: 1 },
   unlistedAlert: { paddingBottom: 32 },
 });
