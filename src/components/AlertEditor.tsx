@@ -12,6 +12,8 @@ import {
   DIRECTION_ACCESSIBILITY_LABELS,
   DIRECTION_LABELS,
   parseThreshold,
+  SPOT_DIRECTION_ACCESSIBILITY_LABELS,
+  thresholdExample,
   thresholdInputText,
 } from '../lib/alerts.ts';
 import { numberSeparators } from '../lib/separators.ts';
@@ -21,11 +23,27 @@ import { SegmentedControl } from './SegmentedControl.tsx';
 
 const PLACEHOLDER = '#8E8E93';
 
+/** What the alert is set on: a contract's annual yield, or a market's spot price. */
+export type AlertTarget =
+  | {
+      kind: 'contract';
+      /** The market key, e.g. `USDTRY`. */
+      market: string;
+      /** The contract's published symbol, e.g. `USDTRYZ2026`. */
+      symbol: string;
+    }
+  | {
+      kind: 'spot';
+      /** The market key, e.g. `USDTRY`. */
+      market: string;
+      /** The market's pair, e.g. `USD/TRY` (its key when the file no longer lists it). */
+      pair: string;
+      /** The market's `price_digits`, or `null` when the file no longer lists it. */
+      priceDigits: number | null;
+    };
+
 type Props = {
-  /** The market key, e.g. `USDTRY`. */
-  market: string;
-  /** The contract's published symbol, e.g. `USDTRYZ2026`. */
-  symbol: string;
+  target: AlertTarget;
   /** The current snapshot's `generated_at`: times on its date are written without the date. */
   reference: string;
   /**
@@ -40,16 +58,23 @@ function capitalized(text: string): string {
 }
 
 /**
- * A contract's "Alert" section, below its History chart: an Above/Below control, a threshold field
- * (the decimal keypad, the device's decimal separator) and explicit Save and Remove buttons, then the
- * saved alert's status (what Vade last saw and when) and a fixed note on what it can't see. Invalid
- * input isn't saved; the reason shows under the field. On the "no longer listed" screen it shows only
- * the saved alert, its status and Remove (and nothing when there is no alert).
+ * The "Alert" section of a contract's screen (below its History chart, on the annual yield) or of a
+ * market's spot screen (on the spot price): an Above/Below control, a threshold field (the decimal
+ * keypad, the device's decimal separator) and explicit Save and Remove buttons, then the saved alert's
+ * status (what Vade last saw and when) and a fixed note on what it can't see. Invalid input isn't
+ * saved; the reason shows under the field. On a "no longer listed" screen it shows only the saved
+ * alert, its status and Remove (and nothing when there is no alert).
  */
-export function ContractAlertEditor({ market, symbol, reference, editable = true }: Props) {
+export function AlertEditor({ target, reference, editable = true }: Props) {
   const { colors } = useTheme();
-  const { alertFor, loaded, setAlert, removeAlert } = useAlerts();
-  const alert = alertFor(market, symbol);
+  const { alertFor, spotAlertFor, loaded, setAlert, removeAlert, setSpotAlert, removeSpotAlert } = useAlerts();
+  const { market } = target;
+  const spot = target.kind === 'spot';
+  const alert = spot ? spotAlertFor(market) : alertFor(market, target.symbol);
+  const priceDigits = spot ? target.priceDigits : null;
+  const unit = spot ? 'price' : 'yield';
+  // What the Save and Remove buttons name: "the alert on USDTRYZ2026", "the spot alert on USD/TRY".
+  const named = spot ? `the spot alert on ${target.pair}` : `the alert on ${target.symbol}`;
   const [direction, setDirection] = useState<AlertDirection>(alert?.direction ?? 'above');
   const [text, setText] = useState(alert === null ? '' : thresholdInputText(alert.threshold));
   const [error, setError] = useState<string | null>(null);
@@ -67,25 +92,27 @@ export function ContractAlertEditor({ market, symbol, reference, editable = true
   if (!editable && alert === null) return null;
 
   const save = () => {
-    const parsed = parseThreshold(text);
+    const parsed = parseThreshold(text, numberSeparators(), unit);
     if (!parsed.ok) {
       setError(parsed.reason);
       return;
     }
     setError(null);
-    setAlert({ market, symbol, direction, threshold: parsed.value });
+    if (target.kind === 'spot') setSpotAlert({ market, direction, threshold: parsed.value });
+    else setAlert({ market, symbol: target.symbol, direction, threshold: parsed.value });
   };
 
   const remove = () => {
     setError(null);
-    removeAlert(market, symbol);
+    if (target.kind === 'spot') removeSpotAlert(market);
+    else removeAlert(market, target.symbol);
   };
 
   const removeButton = (
     <Pressable
       onPress={remove}
       accessibilityRole="button"
-      accessibilityLabel={`Remove the alert on ${symbol}`}
+      accessibilityLabel={`Remove ${named}`}
       style={({ pressed }) => [styles.button, { borderColor: colors.border }, pressed && styles.pressed]}
       testID="alert-remove">
       <Text style={[styles.buttonText, { color: NEGATIVE }]}>Remove</Text>
@@ -102,7 +129,7 @@ export function ContractAlertEditor({ market, symbol, reference, editable = true
             selected={direction}
             onSelect={setDirection}
             labels={DIRECTION_LABELS}
-            accessibilityLabels={DIRECTION_ACCESSIBILITY_LABELS}
+            accessibilityLabels={spot ? SPOT_DIRECTION_ACCESSIBILITY_LABELS : DIRECTION_ACCESSIBILITY_LABELS}
             accessibilityLabel="Alert direction"
             testIDPrefix="alert-direction"
           />
@@ -115,17 +142,19 @@ export function ContractAlertEditor({ market, symbol, reference, editable = true
               }}
               keyboardType="decimal-pad"
               inputMode="decimal"
-              placeholder={`e.g. 35${numberSeparators().decimal}5`}
+              placeholder={`e.g. ${thresholdExample(unit)}`}
               placeholderTextColor={PLACEHOLDER}
-              accessibilityLabel="Alert threshold, annual yield in percent"
+              accessibilityLabel={spot ? 'Alert threshold, spot price' : 'Alert threshold, annual yield in percent'}
               autoCorrect={false}
               spellCheck={false}
               style={[styles.input, { color: colors.text }]}
               testID="alert-threshold"
             />
-            <Text style={[styles.unit, { color: colors.text }]} importantForAccessibility="no" aria-hidden>
-              %
-            </Text>
+            {spot ? null : (
+              <Text style={[styles.unit, { color: colors.text }]} importantForAccessibility="no" aria-hidden>
+                %
+              </Text>
+            )}
           </View>
           {error === null ? null : (
             <Text
@@ -141,7 +170,7 @@ export function ContractAlertEditor({ market, symbol, reference, editable = true
             <Pressable
               onPress={save}
               accessibilityRole="button"
-              accessibilityLabel={`Save the alert on ${symbol}`}
+              accessibilityLabel={`Save ${named}`}
               style={({ pressed }) => [styles.button, { backgroundColor: colors.primary, borderColor: colors.primary }, pressed && styles.pressed]}
               testID="alert-save">
               <Text style={[styles.buttonText, styles.primaryText]}>Save</Text>
@@ -153,7 +182,7 @@ export function ContractAlertEditor({ market, symbol, reference, editable = true
         alert !== null && (
           <>
             <Text style={[styles.condition, { color: colors.text }]} testID="alert-condition">
-              {capitalized(conditionText(alert))}
+              {capitalized(conditionText(alert, priceDigits))}
             </Text>
             <View style={styles.buttons}>{removeButton}</View>
           </>
@@ -161,7 +190,7 @@ export function ContractAlertEditor({ market, symbol, reference, editable = true
       )}
       {alert === null ? null : (
         <View accessibilityLiveRegion="polite" aria-live="polite" testID="alert-status">
-          {alertStatusLines(alert, reference).map((line) => (
+          {alertStatusLines(alert, reference, priceDigits).map((line) => (
             <Text key={line} style={[styles.status, { color: colors.text }]} testID="alert-status-line">
               {line}
             </Text>

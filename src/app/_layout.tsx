@@ -30,7 +30,7 @@ export default function RootLayout() {
           <PinsProvider>
             {/* The pinned contracts, shared by the board and contract details; reading them downloads nothing. */}
             <ContractPinsProvider>
-              {/* The contract alerts, checked against every snapshot MarketProvider delivers; they fetch nothing. */}
+              {/* The contract and spot alerts, checked against every snapshot MarketProvider delivers; they fetch nothing. */}
               <AlertsProvider>
                 {/* Each market's history archive, loaded when one of its contracts first opens (never by the board). */}
                 <ContractHistoryProvider>
@@ -55,6 +55,11 @@ export default function RootLayout() {
                       Back by swiping from the left edge only: on iOS 26 a sideways drag anywhere would
                       also go back, and a drag along the price chart reads it instead.
                     */}
+                    {/* A market's spot price and its spot alert, opened from the board. */}
+                    <Stack.Screen
+                      name="spot/[market]"
+                      options={{ title: 'Spot', headerLargeTitle: false, headerBackTitle: 'Board' }}
+                    />
                     <Stack.Screen
                       name="fund/[code]"
                       options={{

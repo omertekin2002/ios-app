@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ContractAlertEditor } from '../../../components/ContractAlertEditor.tsx';
+import { AlertEditor } from '../../../components/AlertEditor.tsx';
 import { ContractHistory } from '../../../components/ContractHistory.tsx';
 import { DetailRow } from '../../../components/DetailRow.tsx';
 import { FreshnessBanner } from '../../../components/FreshnessBanner.tsx';
@@ -85,7 +85,11 @@ export default function ContractDetailScreen() {
           {/* A saved alert stays when its contract leaves the file; it shows here and can be removed. */}
           {marketKey === '' || symbol === '' ? null : (
             <View style={styles.unlistedAlert}>
-              <ContractAlertEditor market={marketKey} symbol={symbol} reference={snapshot.generatedAt} editable={false} />
+              <AlertEditor
+                target={{ kind: 'contract', market: marketKey, symbol }}
+                reference={snapshot.generatedAt}
+                editable={false}
+              />
             </View>
           )}
         </ScrollView>
@@ -106,7 +110,7 @@ export default function ContractDetailScreen() {
       <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
       <ContractHistory market={market.key} symbol={contract.symbol} />
       {/* Below the History chart, outside its touch area. */}
-      <ContractAlertEditor market={market.key} symbol={contract.symbol} reference={snapshot.generatedAt} />
+      <AlertEditor target={{ kind: 'contract', market: market.key, symbol: contract.symbol }} reference={snapshot.generatedAt} />
       {contractDetailGroups(contract, market).map((group) => (
         <View key={group.key} testID={`detail-group-${group.key}`}>
           <SectionHeader title={group.heading} spaced testID={`detail-heading-${group.key}`} />
