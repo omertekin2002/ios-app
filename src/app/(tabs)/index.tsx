@@ -19,7 +19,7 @@ import { useCurvePreference } from '../../hooks/useCurvePreference.ts';
 import { useMarket } from '../../hooks/useMarket.tsx';
 import { useMarketPreference } from '../../hooks/useMarketPreference.ts';
 import { useContractPins } from '../../hooks/usePins.tsx';
-import { triggeredAlertRowsOf } from '../../lib/alerts.ts';
+import { spotAlertButtonOf, triggeredAlertRowsOf } from '../../lib/alerts.ts';
 import { CONTRACTS_HEADER, pinnedContractRowsOf } from '../../lib/contract-pins.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { marketTabsOf, selectedMarketOf } from '../../lib/market-select.ts';
@@ -33,7 +33,7 @@ export default function FuturesBoardScreen() {
   const { curve, loaded: curvePreferenceLoaded, select: selectCurve } = useCurvePreference(CURVE_PREFERENCE_KEY);
   const preferenceLoaded = marketPreferenceLoaded && curvePreferenceLoaded;
   const { pinnedContracts } = useContractPins();
-  const { alerts } = useAlerts();
+  const { alerts, spotAlertFor } = useAlerts();
   const [pulling, setPulling] = useState(false);
 
   const onPull = useCallback(() => {
@@ -44,6 +44,10 @@ export default function FuturesBoardScreen() {
   const openContract = useCallback(
     (marketKey: string, symbol: string) =>
       router.push({ pathname: '/contract/[market]/[symbol]', params: { market: marketKey, symbol } }),
+    [router],
+  );
+  const openSpot = useCallback(
+    (marketKey: string) => router.push({ pathname: '/spot/[market]', params: { market: marketKey } }),
     [router],
   );
 
@@ -87,8 +91,11 @@ export default function FuturesBoardScreen() {
         <>
           <MarketSwitcher tabs={marketTabsOf(snapshot, preferredKey)} onSelect={select} />
           <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
-          <TriggeredAlerts rows={alertRows} onPress={openContract} />
-          <SpotHeader market={market} />
+          <TriggeredAlerts rows={alertRows} onPressContract={openContract} onPressSpot={openSpot} />
+          <SpotHeader
+            market={market}
+            alertButton={{ ...spotAlertButtonOf(market, spotAlertFor(market.key)), onPress: () => openSpot(market.key) }}
+          />
           <CurveSwitcher curve={curve} onSelect={selectCurve} />
           {/* Switching curve mounts the other chart, so its selection starts cleared. */}
           {curve === 'price' ? (

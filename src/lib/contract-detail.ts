@@ -18,6 +18,9 @@ import {
 /** Shown when a detail link names a contract the current file does not list. */
 export const NO_LONGER_LISTED = 'This contract is no longer listed.';
 
+/** Shown when a spot screen's link names a market the current file does not list. */
+export const MARKET_NO_LONGER_LISTED = 'This market is no longer listed.';
+
 export type ContractMatch = { market: Market; contract: Contract };
 
 /**

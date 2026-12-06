@@ -1,6 +1,6 @@
 /**
- * The annual-yield alerts on futures contracts, read from and saved to AsyncStorage and checked
- * against every market snapshot the app loads, shared by every screen.
+ * The alerts on futures contracts' annual yields and markets' spot prices, read from and saved to
+ * AsyncStorage and checked against every market snapshot the app loads, shared by every screen.
  *
  * `AlertsProvider` holds them once, in the root layout under `MarketProvider`: each snapshot
  * `MarketProvider` delivers (the saved copy at launch, a background refresh, pull to refresh, the
@@ -18,22 +18,28 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import {
   isAlertOn,
+  isSpotAlertOn,
   readAlerts,
   removeContractAlert,
+  removeSpotAlert,
   saveAlerts,
   setContractAlert,
+  setSpotAlert,
+  type Alert,
   type AlertSetting,
   type ContractAlert,
+  type SpotAlert,
+  type SpotAlertSetting,
 } from '../data/market/alerts.ts';
 import type { MarketSnapshot } from '../data/market/schema.ts';
 import { evaluateAlerts } from '../lib/alerts.ts';
 import { useMarket } from './useMarket.tsx';
 
-type Edit = (alerts: readonly ContractAlert[]) => readonly ContractAlert[];
+type Edit = (alerts: readonly Alert[]) => readonly Alert[];
 
 export type UseAlerts = {
-  /** Every saved alert, oldest first, with what Vade last saw for it. */
-  alerts: readonly ContractAlert[];
+  /** Every saved alert of both kinds, oldest first, with what Vade last saw for it. */
+  alerts: readonly Alert[];
   /** The saved alerts have been read (whether or not there were any). */
   loaded: boolean;
   /** The alert on `market` + `symbol`, or `null`. */
@@ -42,13 +48,19 @@ export type UseAlerts = {
   setAlert: (setting: AlertSetting) => void;
   /** Removes the alert on `market` + `symbol`, if any. */
   removeAlert: (market: string, symbol: string) => void;
+  /** The spot alert on `market`, or `null`. */
+  spotAlertFor: (market: string) => SpotAlert | null;
+  /** Saves the spot alert on its market (replacing one there) and checks it against the loaded snapshot. */
+  setSpotAlert: (setting: SpotAlertSetting) => void;
+  /** Removes the spot alert on `market`, if any. */
+  removeSpotAlert: (market: string) => void;
 };
 
 function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
-  const [alerts, setAlerts] = useState<readonly ContractAlert[]>([]);
+  const [alerts, setAlerts] = useState<readonly Alert[]>([]);
   const [loaded, setLoaded] = useState(false);
   // The latest alerts, so an edit saves what it shows without a side effect inside a state updater.
-  const current = useRef<readonly ContractAlert[]>([]);
+  const current = useRef<readonly Alert[]>([]);
   // Edits made before the saved alerts were read; replayed on top of them once they are.
   const pending = useRef<Edit[] | null>([]);
   // The snapshot to check against: the latest one delivered.
@@ -57,7 +69,7 @@ function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
   // One write at a time; each saves the alerts as they are when it runs, so the last one is the latest.
   const writes = useRef<Promise<unknown>>(Promise.resolve());
 
-  const show = useCallback((next: readonly ContractAlert[]) => {
+  const show = useCallback((next: readonly Alert[]) => {
     current.current = next;
     setAlerts(next);
   }, []);
@@ -67,7 +79,7 @@ function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
     writes.current = writes.current.then(() => saveAlerts(AsyncStorage, current.current));
   }, []);
 
-  const checked = useCallback((list: readonly ContractAlert[]) => {
+  const checked = useCallback((list: readonly Alert[]) => {
     const snap = latest.current;
     return snap === null ? list : evaluateAlerts(list, snap);
   }, []);
@@ -78,7 +90,7 @@ function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
       if (!mounted) return;
       const early = pending.current ?? [];
       pending.current = null;
-      const edited = early.reduce<readonly ContractAlert[]>((list, edit) => edit(list), stored);
+      const edited = early.reduce<readonly Alert[]>((list, edit) => edit(list), stored);
       const next = checked(edited);
       show(next);
       setLoaded(true);
@@ -117,13 +129,29 @@ function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
     [edit],
   );
   const alertFor = useCallback(
-    (market: string, symbol: string) => alerts.find((alert) => isAlertOn(alert, market, symbol)) ?? null,
+    (market: string, symbol: string) =>
+      alerts.find((alert): alert is ContractAlert => isAlertOn(alert, market, symbol)) ?? null,
+    [alerts],
+  );
+  const setSpot = useCallback((setting: SpotAlertSetting) => edit((list) => setSpotAlert(list, setting)), [edit]);
+  const removeSpot = useCallback((market: string) => edit((list) => removeSpotAlert(list, market)), [edit]);
+  const spotAlertFor = useCallback(
+    (market: string) => alerts.find((alert): alert is SpotAlert => isSpotAlertOn(alert, market)) ?? null,
     [alerts],
   );
 
   return useMemo(
-    () => ({ alerts, loaded, alertFor, setAlert, removeAlert }),
-    [alerts, loaded, alertFor, setAlert, removeAlert],
+    () => ({
+      alerts,
+      loaded,
+      alertFor,
+      setAlert,
+      removeAlert,
+      spotAlertFor,
+      setSpotAlert: setSpot,
+      removeSpotAlert: removeSpot,
+    }),
+    [alerts, loaded, alertFor, setAlert, removeAlert, spotAlertFor, setSpot, removeSpot],
   );
 }
 
