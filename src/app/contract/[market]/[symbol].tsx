@@ -7,6 +7,8 @@ import { FreshnessBanner } from '../../../components/FreshnessBanner.tsx';
 import { MarketError, MarketLoading, MarketMessage } from '../../../components/MarketStatus.tsx';
 import { PinButton } from '../../../components/PinButton.tsx';
 import { SectionHeader } from '../../../components/SectionHeader.tsx';
+import { YieldHistory } from '../../../components/YieldHistory.tsx';
+import { useRefreshContractHistory } from '../../../hooks/useContractHistory.tsx';
 import { useMarket } from '../../../hooks/useMarket.tsx';
 import { useContractPins } from '../../../hooks/usePins.tsx';
 import {
@@ -29,12 +31,16 @@ export default function ContractDetailScreen() {
   const params = useLocalSearchParams<{ market: string; symbol: string }>();
   const { view, refresh, now } = useMarket();
   const { isPinned, togglePin } = useContractPins();
+  const refreshHistory = useRefreshContractHistory();
   const [pulling, setPulling] = useState(false);
+  const marketKey = param(params.market);
+  const symbol = param(params.symbol);
 
+  // Pull to refresh also refreshes the market's history archive (its section has already loaded it).
   const onPull = useCallback(() => {
     setPulling(true);
-    void refresh().then(() => setPulling(false));
-  }, [refresh]);
+    void Promise.all([refresh(), refreshHistory(marketKey)]).then(() => setPulling(false));
+  }, [refresh, refreshHistory, marketKey]);
 
   const backToBoard = useCallback(() => {
     if (router.canGoBack()) router.back();
@@ -48,8 +54,6 @@ export default function ContractDetailScreen() {
   }
 
   const { snapshot } = view;
-  const marketKey = param(params.market);
-  const symbol = param(params.symbol);
   // Also on the "no longer listed" state, so a pin whose contract dropped out of the file can be removed.
   const headerRight =
     marketKey === '' || symbol === ''
@@ -87,9 +91,10 @@ export default function ContractDetailScreen() {
       testID="contract-detail">
       <Stack.Screen options={{ title: contractDetailTitle(contract, market), headerRight }} />
       <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
-      {contractDetailGroups(contract, market).map((group, index) => (
+      <YieldHistory market={market.key} symbol={contract.symbol} />
+      {contractDetailGroups(contract, market).map((group) => (
         <View key={group.key} testID={`detail-group-${group.key}`}>
-          <SectionHeader title={group.heading} spaced={index > 0} testID={`detail-heading-${group.key}`} />
+          <SectionHeader title={group.heading} spaced testID={`detail-heading-${group.key}`} />
           {group.rows.map((row) => (
             <DetailRow key={row.key} row={row} />
           ))}
