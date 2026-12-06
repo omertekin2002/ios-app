@@ -505,3 +505,22 @@ test('the spot screen says when the spot was published', () => {
   assert.equal(spotUpdatedText(FIXTURE.markets.USDTRY!), 'Updated 2026-12-01 18:00 (UTC+03:00).');
   assert.equal(spotUpdatedText({ spot: { last: 1, changePercent: null, updatedAt: null } }), 'Update time not published.');
 });
+
+test('a side change whose published time does not run forward records the new side without an interval', () => {
+  // A newer file can quote an older spot bar (aligned to the last futures trade) than the one before it.
+  const latest = evaluateAlert(spot('USDTRY', { threshold: 50.84 }), snapshotWithSpot(T2, { USDTRY: { last: 50.85399, updatedAt: '2026-12-02T07:30:00+03:00' } }));
+  assert.equal(latest.state?.side, 'past');
+  const aligned = evaluateAlert(latest, snapshotWithSpot(T3, { USDTRY: { last: 50.83667, updatedAt: '2026-12-01T18:00:00+03:00' } }));
+  assert.deepEqual(aligned.state, {
+    side: 'notPast',
+    sinceAt: '2026-12-01T18:00:00+03:00',
+    lastCheckedAt: '2026-12-01T18:00:00+03:00',
+    lastValue: 50.83667,
+    snapshotAt: T3,
+  });
+  assert.deepEqual(alertStatusLines(aligned, T3, 4), ['Not above 50.8400 since 1 Dec 2026 18:00.', 'Last checked 1 Dec 2026 18:00 at 50.8367.']);
+  // The same published time on the other side: no interval either.
+  const sameTime = evaluateAlert(latest, snapshotWithSpot(T3, { USDTRY: { last: 50.8, updatedAt: '2026-12-02T07:30:00+03:00' } }));
+  assert.equal(sameTime.state?.previousSideSince, undefined);
+  assert.equal(sameTime.state?.side, 'notPast');
+});

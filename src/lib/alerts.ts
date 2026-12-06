@@ -245,7 +245,8 @@ function observedValueOf(alert: Alert, snapshot: MarketSnapshot): { value: numbe
  * `alert` checked against `snapshot`. The same object comes back when nothing changes: a contract or
  * market the snapshot doesn't list, a `null` (or non-finite) value, a snapshot not newer than the
  * last one that changed the state (by `generated_at`), or the same value at the same time on the same
- * side.
+ * side. A side change is recorded with both ends only when the new value's time is after the last
+ * one read; otherwise only the new side is.
  */
 export function evaluateAlert<A extends Alert>(alert: A, snapshot: MarketSnapshot): A {
   const observed = observedValueOf(alert, snapshot);
@@ -262,7 +263,7 @@ export function evaluateAlert<A extends Alert>(alert: A, snapshot: MarketSnapsho
   } else if (previous.side === side) {
     if (previous.lastCheckedAt === at && previous.lastValue === value) return alert;
     state = { ...previous, lastCheckedAt: at, lastValue: value, snapshotAt: snapshot.generatedAt };
-  } else {
+  } else if (Date.parse(at) > Date.parse(previous.lastCheckedAt)) {
     state = {
       side,
       sinceAt: at,
@@ -272,6 +273,11 @@ export function evaluateAlert<A extends Alert>(alert: A, snapshot: MarketSnapsho
       lastValue: value,
       snapshotAt: snapshot.generatedAt,
     };
+  } else {
+    // A newer file whose value is published at the same or an earlier time than the last one read
+    // (e.g. a spot quote aligned to an earlier bar): the new side is recorded as published, without
+    // a side change between two times that don't run forward.
+    state = { side, sinceAt: at, lastCheckedAt: at, lastValue: value, snapshotAt: snapshot.generatedAt };
   }
   return { ...alert, state };
 }
