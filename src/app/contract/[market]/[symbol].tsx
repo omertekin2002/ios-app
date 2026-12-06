@@ -2,12 +2,12 @@ import { Stack, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { ContractHistory } from '../../../components/ContractHistory.tsx';
 import { DetailRow } from '../../../components/DetailRow.tsx';
 import { FreshnessBanner } from '../../../components/FreshnessBanner.tsx';
 import { MarketError, MarketLoading, MarketMessage } from '../../../components/MarketStatus.tsx';
 import { PinButton } from '../../../components/PinButton.tsx';
 import { SectionHeader } from '../../../components/SectionHeader.tsx';
-import { YieldHistory } from '../../../components/YieldHistory.tsx';
 import { useRefreshContractHistory } from '../../../hooks/useContractHistory.tsx';
 import { useMarket } from '../../../hooks/useMarket.tsx';
 import { useContractPins } from '../../../hooks/usePins.tsx';
@@ -91,7 +91,7 @@ export default function ContractDetailScreen() {
       testID="contract-detail">
       <Stack.Screen options={{ title: contractDetailTitle(contract, market), headerRight }} />
       <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
-      <YieldHistory market={market.key} symbol={contract.symbol} />
+      <ContractHistory market={market.key} symbol={contract.symbol} />
       {contractDetailGroups(contract, market).map((group) => (
         <View key={group.key} testID={`detail-group-${group.key}`}>
           <SectionHeader title={group.heading} spaced testID={`detail-heading-${group.key}`} />

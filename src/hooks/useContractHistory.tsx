@@ -99,7 +99,7 @@ export function useContractHistory(market: string): UseContractHistory {
 
 /**
  * Refreshes a market's archive without starting it, for the detail screen's pull to refresh (its
- * "Yield history" section has already started it). Must be called under {@link ContractHistoryProvider}.
+ * "History" section has already started it). Must be called under {@link ContractHistoryProvider}.
  */
 export function useRefreshContractHistory(): (market: string) => Promise<void> {
   const context = useContext(ContractHistoryContext);

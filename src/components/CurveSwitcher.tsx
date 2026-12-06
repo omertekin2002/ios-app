@@ -4,19 +4,34 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { CURVE_KINDS, type CurveKind } from '../data/market/curve-preference.ts';
 
 const LABELS: Record<CurveKind, string> = { yield: 'Yield', price: 'Price' };
-const ACCESSIBILITY_LABELS: Record<CurveKind, string> = { yield: 'Yield curve', price: 'Price curve' };
+const BOARD_ACCESSIBILITY_LABELS: Readonly<Record<CurveKind, string>> = { yield: 'Yield curve', price: 'Price curve' };
 
-type Props = { curve: CurveKind; onSelect: (curve: CurveKind) => void };
+type Props = {
+  curve: CurveKind;
+  onSelect: (curve: CurveKind) => void;
+  /** What VoiceOver calls each segment; the board's "Yield curve" and "Price curve" by default. */
+  accessibilityLabels?: Readonly<Record<CurveKind, string>>;
+  /** Prefix of the test IDs (`<prefix>-switcher`, `<prefix>-tab-yield`, `<prefix>-tab-price`); `curve` on the board. */
+  testIDPrefix?: string;
+};
 
-/** Two segments above the board's chart: the implied annual yield curve or the futures price curve. */
-export function CurveSwitcher({ curve, onSelect }: Props) {
+/**
+ * Two segments, Yield and Price: above the board's chart (the implied annual yield curve or the
+ * futures price curve), and under a contract's "History" heading (its archived yield or price).
+ */
+export function CurveSwitcher({
+  curve,
+  onSelect,
+  accessibilityLabels = BOARD_ACCESSIBILITY_LABELS,
+  testIDPrefix = 'curve',
+}: Props) {
   const { colors } = useTheme();
   return (
     <View
       style={[styles.track, { backgroundColor: colors.border }]}
       accessibilityRole="tablist"
       accessibilityLabel="Chart"
-      testID="curve-switcher">
+      testID={`${testIDPrefix}-switcher`}>
       {CURVE_KINDS.map((kind) => {
         const selected = kind === curve;
         return (
@@ -26,7 +41,7 @@ export function CurveSwitcher({ curve, onSelect }: Props) {
               if (!selected) onSelect(kind);
             }}
             accessibilityRole="tab"
-            accessibilityLabel={ACCESSIBILITY_LABELS[kind]}
+            accessibilityLabel={accessibilityLabels[kind]}
             accessibilityState={{ selected }}
             // react-native-web reads aria-* rather than accessibilityState; native reads both the same way.
             aria-selected={selected}
@@ -35,7 +50,7 @@ export function CurveSwitcher({ curve, onSelect }: Props) {
               selected && { backgroundColor: colors.primary },
               pressed && !selected && styles.pressed,
             ]}
-            testID={`curve-tab-${kind}`}>
+            testID={`${testIDPrefix}-tab-${kind}`}>
             <Text style={[styles.label, { color: selected ? '#FFFFFF' : colors.text }]}>{LABELS[kind]}</Text>
           </Pressable>
         );
