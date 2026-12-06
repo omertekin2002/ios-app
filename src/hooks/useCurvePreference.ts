@@ -1,5 +1,6 @@
 /**
- * Which curve the board draws (yield or price), read from and saved to AsyncStorage.
+ * Which curve a Yield/Price switch shows (the board's, or a contract's history chart's), read from and
+ * saved to AsyncStorage under that switch's own key.
  *
  * The rules live in `data/market/curve-preference.ts` (reading never throws, anything unusable reads
  * as the yield curve); this hook only wires them to AsyncStorage.
@@ -13,6 +14,7 @@ import {
   readPreferredCurve,
   savePreferredCurve,
   type CurveKind,
+  type CurvePreferenceKey,
 } from '../data/market/curve-preference.ts';
 
 export type UseCurvePreference = {
@@ -24,13 +26,13 @@ export type UseCurvePreference = {
   select: (curve: CurveKind) => void;
 };
 
-export function useCurvePreference(): UseCurvePreference {
+export function useCurvePreference(key: CurvePreferenceKey): UseCurvePreference {
   const [chosen, setChosen] = useState<CurveKind | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let mounted = true;
-    void readPreferredCurve(AsyncStorage).then((stored) => {
+    void readPreferredCurve(AsyncStorage, key).then((stored) => {
       if (!mounted) return;
       // A choice made while the read was pending wins over the stored one.
       setChosen((current) => current ?? stored);
@@ -39,12 +41,15 @@ export function useCurvePreference(): UseCurvePreference {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [key]);
 
-  const select = useCallback((curve: CurveKind) => {
-    setChosen(curve);
-    void savePreferredCurve(AsyncStorage, curve);
-  }, []);
+  const select = useCallback(
+    (curve: CurveKind) => {
+      setChosen(curve);
+      void savePreferredCurve(AsyncStorage, key, curve);
+    },
+    [key],
+  );
 
   return { curve: chosen ?? DEFAULT_CURVE, loaded, select };
 }

@@ -12,6 +12,7 @@ import { PriceCurve } from '../../components/PriceCurve.tsx';
 import { SectionHeader } from '../../components/SectionHeader.tsx';
 import { SpotHeader } from '../../components/SpotHeader.tsx';
 import { YieldCurve } from '../../components/YieldCurve.tsx';
+import { CURVE_PREFERENCE_KEY } from '../../data/market/curve-preference.ts';
 import { useCurvePreference } from '../../hooks/useCurvePreference.ts';
 import { useMarket } from '../../hooks/useMarket.tsx';
 import { useMarketPreference } from '../../hooks/useMarketPreference.ts';
@@ -26,7 +27,7 @@ export default function FuturesBoardScreen() {
   const router = useRouter();
   const { view, refresh, now } = useMarket();
   const { preferredKey, loaded: marketPreferenceLoaded, select } = useMarketPreference();
-  const { curve, loaded: curvePreferenceLoaded, select: selectCurve } = useCurvePreference();
+  const { curve, loaded: curvePreferenceLoaded, select: selectCurve } = useCurvePreference(CURVE_PREFERENCE_KEY);
   const preferenceLoaded = marketPreferenceLoaded && curvePreferenceLoaded;
   const { pinnedContracts } = useContractPins();
   const [pulling, setPulling] = useState(false);
