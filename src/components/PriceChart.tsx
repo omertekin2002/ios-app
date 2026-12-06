@@ -1,7 +1,6 @@
 import { useTheme } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
 import type { PricePoint } from '../data/funds/schema.ts';
 import { chartAdjustableProps, useChartTouch } from '../hooks/useChartTouch.ts';
@@ -18,6 +17,7 @@ import {
   widestPriceLabel,
 } from '../lib/price-chart.ts';
 import { chartLeftPadding, readoutLinesOf, readoutMinHeight, type ChartLabels } from '../lib/text-scale.ts';
+import { LineChartSvg } from './LineChartSvg.tsx';
 
 /** Height of the chart itself, at every text size; the width follows the screen. */
 const CHART_HEIGHT = 160;
@@ -148,80 +148,14 @@ export function PriceChart({ series, fundCode }: Props) {
       </View>
       <View style={styles.chart} onLayout={onLayout} {...adjustable} testID="price-chart">
         {width > 0 ? (
-          <Svg width={width} height={CHART_HEIGHT} testID="price-chart-svg">
-            {layout.yTicks.map((tick) => (
-              <Line
-                key={`grid-${tick.value}`}
-                x1={layout.plot.left}
-                x2={layout.plot.left + layout.plot.width}
-                y1={tick.position}
-                y2={tick.position}
-                stroke={colors.border}
-                strokeWidth={1}
-              />
-            ))}
-            {selected !== null ? (
-              <Line
-                x1={selected.x}
-                x2={selected.x}
-                y1={layout.plot.top}
-                y2={layout.plot.top + layout.plot.height}
-                stroke={colors.text}
-                strokeOpacity={0.35}
-                strokeWidth={1}
-                testID="price-chart-guide"
-              />
-            ) : null}
-            <Path
-              d={layout.path}
-              fill="none"
-              stroke={colors.primary}
-              strokeWidth={2}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              testID="price-chart-line"
-            />
-            {layout.isolated.map((point) => (
-              <Circle key={point.index} cx={point.x} cy={point.y} r={2.5} fill={colors.primary} />
-            ))}
-            {selected !== null ? (
-              <Circle
-                cx={selected.x}
-                cy={selected.y}
-                r={6}
-                fill={colors.primary}
-                stroke={colors.background}
-                strokeWidth={2}
-                testID="price-chart-selected"
-              />
-            ) : null}
-            {layout.yLabels.map((label) => (
-              <SvgText
-                key={`y-${label.value}`}
-                x={layout.plot.left - 8}
-                y={label.y + labels.size * 0.35}
-                fontSize={labels.size}
-                fill={colors.text}
-                fillOpacity={0.7}
-                textAnchor="end"
-                testID="price-chart-y-label">
-                {label.text}
-              </SvgText>
-            ))}
-            {layout.xLabels.map((label, i) => (
-              <SvgText
-                key={`x-${label.date}`}
-                x={label.x}
-                y={CHART_HEIGHT - 6}
-                fontSize={labels.size}
-                fill={colors.text}
-                fillOpacity={0.7}
-                textAnchor={layout.xLabels.length === 1 ? 'middle' : i === 0 ? 'start' : 'end'}
-                testID="price-chart-x-label">
-                {label.text}
-              </SvgText>
-            ))}
-          </Svg>
+          <LineChartSvg
+            layout={layout}
+            width={width}
+            height={CHART_HEIGHT}
+            labels={labels}
+            selected={selected}
+            testIDPrefix="price-chart"
+          />
         ) : null}
         {/* Takes every touch on the chart, so locations are always relative to the chart's box. */}
         <View style={StyleSheet.absoluteFill} {...touchHandlers} testID="price-chart-touch" />
