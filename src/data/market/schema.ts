@@ -221,7 +221,13 @@ function readContract(value: unknown, path: string): Contract {
   };
 }
 
-function readMarket(expectedKey: string, value: unknown, path: string): Market {
+/**
+ * Reads one market object (`markets.<key>` in `market.json`, or an archived day's `market` in the
+ * history file), checking that its `key` is `expectedKey`.
+ *
+ * @throws {InvalidMarketDataError} when a field the app uses has the wrong shape; `path` names it.
+ */
+export function readMarket(expectedKey: string, value: unknown, path: string): Market {
   const market = object(value, path);
   const key = string(market, 'key', path);
   if (key !== expectedKey) {

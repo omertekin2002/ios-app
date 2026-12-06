@@ -3,6 +3,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 
+import { ContractHistoryProvider } from '../hooks/useContractHistory.tsx';
 import { FundsProvider } from '../hooks/useFunds.tsx';
 import { MarketProvider } from '../hooks/useMarket.tsx';
 import { ContractPinsProvider, PinsProvider } from '../hooks/usePins.tsx';
@@ -28,27 +29,30 @@ export default function RootLayout() {
           <PinsProvider>
             {/* The pinned contracts, shared by the board and contract details; reading them downloads nothing. */}
             <ContractPinsProvider>
-              <Stack>
-                {/* The Futures and Funds tabs; each tab draws its own header. */}
-                <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Vade' }} />
-                <Stack.Screen
-                  name="contract/[market]/[symbol]"
-                  options={{ title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' }}
-                />
-                {/*
-                  Back by swiping from the left edge only: on iOS 26 a sideways drag anywhere would
-                  also go back, and a drag along the price chart reads it instead.
-                */}
-                <Stack.Screen
-                  name="fund/[code]"
-                  options={{
-                    title: 'Fund',
-                    headerLargeTitle: false,
-                    headerBackTitle: 'Funds',
-                    fullScreenGestureEnabled: false,
-                  }}
-                />
-              </Stack>
+              {/* Each market's history archive, loaded when one of its contracts first opens (never by the board). */}
+              <ContractHistoryProvider>
+                <Stack>
+                  {/* The Futures and Funds tabs; each tab draws its own header. */}
+                  <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Vade' }} />
+                  <Stack.Screen
+                    name="contract/[market]/[symbol]"
+                    options={{ title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' }}
+                  />
+                  {/*
+                    Back by swiping from the left edge only: on iOS 26 a sideways drag anywhere would
+                    also go back, and a drag along the price chart reads it instead.
+                  */}
+                  <Stack.Screen
+                    name="fund/[code]"
+                    options={{
+                      title: 'Fund',
+                      headerLargeTitle: false,
+                      headerBackTitle: 'Funds',
+                      fullScreenGestureEnabled: false,
+                    }}
+                  />
+                </Stack>
+              </ContractHistoryProvider>
             </ContractPinsProvider>
           </PinsProvider>
         </FundsProvider>
