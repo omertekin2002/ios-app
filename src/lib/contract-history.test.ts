@@ -7,15 +7,20 @@ import { parseMarketHistory, type MarketHistory } from '../data/market/history.t
 import {
   contractHistorySeries,
   hasEnoughCloses,
+  HISTORY_READOUT_HINT,
   HISTORY_SAVED_COPY,
+  HISTORY_STEP_HINT,
   historiesReducer,
+  historyReadoutOf,
   historyViewOf,
+  selectableCloses,
   widestYieldLabel,
   yieldHistoryAccessibilityLabel,
   yieldHistoryCaption,
   yieldHistoryLayout,
   type ContractHistorySeries,
 } from './contract-history.ts';
+import { keyAfterAction, nearestPointAt } from './chart-touch.ts';
 import { initialLoadState } from './load-state.ts';
 import { DEFAULT_SEPARATORS, setNumberSeparators } from './separators.ts';
 
@@ -179,6 +184,73 @@ test('the spoken summary writes both years across a new year, and handles flat, 
     'Annual yield at 1 close, 1 Dec 2026: 31.76%',
   );
   assert.equal(yieldHistoryAccessibilityLabel({ points: [], leftOut: 0 }), 'Annual yield: no archived closes.');
+});
+
+// --- read-out (touch and VoiceOver) ---
+
+test('the read-out is the close\'s session date and its published annual yield, written as the board writes yields', () => {
+  const readout = historyReadoutOf({ date: '2026-12-04', price: 35.43543236628539 });
+  assert.equal(readout.text, '4 Dec 2026 · 35.44%');
+  assert.equal(readout.accessibilityLabel, 'Annual yield on 4 Dec 2026: 35.44%');
+  assert.equal(historyReadoutOf({ date: '2026-01-02', price: -1.5 }).text, '2 Jan 2026 · -1.50%');
+  assert.equal(HISTORY_READOUT_HINT, 'Tap the chart to read a close');
+  assert.equal(HISTORY_STEP_HINT, 'Swipe up or down to read each close');
+});
+
+test('the read-out uses the device’s separators', () => {
+  setNumberSeparators(TR);
+  try {
+    const readout = historyReadoutOf({ date: '2026-12-01', price: 35.43543236628539 });
+    assert.equal(readout.text, '1 Dec 2026 · 35,44%');
+    assert.equal(readout.accessibilityLabel, 'Annual yield on 1 Dec 2026: 35,44%');
+  } finally {
+    setNumberSeparators(DEFAULT_SEPARATORS);
+  }
+});
+
+test('every drawn close reads its own archived yield, never a recalculated one', () => {
+  const series = contractHistorySeries(history(), 'USDTRYZ2026');
+  const layout = yieldHistoryLayout(series, BOX);
+  assert.deepEqual(
+    layout.points.map((point) => historyReadoutOf(point).text),
+    [
+      '12 Nov 2026 · 34.12%',
+      '13 Nov 2026 · 32.16%',
+      '16 Nov 2026 · 33.92%',
+      '17 Nov 2026 · 33.56%',
+      '18 Nov 2026 · 34.87%',
+      '1 Dec 2026 · 35.44%',
+    ],
+  );
+  // The closes captured after midnight (10 and 11 Nov) are not selectable either.
+  assert.deepEqual(selectableCloses(layout), series.points.map((point) => point.date));
+});
+
+test('a tap or swipe selects published closes only: a null yield is skipped and the ends clamp', () => {
+  const series = contractHistorySeries(history(), 'USDTRYK2027');
+  const layout = yieldHistoryLayout(series, BOX);
+  const keys = selectableCloses(layout);
+  assert.deepEqual(keys, ['2026-11-12', '2026-11-13', '2026-11-16', '2026-11-18', '2026-12-01']);
+  assert.ok(!keys.includes('2026-11-17'));
+
+  // A touch exactly where the null close would be picks a published neighbour (the earlier on a tie).
+  const [, , before, after] = layout.points;
+  const gapX = (before!.x + after!.x) / 2;
+  assert.equal(nearestPointAt(layout, gapX)?.date, '2026-11-16');
+  assert.equal(nearestPointAt(layout, gapX + 1)?.date, '2026-11-18');
+  // Left or right of the plot: the first or last close.
+  assert.equal(nearestPointAt(layout, 0)?.date, '2026-11-12');
+  assert.equal(nearestPointAt(layout, BOX.width)?.date, '2026-12-01');
+
+  // VoiceOver: the first increment starts at the first close, the first decrement at the last.
+  assert.equal(keyAfterAction('increment', keys, null), '2026-11-12');
+  assert.equal(keyAfterAction('decrement', keys, null), '2026-12-01');
+  // Stepping across the null close skips it, both ways.
+  assert.equal(keyAfterAction('increment', keys, '2026-11-16'), '2026-11-18');
+  assert.equal(keyAfterAction('decrement', keys, '2026-11-18'), '2026-11-16');
+  // And clamps at either end.
+  assert.equal(keyAfterAction('increment', keys, '2026-12-01'), '2026-12-01');
+  assert.equal(keyAfterAction('decrement', keys, '2026-11-12'), '2026-11-12');
 });
 
 // --- caption ---

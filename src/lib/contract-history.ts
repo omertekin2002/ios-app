@@ -1,6 +1,7 @@
 /**
  * A contract's yield history on its detail screen: the series of its published annual yield at each
- * archived close, the chart's layout and labels, the spoken summary and the caption under it.
+ * archived close, the chart's layout and labels, the spoken summary, the touch and VoiceOver
+ * read-out of one close, and the caption under it.
  *
  * Pure module: no React Native imports, so `node --test` can run it directly.
  * Values are read as published, never recalculated: each point is the archived day's own
@@ -133,6 +134,34 @@ export function yieldHistoryAccessibilityLabel(series: ContractHistorySeries): s
       ? `every one ${formatYield(lowest.value)}`
       : `lowest ${formatYield(lowest.value)}, highest ${formatYield(highest.value)}`;
   return `Annual yield at ${closes} from ${dateRange(first.date, last.date)}, ${values}`;
+}
+
+/** The read-out line above the yield history chart for a selected close, and what VoiceOver reads for it. */
+export type HistoryReadout = { text: string; accessibilityLabel: string };
+
+/** Shown in the read-out line while no close on the chart is selected. */
+export const HISTORY_READOUT_HINT = 'Tap the chart to read a close';
+
+/** VoiceOver's hint for the yield history chart, which a swipe up or down steps through close by close. */
+export const HISTORY_STEP_HINT = 'Swipe up or down to read each close';
+
+/**
+ * The read-out for a selected close, from published values only: its session date as the chart's
+ * labels show it and its published annual yield as the board writes yields, e.g.
+ * "4 Dec 2026 · 35.44%". `price` is the chart layout's name for the plotted value, here the yield.
+ */
+export function historyReadoutOf(point: { date: string; price: number }): HistoryReadout {
+  const date = formatChartDate(point.date);
+  const value = formatYield(point.price);
+  return { text: `${date} · ${value}`, accessibilityLabel: `Annual yield on ${date}: ${value}` };
+}
+
+/**
+ * The session dates a tap, scrub or VoiceOver swipe can select on the chart, in date order: the
+ * layout's drawn points, so a close without a published yield is never one of them.
+ */
+export function selectableCloses(layout: Pick<PriceChartLayout, 'points'>): string[] {
+  return layout.points.map((point) => point.date);
 }
 
 /**

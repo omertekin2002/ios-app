@@ -27,7 +27,7 @@ test('a USD/TRY contract charts its published annual yield at each archived clos
 
   await expect(page.getByRole('heading', { name: 'Yield history', exact: true })).toBeVisible();
   const chart = page.getByTestId('history-chart');
-  await expect(chart).toHaveAttribute('role', 'img');
+  await expect(chart).toHaveAttribute('role', 'slider');
   await expect(chart).toHaveAttribute('aria-label', yieldHistoryAccessibilityLabel(series));
   await expect(chart).toHaveAttribute(
     'aria-label',
