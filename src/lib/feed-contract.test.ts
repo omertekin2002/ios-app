@@ -5,21 +5,29 @@ import { test } from 'node:test';
 import type { FetchLike } from '../data/http.ts';
 import { FUNDS_URL } from '../data/funds/fetch.ts';
 import { MARKET_URL } from '../data/market/fetch.ts';
+import { historyUrl } from '../data/market/history-load.ts';
 import {
   checkFeeds,
   checkFundsFeed,
+  checkHistoryFeed,
   checkMarketFeed,
   COVERAGE_FLOORS,
   formatReports,
   FUNDS_FEED,
+  historyFeed,
   MARKET_FEED,
+  MAX_HISTORY_BYTES,
   MIN_FUNDS,
+  MIN_HISTORY_DAYS,
+  REQUIRED_MARKETS,
   type FeedReport,
 } from './feed-contract.ts';
 
 const NOW = new Date('2026-12-04T12:00:00Z');
 /** The trimmed fixture has 12 funds, so the fund minimum is lowered for it. */
 const FIXTURE_MIN = 12;
+/** The trimmed history fixture has 8 days, so the day minimum is lowered for it. */
+const HISTORY_FIXTURE_DAYS = 8;
 
 function marketFixture(): any {
   return JSON.parse(readFileSync(new URL('../data/market/fixtures/market.v4.json', import.meta.url), 'utf8'));
@@ -27,6 +35,26 @@ function marketFixture(): any {
 
 function fundsFixture(): any {
   return JSON.parse(readFileSync(new URL('../data/funds/fixtures/funds.trimmed.json', import.meta.url), 'utf8'));
+}
+
+/**
+ * The trimmed real USD/TRY archive (8 days; see `history.test.ts`), relabelled as `marketKey`'s so
+ * one fixture stands in for each market's file.
+ */
+function historyFixture(marketKey = 'USDTRY'): any {
+  const raw = JSON.parse(readFileSync(new URL('../data/market/fixtures/history.USDTRY.trimmed.json', import.meta.url), 'utf8'));
+  raw.market = marketKey;
+  for (const day of raw.days) day.market.key = marketKey;
+  return raw;
+}
+
+/** The fixture's latest day (2026-12-01). */
+function latestDay(raw: any): any {
+  return raw.days.at(-1);
+}
+
+function checkHistory(raw: unknown, marketKey = 'USDTRY'): FeedReport {
+  return checkHistoryFeed(raw, marketKey, { minDays: HISTORY_FIXTURE_DAYS, now: NOW });
 }
 
 function checkFunds(raw: unknown): FeedReport {
@@ -191,6 +219,116 @@ test('a stale file is not a problem', () => {
   assert.ok(report.notes.some((note) => /days ago/.test(note)));
 });
 
+test('the committed history fixture fits the app with the day minimum lowered for its 8 days', () => {
+  const report = checkHistory(historyFixture());
+  assert.equal(report.feed, 'history/USDTRY.json');
+  assert.deepEqual(report.problems, []);
+  assert.deepEqual(report.notes, [
+    '8 archived days read, 0 of 8 skipped',
+    'sessions 2026-11-10 to 2026-12-01 (latest generated_at 2026-12-01T23:20:51+03:00, 2.7 days ago)',
+    '2 of 8 closes have a date other than their market_date (left out of yield charts)',
+    '3 contracts on the latest day',
+  ]);
+});
+
+test('history: the fixture fails the default day minimum, which is meant for the live archive', () => {
+  const report = checkHistoryFeed(historyFixture(), 'USDTRY', { now: NOW });
+  assert.deepEqual(report.problems, [`only 8 archived days read; expected at least ${MIN_HISTORY_DAYS}`]);
+});
+
+test('history: a file schema_version other than 1 is reported as an unsupported schema', () => {
+  const raw = historyFixture();
+  raw.schema_version = 2;
+  const report = checkHistory(raw);
+  assert.equal(report.problems.length, 1);
+  assertProblem(report, /^the app's reader rejects it: schema_version 2 is not the supported one/);
+});
+
+test('history: a file for another market is reported as rejected by the reader', () => {
+  const report = checkHistory(historyFixture('EURTRY'), 'USDTRY');
+  assert.deepEqual(report.problems, [
+    'the app\'s reader rejects it: Invalid history archive at market: must be "USDTRY", got "EURTRY"',
+  ]);
+});
+
+test('history: days that are not a list are reported as rejected by the reader', () => {
+  const raw = historyFixture();
+  raw.days = {};
+  assert.deepEqual(checkHistory(raw).problems, ["the app's reader rejects it: Invalid history archive at days: must be a list"]);
+});
+
+test('history: too few readable days is reported', () => {
+  const raw = historyFixture();
+  raw.days = raw.days.slice(-5);
+  assert.deepEqual(checkHistory(raw).problems, ['only 5 archived days read; expected at least 8']);
+});
+
+test('history: a field renamed inside every archived day is reported as skipped days, not passed', () => {
+  const raw = historyFixture();
+  for (const day of raw.days) {
+    day.session_date = day.date;
+    delete day.date;
+  }
+  const report = checkHistory(raw);
+  assert.deepEqual(report.problems, [
+    'only 0 archived days read; expected at least 8',
+    "8 of 8 archived days (100.0%) were skipped because the app's reader can't read them; at most 2.0% may be",
+  ]);
+  assert.ok(report.notes.includes('0 archived days read, 8 of 8 skipped'));
+});
+
+test('history: one skipped day out of eight is more than the allowed share', () => {
+  const raw = historyFixture();
+  raw.days[2].market.contracts = 'renamed';
+  const report = checkHistoryFeed(raw, 'USDTRY', { minDays: 7, now: NOW });
+  assert.deepEqual(report.problems, [
+    "1 of 8 archived days (12.5%) were skipped because the app's reader can't read them; at most 2.0% may be",
+  ]);
+});
+
+test('history: no published annual yield on the latest day is reported', () => {
+  const raw = historyFixture();
+  for (const contract of latestDay(raw).market.contracts) contract.annualized_yield_percent = null;
+  assert.deepEqual(checkHistory(raw).problems, [
+    'the latest day (2026-12-01) has no contract with a published annual yield (annualized_yield_percent)',
+  ]);
+});
+
+test('history: no published last price on the latest day is reported', () => {
+  const raw = historyFixture();
+  for (const contract of latestDay(raw).market.contracts) contract.last = null;
+  assert.deepEqual(checkHistory(raw).problems, [
+    'the latest day (2026-12-01) has no contract with a published last price (last)',
+  ]);
+});
+
+test('history: no contract on the latest day with a chartable yield or price series is reported', () => {
+  const raw = historyFixture();
+  // Only the contract first listed that day: one close each, so neither chart can draw.
+  const latest = latestDay(raw);
+  latest.market.contracts = latest.market.contracts.filter((contract: any) => contract.symbol === 'USDTRYH2028');
+  assert.deepEqual(checkHistory(raw).problems, [
+    'no contract listed on the latest day (2026-12-01) has two or more published annual yields, so no Yield history chart can draw',
+    'no contract listed on the latest day (2026-12-01) has two or more published last prices, so no Price history chart can draw',
+  ]);
+});
+
+test('history: yields published only on the latest day leave no Yield history chart, while prices still chart', () => {
+  const raw = historyFixture();
+  for (const day of raw.days.slice(0, -1)) {
+    for (const contract of day.market.contracts) contract.annualized_yield_percent = null;
+  }
+  assert.deepEqual(checkHistory(raw).problems, [
+    'no contract listed on the latest day (2026-12-01) has two or more published annual yields, so no Yield history chart can draw',
+  ]);
+});
+
+test('history: a stale archive is a note, not a problem', () => {
+  const report = checkHistoryFeed(historyFixture(), 'USDTRY', { minDays: HISTORY_FIXTURE_DAYS, now: new Date('2027-03-01T00:00:00Z') });
+  assert.deepEqual(report.problems, []);
+  assert.ok(report.notes.some((note) => /^sessions 2026-11-10 to 2026-12-01 \(.*days ago\)$/.test(note)));
+});
+
 function fakeFetch(responses: Record<string, unknown>): FetchLike & { urls: string[] } {
   const urls: string[] = [];
   const fn: FetchLike = async (url) => {
@@ -204,22 +342,82 @@ function fakeFetch(responses: Record<string, unknown>): FetchLike & { urls: stri
   return Object.assign(fn, { urls });
 }
 
-test('checkFeeds downloads both live URLs and passes on good data', async () => {
-  const fetch = fakeFetch({ [MARKET_URL]: marketFixture(), [FUNDS_URL]: fundsFixture() });
-  const reports = await checkFeeds({ fetch, minFunds: FIXTURE_MIN, now: () => NOW });
-  assert.deepEqual(fetch.urls.sort(), [FUNDS_URL, MARKET_URL].sort());
+/** Each required market's archive at the app's URL, answered from the relabelled fixture. */
+function liveHistories(): Record<string, unknown> {
+  return Object.fromEntries(REQUIRED_MARKETS.map((key) => [historyUrl(key), historyFixture(key)]));
+}
+
+/** Every live URL answered with good data. */
+function liveFeeds(): Record<string, unknown> {
+  return { [MARKET_URL]: marketFixture(), [FUNDS_URL]: fundsFixture(), ...liveHistories() };
+}
+
+const fixtureLimits = { minFunds: FIXTURE_MIN, minHistoryDays: HISTORY_FIXTURE_DAYS, now: () => NOW };
+
+test('checkFeeds downloads every live URL, the three history archives included, and passes on good data', async () => {
+  const fetch = fakeFetch(liveFeeds());
+  const reports = await checkFeeds({ fetch, ...fixtureLimits });
+  assert.deepEqual(fetch.urls.sort(), [FUNDS_URL, MARKET_URL, ...REQUIRED_MARKETS.map(historyUrl)].sort());
   assert.deepEqual(reports.map((report) => [report.feed, report.problems]), [
     [MARKET_FEED, []],
     [FUNDS_FEED, []],
+    ['history/USDTRY.json', []],
+    ['history/EURTRY.json', []],
+    ['history/XAUTRY.json', []],
   ]);
   assert.equal(reports[0]?.notes[0], `from ${MARKET_URL}`);
-  assert.match(formatReports(reports), /market\.json: OK[\s\S]*funds\.json: OK[\s\S]*Every feed fits the app\.$/);
+  assert.match(
+    formatReports(reports),
+    /market\.json: OK[\s\S]*funds\.json: OK[\s\S]*history\/USDTRY\.json: OK[\s\S]*history\/XAUTRY\.json: OK[\s\S]*Every feed fits the app\.$/,
+  );
+});
+
+test('checkFeeds notes each archive\'s URL and its size as served', async () => {
+  const responses = liveFeeds();
+  // Pretty-printed with a non-ASCII character, so a re-serialization or a character count would differ.
+  const raw = historyFixture('EURTRY');
+  latestDay(raw).market.pair = 'EUR/TRY €';
+  const body = JSON.stringify(raw, null, 2);
+  responses[historyUrl('EURTRY')] = body;
+  const reports = await checkFeeds({ fetch: fakeFetch(responses), ...fixtureLimits });
+  const report = reports.find((candidate) => candidate.feed === historyFeed('EURTRY')) as FeedReport;
+  assert.deepEqual(report.problems, []);
+  assert.deepEqual(report.notes.slice(0, 2), [
+    `from ${historyUrl('EURTRY')}`,
+    `size ${Buffer.byteLength(body, 'utf8')} bytes (ceiling ${MAX_HISTORY_BYTES})`,
+  ]);
+  assert.notEqual(Buffer.byteLength(body, 'utf8'), JSON.stringify(raw).length);
+});
+
+test('checkFeeds reports an archive larger than the size ceiling', async () => {
+  const body = JSON.stringify(historyFixture());
+  const bytes = Buffer.byteLength(body, 'utf8');
+  const responses = { ...liveFeeds(), [historyUrl('USDTRY')]: body };
+  const reports = await checkFeeds({ fetch: fakeFetch(responses), ...fixtureLimits, maxHistoryBytes: bytes - 1 });
+  const report = reports.find((candidate) => candidate.feed === historyFeed('USDTRY')) as FeedReport;
+  assert.deepEqual(report.problems, [
+    `the file is ${bytes} bytes, more than the ${bytes - 1}-byte ceiling; the app downloads and caches the whole archive when a contract opens`,
+  ]);
+  // The same file at exactly the ceiling passes.
+  const atCeiling = await checkFeeds({ fetch: fakeFetch(responses), ...fixtureLimits, maxHistoryBytes: bytes });
+  assert.deepEqual(atCeiling.flatMap((candidate) => candidate.problems), []);
+});
+
+test('checkFeeds still checks the size of an archive the reader rejects', async () => {
+  const raw = historyFixture();
+  raw.schema_version = 2;
+  const responses = { ...liveFeeds(), [historyUrl('USDTRY')]: raw };
+  const reports = await checkFeeds({ fetch: fakeFetch(responses), ...fixtureLimits, maxHistoryBytes: 100 });
+  const report = reports.find((candidate) => candidate.feed === historyFeed('USDTRY')) as FeedReport;
+  assert.equal(report.problems.length, 2);
+  assertProblem(report, /^the app's reader rejects it: schema_version 2 is not the supported one/);
+  assertProblem(report, /^the file is \d+ bytes, more than the 100-byte ceiling/);
 });
 
 test('checkFeeds names the feed and the download error: HTTP status and network', async () => {
-  const fetch = fakeFetch({ [MARKET_URL]: 404, [FUNDS_URL]: new TypeError('fetch failed') });
-  const reports = await checkFeeds({ fetch, now: () => NOW });
-  assert.deepEqual(reports.map((report) => [report.feed, report.problems]), [
+  const fetch = fakeFetch({ ...liveHistories(), [MARKET_URL]: 404, [FUNDS_URL]: new TypeError('fetch failed') });
+  const reports = await checkFeeds({ fetch, ...fixtureLimits });
+  assert.deepEqual(reports.slice(0, 2).map((report) => [report.feed, report.problems]), [
     [MARKET_FEED, ['download failed (HTTP 404): The market data server answered HTTP 404']],
     [FUNDS_FEED, ['download failed (network error): Could not reach the fund data: fetch failed']],
   ]);
@@ -228,32 +426,67 @@ test('checkFeeds names the feed and the download error: HTTP status and network'
   assert.match(text, /Feeds that no longer fit the app: market\.json, funds\.json$/);
 });
 
+test('checkFeeds names a history archive answering HTTP 404 as a download problem, with no size note', async () => {
+  const fetch = fakeFetch({ ...liveFeeds(), [historyUrl('XAUTRY')]: 404 });
+  const reports = await checkFeeds({ fetch, ...fixtureLimits });
+  const report = reports.find((candidate) => candidate.feed === historyFeed('XAUTRY')) as FeedReport;
+  assert.deepEqual(report, {
+    feed: 'history/XAUTRY.json',
+    problems: ['download failed (HTTP 404): The history archive server answered HTTP 404'],
+    notes: [`from ${historyUrl('XAUTRY')}`],
+  });
+  assert.match(formatReports(reports), /Feeds that no longer fit the app: history\/XAUTRY\.json$/);
+});
+
 test('checkFeeds names a timeout as a download error', async () => {
   const never: FetchLike = () => new Promise(() => {});
   const reports = await checkFeeds({ fetch: never, timeoutMs: 5, now: () => NOW });
-  assert.deepEqual(
-    reports.map((report) => report.problems[0]),
-    ['download failed (timeout): The market data did not arrive within 0 s', 'download failed (timeout): The fund data did not arrive within 0 s'],
-  );
+  assert.deepEqual(reports.map((report) => report.problems[0]), [
+    'download failed (timeout): The market data did not arrive within 0 s',
+    'download failed (timeout): The fund data did not arrive within 0 s',
+    'download failed (timeout): The history archive did not arrive within 0 s',
+    'download failed (timeout): The history archive did not arrive within 0 s',
+    'download failed (timeout): The history archive did not arrive within 0 s',
+  ]);
 });
 
 test('checkFeeds reports a body that is not JSON, or a rejected file, as a format problem', async () => {
   const raw = marketFixture();
   raw.schema_version = 5;
-  const fetch = fakeFetch({ [MARKET_URL]: raw, [FUNDS_URL]: '<html>not json</html>' });
-  const reports = await checkFeeds({ fetch, now: () => NOW });
+  const fetch = fakeFetch({ ...liveHistories(), [MARKET_URL]: raw, [FUNDS_URL]: '<html>not json</html>', [historyUrl('EURTRY')]: '<html>' });
+  const reports = await checkFeeds({ fetch, ...fixtureLimits });
   assertProblem(reports[0] as FeedReport, /^the app's reader rejects it: schema_version 5/);
   assertProblem(reports[1] as FeedReport, /^the app's reader rejects it: Invalid fund data at \$: the response is not valid JSON/);
+  assert.deepEqual(reports[3]?.problems, ["the app's reader rejects it: Invalid history archive at $: the response is not valid JSON"]);
 });
 
-test('checkFeeds uses overridden URLs', async () => {
-  const fetch = fakeFetch({ 'https://example.test/m.json': marketFixture(), 'https://example.test/f.json': fundsFixture() });
-  const reports = await checkFeeds({
-    fetch,
-    marketUrl: 'https://example.test/m.json',
-    fundsUrl: 'https://example.test/f.json',
-    minFunds: FIXTURE_MIN,
-    now: () => NOW,
-  });
-  assert.deepEqual(reports.flatMap((report) => report.problems), []);
+test('checkFeeds uses overridden URLs, the history base included (with or without its trailing slash)', async () => {
+  for (const historyBaseUrl of ['https://example.test/history/', 'https://example.test/history']) {
+    const fetch = fakeFetch({
+      'https://example.test/m.json': marketFixture(),
+      'https://example.test/f.json': fundsFixture(),
+      ...Object.fromEntries(REQUIRED_MARKETS.map((key) => [`https://example.test/history/${key}.json`, historyFixture(key)])),
+    });
+    const reports = await checkFeeds({
+      fetch,
+      marketUrl: 'https://example.test/m.json',
+      fundsUrl: 'https://example.test/f.json',
+      historyBaseUrl,
+      ...fixtureLimits,
+    });
+    assert.deepEqual(reports.flatMap((report) => report.problems), []);
+    assert.equal(fetch.urls.length, 5);
+  }
+});
+
+test('checkFeeds names the download failure for each market when the history base points at a missing path', async () => {
+  const missing = 'https://example.test/history/nope/';
+  const fetch = fakeFetch({ ...liveFeeds(), ...Object.fromEntries(REQUIRED_MARKETS.map((key) => [`${missing}${key}.json`, 404])) });
+  const reports = await checkFeeds({ fetch, historyBaseUrl: missing, ...fixtureLimits });
+  assert.deepEqual(reports.map((report) => [report.feed, report.problems]), [
+    [MARKET_FEED, []],
+    [FUNDS_FEED, []],
+    ...REQUIRED_MARKETS.map((key) => [historyFeed(key), ['download failed (HTTP 404): The history archive server answered HTTP 404']]),
+  ]);
+  assert.match(formatReports(reports), /Feeds that no longer fit the app: history\/USDTRY\.json, history\/EURTRY\.json, history\/XAUTRY\.json$/);
 });
