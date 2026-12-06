@@ -114,6 +114,23 @@ the file's market and contract order, e.g. `USDTRYZ2026 · above 35.00% · 35.44
 nothing is past. A contract that leaves the file keeps its alert, and its no-longer-listed screen shows
 it with Remove.
 
+**Spot alerts.** Each market can also have one alert on its published spot price (`spot.last`). Under the
+board's spot price a "Spot alert" button (with a bell; "Alert: above 51.0000" once one is set, and for
+VoiceOver "Spot alert for USD/TRY" or "Spot alert for USD/TRY, above 51.0000") opens the market's spot
+screen (`/spot/USDTRY`, titled "USD/TRY spot"): the spot price, its change and its published update time,
+then the same "Alert" section as a contract, whose field asks for a price ("Enter a spot price, e.g.
+51.5."). The spot header itself stays a VoiceOver heading, not a button. Spot alerts are saved with the
+contract alerts in `vade.alerts.v1` and checked by the same rules on every loaded snapshot: strict
+comparison, the spot's `updated_at` (or the file's `generated_at` when that is null), and a market the
+file doesn't list or a file not newer than the last one checked changes nothing. Prices are written in
+the market's `price_digits` with the device's separators ("Above 51.0000 since 11:20.", "Last checked
+14:20 at 51.2345."), with more digits when typed so or when a value would read the same as its
+threshold. The board's "Alerts" section lists spot alerts past their threshold too, in every market,
+the spot before its market's contracts, e.g. `USD/TRY spot · above 51.0000 · 51.2345 at 14:20`; a spot
+row opens the spot screen. A market that leaves the file keeps its spot alert, and its spot screen says
+"This market is no longer listed." with the alert and Remove. A build from before spot alerts reads an
+entry holding one as corrupt (no alerts).
+
 **Funds** lists every TEFAS fund in fund-returns' live `funds.json`
 (`https://omertekin2002.github.io/fund-returns/data/funds.json`, about 1.7 MB, updated on weekdays
 around 10:15 Istanbul time): code, name, umbrella, risk and one published return, exactly as
@@ -191,7 +208,7 @@ jump between: on the board the spot price, the chart's title and the contract li
 "Pinned" and "All contracts"); on the Funds tab the list ("Funds", or "Pinned" and "All funds", while
 no search or filter narrows it); on a fund the name (read with its umbrella and risk as one element),
 "Price history", "Returns" and "Details"; and on a contract "History", "Alert", "Prices", "Yield and maturity" and
-"Data" (and on the board "Alerts" while an alert is past its threshold). The headings use the section header style and wrap at large text sizes. Each filter chip
+"Data"; on a spot screen the spot price and "Alert" (and on the board "Alerts" while an alert is past its threshold). The headings use the section header style and wrap at large text sizes. Each filter chip
 says its group: "Risk class 3", "Fund type: Para Piyasası Şemsiye Fonu, 2 funds" (the visible chip
 still says "3" or "Para Piyasası"). When the query, a chip or the horizon changes, VoiceOver
 announces the result once the list settles (about 0.75 s after the last change, so a typed word
@@ -203,13 +220,14 @@ also polite live regions (`aria-live="polite"` on the web build).
 
 - `src/app/`: Expo Router screens: `_layout.tsx` sets the device's number separators, is the root Stack and mounts `MarketProvider`,
   `FundsProvider`, `PinsProvider`, `ContractPinsProvider`, `AlertsProvider` and `ContractHistoryProvider`; `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at
-  `/`) and `(tabs)/funds.tsx` the fund list (at `/funds`); `contract/[market]/[symbol].tsx` is a
+  `/`) and `(tabs)/funds.tsx` the fund list (at `/funds`); `spot/[market].tsx` is a market's spot screen
+  with its spot alert (at `/spot/USDTRY`); `contract/[market]/[symbol].tsx` is a
   contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`), both on the root Stack,
   both with the pin star in their header and both going back by the left-edge swipe only
   (`fullScreenGestureEnabled: false`), so a sideways drag along their charts reads them.
 - `src/components/`: React Native components for the screens (`MarketSwitcher`, `SegmentedControl` (the
-  segments `CurveSwitcher` and the alert's Above/Below share), `ContractAlertEditor` (a contract's
-  "Alert" section), `TriggeredAlerts` (the board's "Alerts" section), `FreshnessBanner` (the
+  segments `CurveSwitcher` and the alert's Above/Below share), `AlertEditor` (the "Alert" section of a
+  contract's screen and of a market's spot screen), `TriggeredAlerts` (the board's "Alerts" section), `FreshnessBanner` (the
   board's and the fund screens' freshness banner),
   `SpotHeader`, `CurveSwitcher` (the Yield/Price control on the board and in a contract's history), `YieldCurve` and `PriceCurve` (the
   board's yield and price curves, both drawn by `TermCurveChart` with `react-native-svg`), `PriceChart`
@@ -229,7 +247,7 @@ also polite live regions (`aria-live="polite"` on the web build).
   on a detail screen shows on its tab after Back, each reading only its own key and never `funds.json`
   or `market.json`; `useContractHistory.tsx`: each market's history archive, held once in
   `ContractHistoryProvider` so every contract of a market shares one download, loaded only when one of
-  its contracts first opens; `useAlerts.tsx`: the contract alerts, held once in `AlertsProvider`, which
+  its contracts first opens; `useAlerts.tsx`: the contract and spot alerts, held once in `AlertsProvider`, which
   checks every snapshot `MarketProvider` delivers and saves the state only when it changes; `useFeed`: the cache-then-refresh wiring both share; `useChartTouch`: the tap, scrub
   and scroll handling every chart's touch read-out shares (the board's curves, a fund's price chart and
   a contract's history chart), and the adjustable VoiceOver props
@@ -245,8 +263,8 @@ also polite live regions (`aria-live="polite"` on the web build).
   `vade.board.curve.v1` and `vade.history.curve.v1`, `yield` or `price`; anything else reads as `yield`) and the pinned contracts (`contract-pins.ts`, key
   `vade.contracts.pins.v1`, `{ market, symbol }` pairs, each once, oldest pin first; a corrupt or
   unreadable entry reads as no pins and a refused write keeps the pin for the session), the contract
-  alerts (`alerts.ts`, key `vade.alerts.v1`, one per market + symbol with its direction, threshold and
-  last seen state; edits before hydration are replayed and writes are serialized), and
+  and spot alerts (`alerts.ts`, key `vade.alerts.v1`, one per market + symbol and one spot alert per
+  market, each with its direction, threshold and last seen state; edits before hydration are replayed and writes are serialized), and
   futuresyield's end-of-day history archive: the reader (`history.ts`, file schema version 1, each
   archived day read with `schema.ts`'s market reader; another file version is an
   `UnsupportedHistorySchemaError`, a malformed top level or another market's file an
@@ -288,8 +306,8 @@ also polite live regions (`aria-live="polite"` on the web build).
   contract detail screen's lookup and rows (in their headed groups) in `contract-detail.ts`, and the
   fund detail screen's in `fund-detail.ts`, the wait before a screen reader announcement (one per
   settled change) in `announcer.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
-  section's rows in `contract-pins.ts`, the contract alerts' threshold parsing, strict check of each
-  snapshot, status lines and board rows in `alerts.ts`, the live-feed contract check in `feed-contract.ts`, and how
+  section's rows in `contract-pins.ts`, the contract and spot alerts' threshold parsing, strict check of each
+  snapshot, status lines, board rows and spot alert button in `alerts.ts`, the live-feed contract check in `feed-contract.ts`, and how
   layouts follow the text size (`fontScale` to stacked rows, chart label size and padding, read-out
   line height, whole-word caps) in `text-scale.ts`).
 - `scripts/check-feeds.ts`: `npm run check:feeds`, the live-feed check the Feeds workflow runs.
