@@ -1,14 +1,19 @@
-import { useTheme } from 'expo-router';
+import { useTheme } from '../nav';
+import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import type { MarketSnapshot } from '../data/market/schema.ts';
+import { useNow } from '../hooks/useNow.ts';
 import type { FreshnessBanner as Banner } from '../lib/freshness.ts';
+import { fundsFreshnessBannerOf } from '../lib/funds-freshness.ts';
+import { freshnessBannerOf } from '../lib/market-state.ts';
 import { toneColor } from './colors.ts';
 
 /**
  * How old the shown data is, whether that is expected, and whether the last refresh failed. At a
  * large text size the age wraps under the label.
  */
-export function FreshnessBanner({ banner }: { banner: Banner }) {
+export const FreshnessBanner = memo(function FreshnessBanner({ banner }: { banner: Banner }) {
   const { colors } = useTheme();
   return (
     <View
@@ -33,7 +38,34 @@ export function FreshnessBanner({ banner }: { banner: Banner }) {
       )}
     </View>
   );
-}
+});
+
+/**
+ * The market feed's banner, reading the shared clock itself: the 30-second tick re-renders only this
+ * banner, never the screen, its list or its charts.
+ */
+export const MarketFreshnessBanner = memo(function MarketFreshnessBanner({
+  snapshot,
+  notice,
+}: {
+  snapshot: MarketSnapshot;
+  notice: string | null;
+}) {
+  const now = useNow();
+  return <FreshnessBanner banner={freshnessBannerOf(snapshot, notice, now)} />;
+});
+
+/** The funds feed's banner, reading the shared clock itself (see {@link MarketFreshnessBanner}). */
+export const FundsFreshnessBanner = memo(function FundsFreshnessBanner({
+  fetchedAt,
+  notice,
+}: {
+  fetchedAt: string;
+  notice: string | null;
+}) {
+  const now = useNow();
+  return <FreshnessBanner banner={fundsFreshnessBannerOf(fetchedAt, notice, now)} />;
+});
 
 const styles = StyleSheet.create({
   container: {

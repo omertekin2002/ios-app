@@ -1,18 +1,18 @@
-import { Stack, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { Stack, useLocalSearchParams, useRouter, useTheme } from '../../nav';
+import { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DetailRow } from '../../components/DetailRow.tsx';
-import { FreshnessBanner } from '../../components/FreshnessBanner.tsx';
+import { FundsFreshnessBanner } from '../../components/FreshnessBanner.tsx';
 import { MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
 import { PinButton } from '../../components/PinButton.tsx';
-import { PriceChart } from '../../components/PriceChart.tsx';
+// Extensionless, so iOS resolves `PriceChart.native.tsx` (the native chart) and the web the SVG one.
+import { PriceChart } from '../../components/PriceChart';
 import { SectionHeader } from '../../components/SectionHeader.tsx';
 import { useFunds } from '../../hooks/useFunds.tsx';
 import { usePins } from '../../hooks/usePins.tsx';
 import { useTextScale } from '../../hooks/useTextScale.ts';
 import { formatTimestamp } from '../../lib/format.ts';
-import { fundsFreshnessBannerOf } from '../../lib/funds-freshness.ts';
 import {
   findFund,
   FUND_NO_LONGER_LISTED,
@@ -31,7 +31,7 @@ export default function FundDetailScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ code: string }>();
   // The same snapshot as the Funds tab: opening a fund from the list downloads nothing.
-  const { view, refresh, now } = useFunds();
+  const { view, refresh } = useFunds();
   const { isPinned, togglePin } = usePins();
   // A long word in a fund's name grows only as far as it still fits a line, so it never breaks mid-word.
   const { wholeWordCap } = useTextScale();
@@ -47,6 +47,23 @@ export default function FundDetailScreen() {
     else router.replace('/funds');
   }, [router]);
 
+  const snapshot = view.kind === 'list' ? view.snapshot : null;
+  const code = param(params.code);
+  // Recomputed on every refresh, so a fund dropped while the screen is open shows the state below.
+  const fund = useMemo(() => (snapshot === null ? null : findFund(snapshot, code)), [snapshot, code]);
+
+  // Also on the "no longer listed" state, so a pin whose fund dropped out of the file can be removed.
+  // Made again only when the pin changes, so the native header isn't updated on every render.
+  const pinned = isPinned(code);
+  const onTogglePin = useCallback(() => togglePin(code), [togglePin, code]);
+  const pinButton = useCallback(
+    () => <PinButton name={code} pinned={pinned} onToggle={onTogglePin} testID="fund-pin" />,
+    [code, pinned, onTogglePin],
+  );
+  const headerRight = code === '' ? undefined : pinButton;
+  const title = fund === null ? 'Fund' : fundDetailTitle(fund);
+  const screenOptions = useMemo(() => ({ title, headerRight }), [title, headerRight]);
+
   if (view.kind === 'loading') return <MarketLoading label="Loading fund data" testID="fund-detail-loading" />;
 
   if (view.kind === 'error') {
@@ -61,19 +78,10 @@ export default function FundDetailScreen() {
     );
   }
 
-  const { snapshot } = view;
-  const code = param(params.code);
-  // Also on the "no longer listed" state, so a pin whose fund dropped out of the file can be removed.
-  const headerRight =
-    code === ''
-      ? undefined
-      : () => <PinButton name={code} pinned={isPinned(code)} onToggle={() => togglePin(code)} testID="fund-pin" />;
-  // Recomputed on every refresh, so a fund dropped while the screen is open shows the state below.
-  const fund = findFund(snapshot, code);
   if (fund === null) {
     return (
       <>
-        <Stack.Screen options={{ title: 'Fund', headerRight }} />
+        <Stack.Screen options={screenOptions} />
         <MarketMessage
           message={FUND_NO_LONGER_LISTED}
           action="Back to funds"
@@ -91,8 +99,8 @@ export default function FundDetailScreen() {
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
       testID="fund-detail">
-      <Stack.Screen options={{ title: fundDetailTitle(fund), headerRight }} />
-      <FreshnessBanner banner={fundsFreshnessBannerOf(snapshot.fetchedAt, view.notice, now)} />
+      <Stack.Screen options={screenOptions} />
+      <FundsFreshnessBanner fetchedAt={view.snapshot.fetchedAt} notice={view.notice} />
       {/* The screen's heading, read with its umbrella and risk as one element. */}
       <View
         style={styles.header}
@@ -123,7 +131,7 @@ export default function FundDetailScreen() {
         </View>
       ))}
       <Text style={[styles.caption, { color: colors.text }]} testID="fund-detail-caption">
-        Data from fund-returns (TEFAS), fetched {formatTimestamp(snapshot.fetchedAt)}.
+        Data from fund-returns (TEFAS), fetched {formatTimestamp(view.snapshot.fetchedAt)}.
       </Text>
     </ScrollView>
   );

@@ -9,6 +9,7 @@ import {
   DEFAULT_HORIZON,
   filterFunds,
   foldForSearch,
+  fundByCode,
   fundCountText,
   fundRowOf,
   fundRowsOf,
@@ -25,6 +26,7 @@ import {
   matchesFundQuery,
   NO_FILTERS,
   noMatchText,
+  pinnedFundRowsOf,
   resultsAnnouncementOf,
   RETURN_HORIZONS,
   riskOptionsOf,
@@ -32,10 +34,13 @@ import {
   toggleRisk,
   umbrellaOptionsOf,
   withUmbrella,
+  type FundFilters,
+  type FundRow,
   type FundsAction,
   type FundsState,
   type ReturnHorizon,
 } from './funds.ts';
+import { pinnedRowsOf } from './pins.ts';
 import { DEFAULT_SEPARATORS, setNumberSeparators } from './separators.ts';
 import { OFFLINE_NOTICE, REFRESH_FAILED_NOTICE } from './load-state.ts';
 
@@ -522,4 +527,185 @@ test('with nothing narrowing the list, the announcement is the whole list\'s siz
   assert.equal(resultsAnnouncementOf(1078, 1078, '   ', NO_FILTERS, DEFAULT_SEPARATORS), '1,078 funds');
   assert.equal(resultsAnnouncementOf(1, 1, '', NO_FILTERS, DEFAULT_SEPARATORS), '1 fund');
   assert.equal(resultsAnnouncementOf(1078, 1078, '', NO_FILTERS, { decimal: ',', grouping: '.' }), '1.078 funds');
+});
+
+// The per-snapshot index: the same rows as filtering and sorting every time, built once
+
+/** What `fundRowsOf` did before the index: filter, sort, search and build every row on each call. */
+function unindexedRows(snapshot: { funds: readonly Fund[] }, horizon: ReturnHorizon, query: string, filters: FundFilters): FundRow[] {
+  const filtered = hasActiveFilters(filters) ? snapshot.funds.filter((f) => matchesFundFilters(f, filters)) : snapshot.funds;
+  return filterFunds(sortFundsBy(filtered, horizon), query).map((f) => fundRowOf(f, horizon));
+}
+
+/**
+ * The fixture, plus funds that tie on every horizon (equal returns, missing returns, 0 and -0),
+ * Turkish names in both I's, a fund with no umbrella and one with no published risk, in an order
+ * that is neither by code nor by return.
+ */
+function richSnapshot() {
+  const extra: Fund[] = [
+    { ...fund('ZZ1', 39.1071, 'İSTANBUL PORTFÖY DEĞİŞKEN FON'), umbrella: 'Değişken Şemsiye Fonu', risk: 4 },
+    { ...fund('AA0', 39.1071, 'ışık portföy para piyasası'), umbrella: 'Para Piyasası Şemsiye Fonu', risk: 1 },
+    { ...fund('MID', 0, 'IŞIK HİSSE'), umbrella: 'Hisse Senedi Şemsiye Fonu', risk: 6 },
+    { ...fund('NEG', -0, 'DENİZ ALTIN'), umbrella: null, risk: 7 },
+    { ...fund('NUL', null, 'NO RETURNS'), umbrella: 'Karma Şemsiye Fonu', risk: null },
+  ];
+  return { ...FIXTURE, funds: [extra[0], ...FIXTURE.funds.slice(0, 6), extra[1], extra[2], ...FIXTURE.funds.slice(6), extra[3], extra[4]] as Fund[] };
+}
+
+const QUERIES = ['', ' ', '\t\n', 'para', 'PARA', 'portföy', 'portfoy hisse', 'deniz hisse', 'istanbul', 'ISIK', 'ışık', 'değişken', 'aal', 'a', 'zz', '  pardus   hisse ', 'no such fund'];
+
+function filterCases(snapshot: Parameters<typeof umbrellaOptionsOf>[0]): FundFilters[] {
+  const umbrellas = [null, ...umbrellaOptionsOf(snapshot).map((o) => o.umbrella), 'Not An Umbrella'];
+  const riskSets = [[], [1], [6], [1, 7], [2, 3, 5], [1, 2, 3, 4, 5, 6, 7]];
+  return umbrellas.flatMap((umbrella) => riskSets.map((risks) => ({ umbrella, risks })));
+}
+
+test('the indexed rows are exactly the unindexed ones for every horizon, query and filter', () => {
+  for (const snapshot of [FIXTURE, richSnapshot()]) {
+    const filters = filterCases(snapshot);
+    let compared = 0;
+    for (const { key } of RETURN_HORIZONS) {
+      for (const query of QUERIES) {
+        for (const f of filters) {
+          assert.deepEqual(fundRowsOf(snapshot, key, query, f), unindexedRows(snapshot, key, query, f), `${key} "${query}" ${JSON.stringify(f)}`);
+          compared++;
+        }
+      }
+    }
+    assert.equal(compared, RETURN_HORIZONS.length * QUERIES.length * filters.length);
+  }
+});
+
+test('ties on every horizon keep the code order, as sorting did', () => {
+  const rich = richSnapshot();
+  const order = (horizon: ReturnHorizon) => fundRowsOf(rich, horizon).map((r) => r.code);
+  for (const { key } of RETURN_HORIZONS) assert.deepEqual(order(key), codes(sortFundsBy(rich.funds, key)), key);
+  // AA0 and AAL share a 1-year return (39.1071), MID (0) and NEG (-0) tie too: each pair by code.
+  const oneYear = order('1y');
+  assert.ok(oneYear.indexOf('AA0') + 1 === oneYear.indexOf('AAL'));
+  assert.ok(oneYear.indexOf('AES') < oneYear.indexOf('MID') && oneYear.indexOf('MID') < oneYear.indexOf('NEG'));
+});
+
+test('with nothing narrowing the list, the rows are the same array every time', () => {
+  const rich = richSnapshot();
+  const rows = fundRowsOf(rich, '1y');
+  assert.strictEqual(fundRowsOf(rich, '1y'), rows);
+  assert.strictEqual(fundRowsOf(rich, '1y', ''), rows);
+  assert.strictEqual(fundRowsOf(rich, '1y', '   ', NO_FILTERS), rows);
+  assert.strictEqual(fundRowsOf(rich, '1y', '', { umbrella: null, risks: [] }), rows);
+  assert.strictEqual(fundRowsOf(rich), rows);
+  assert.notStrictEqual(fundRowsOf(rich, '3m'), rows);
+  assert.strictEqual(fundRowsOf(rich, '3m'), fundRowsOf(rich, '3m'));
+});
+
+test('a narrowed list keeps the same row objects, in the same order', () => {
+  const rich = richSnapshot();
+  for (const { key } of RETURN_HORIZONS) {
+    const all = fundRowsOf(rich, key);
+    const byCode = new Map(all.map((row) => [row.code, row]));
+    for (const query of QUERIES) {
+      for (const f of filterCases(rich)) {
+        const narrowed = fundRowsOf(rich, key, query, f);
+        for (const row of narrowed) assert.strictEqual(row, byCode.get(row.code), `${key} ${query} ${row.code}`);
+        const positions = narrowed.map((row) => all.indexOf(row));
+        assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
+      }
+    }
+  }
+  // Typing a query and clearing it again gives back the very same list.
+  const before = fundRowsOf(rich, '1y');
+  fundRowsOf(rich, '1y', 'para');
+  assert.strictEqual(fundRowsOf(rich, '1y', ''), before);
+});
+
+test('rows built for one set of separators are never reused for another', () => {
+  const rich = richSnapshot();
+  const plain = fundRowsOf(rich, '1y');
+  const plainOptions = umbrellaOptionsOf(rich);
+  const plainLabel = allTypesLabelOf(rich);
+  withSeparators(TR, () => {
+    const turkish = fundRowsOf(rich, '1y');
+    assert.notStrictEqual(turkish, plain);
+    assert.strictEqual(fundRowsOf(rich, '1y'), turkish);
+    assert.deepEqual(turkish, unindexedRows(rich, '1y', '', NO_FILTERS));
+    assert.equal(turkish.find((r) => r.code === 'DHV')?.returnText, '104,41%');
+    assert.deepEqual(fundRowsOf(rich, '1m', 'para', { umbrella: null, risks: [1] }), unindexedRows(rich, '1m', 'para', { umbrella: null, risks: [1] }));
+    const options = umbrellaOptionsOf(rich);
+    assert.notStrictEqual(options, plainOptions);
+    assert.deepEqual(options.map((o) => o.umbrella), plainOptions.map((o) => o.umbrella));
+  });
+  assert.strictEqual(fundRowsOf(rich, '1y'), plain);
+  assert.equal(plain.find((r) => r.code === 'DHV')?.returnText, '104.41%');
+  assert.strictEqual(umbrellaOptionsOf(rich), plainOptions);
+  assert.equal(allTypesLabelOf(rich), plainLabel);
+});
+
+test('the umbrella options and the All types label are built once per snapshot', () => {
+  const rich = richSnapshot();
+  assert.strictEqual(umbrellaOptionsOf(rich), umbrellaOptionsOf(rich));
+  assert.equal(allTypesLabelOf(rich), 'Fund type: All types, 17 funds');
+  // Another snapshot object is indexed on its own.
+  const other = { ...rich, funds: rich.funds.slice(0, 3) };
+  assert.notStrictEqual(umbrellaOptionsOf(other), umbrellaOptionsOf(rich));
+  assert.equal(allTypesLabelOf(other), 'Fund type: All types, 3 funds');
+});
+
+test('a snapshot whose funds list is replaced is indexed again', () => {
+  const snapshot = richSnapshot();
+  const before = fundRowsOf(snapshot, '1y');
+  const options = umbrellaOptionsOf(snapshot);
+  snapshot.funds = snapshot.funds.filter((f) => f.code !== 'DHV');
+  const after = fundRowsOf(snapshot, '1y');
+  assert.notStrictEqual(after, before);
+  assert.ok(!after.some((row) => row.code === 'DHV'));
+  assert.deepEqual(after, unindexedRows(snapshot, '1y', '', NO_FILTERS));
+  assert.notStrictEqual(umbrellaOptionsOf(snapshot), options);
+  assert.equal(allTypesLabelOf(snapshot), 'Fund type: All types, 16 funds');
+  assert.equal(fundByCode(snapshot, 'DHV'), null);
+});
+
+test('fundByCode finds what funds.find finds, the first fund with that exact code', () => {
+  const rich = richSnapshot();
+  for (const f of rich.funds) assert.strictEqual(fundByCode(rich, f.code), rich.funds.find((g) => g.code === f.code));
+  for (const code of ['', 'aal', 'XXX', ' AAL']) assert.equal(fundByCode(rich, code), null, code);
+  const first = fund('DUP', 1, 'FIRST');
+  const twice = { ...FIXTURE, funds: [first, fund('DUP', 2, 'SECOND')] };
+  assert.strictEqual(fundByCode(twice, 'DUP'), first);
+});
+
+test('the pinned rows are the list\'s own rows, as pinnedRowsOf orders them', () => {
+  const rich = richSnapshot();
+  const pins = ['NEG', 'AAL', 'GONE', 'DHV', 'AAL', 'MID'];
+  for (const { key } of RETURN_HORIZONS) {
+    const rows = pinnedFundRowsOf(rich, pins, key);
+    const expected = pinnedRowsOf(rich, pins, key).flatMap((pinned) => (pinned.kind === 'fund' ? [pinned.row] : []));
+    assert.deepEqual(rows, expected, key);
+    const list = fundRowsOf(rich, key);
+    for (const row of rows) assert.ok(list.includes(row), `${key} ${row.code}`);
+  }
+  assert.deepEqual(pinnedFundRowsOf(rich, [], '1y'), []);
+  assert.deepEqual(pinnedFundRowsOf(rich, ['GONE'], '1y'), []);
+});
+
+test('a late cache-read with the same fetchedAt keeps the shown snapshot, while a fresh 200 refresh updates it', () => {
+  const same = snapshot(FIXTURE.fetchedAt);
+  assert.notStrictEqual(same, FIXTURE);
+  const cacheAfterFetch = run({ type: 'refresh-succeeded', snapshot: FIXTURE }, { type: 'cache-read', cached: { snapshot: same, savedAt: 'x' } });
+  assert.strictEqual(cacheAfterFetch.snapshot, FIXTURE);
+  // So the list built for it is kept too.
+  assert.strictEqual(fundRowsOf(cacheAfterFetch.snapshot as typeof FIXTURE), fundRowsOf(FIXTURE));
+  const refreshed = run({ type: 'cache-read', cached }, { type: 'refresh-started' }, { type: 'refresh-succeeded', snapshot: same });
+  assert.strictEqual(refreshed.snapshot, same);
+  const newer = snapshot('2026-12-04T07:15:32Z');
+  assert.strictEqual(fundsReducer(refreshed, { type: 'refresh-succeeded', snapshot: newer }).snapshot, newer);
+});
+
+test('a not-modified refresh keeps the shown snapshot and clears the error', () => {
+  const failed = run({ type: 'cache-read', cached }, { type: 'refresh-started' }, { type: 'refresh-failed', error: new NetworkError('offline') });
+  const kept = fundsReducer(fundsReducer(failed, { type: 'refresh-started' }), { type: 'refresh-not-modified' });
+  assert.strictEqual(kept.snapshot, FIXTURE);
+  assert.deepEqual(fundsViewOf(kept), { kind: 'list', snapshot: FIXTURE, notice: null });
+  const idle = run({ type: 'cache-read', cached });
+  assert.strictEqual(fundsReducer(idle, { type: 'refresh-not-modified' }), idle);
 });

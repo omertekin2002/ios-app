@@ -11,6 +11,24 @@ import { localizeNumber, numberSeparators, type NumberSeparators } from './separ
 /** Shown wherever a value is missing or not a finite number. */
 export const MISSING = '—';
 
+/** One `en-US` formatter per fraction digit count, built on first use: a list renders hundreds of numbers. */
+const fixedDigitsFormats = new Map<number, Intl.NumberFormat>();
+
+/**
+ * The shared `Intl.NumberFormat('en-US')` that writes exactly `digits` fraction digits (`.` for
+ * decimals, `,` for grouping; {@link localizeNumber} swaps them afterwards). Building a formatter
+ * costs far more than using one, so each digit count is built once and reused. A digit count
+ * `Intl` rejects throws its `RangeError` on every call, as a fresh formatter would.
+ */
+export function fixedDigitsFormat(digits: number): Intl.NumberFormat {
+  let format = fixedDigitsFormats.get(digits);
+  if (format === undefined) {
+    format = new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    fixedDigitsFormats.set(digits, format);
+  }
+  return format;
+}
+
 /**
  * Formats a percentage that is already expressed in percent units (1.5 means 1.5%)
  * with an explicit sign, e.g. "+1.50%", "-0.25%", "0.00%" (with `,` as decimal separator "+1,50%").
@@ -23,10 +41,7 @@ export function formatSignedPercent(
 ): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING;
   // The sign is written here rather than with `signDisplay`, which Hermes on iOS ignores.
-  const formatted = new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
-  }).format(Math.abs(value));
+  const formatted = fixedDigitsFormat(fractionDigits).format(Math.abs(value));
   const sign = !/[1-9]/.test(formatted) ? '' : value > 0 ? '+' : '-';
   return `${sign}${localizeNumber(formatted, separators)}%`;
 }
@@ -47,10 +62,7 @@ export function formatPrice(
   separators: NumberSeparators = numberSeparators(),
 ): string {
   if (!isFiniteNumber(value)) return MISSING;
-  const formatted = new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: priceDigits,
-    maximumFractionDigits: priceDigits,
-  }).format(value);
+  const formatted = fixedDigitsFormat(priceDigits).format(value);
   return localizeNumber(formatted, separators);
 }
 
@@ -65,10 +77,7 @@ export function formatPercent(
   separators: NumberSeparators = numberSeparators(),
 ): string {
   if (!isFiniteNumber(value)) return MISSING;
-  const formatted = new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
-  }).format(value);
+  const formatted = fixedDigitsFormat(fractionDigits).format(value);
   return `${localizeNumber(formatted, separators)}%`;
 }
 

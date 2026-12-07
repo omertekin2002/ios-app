@@ -1,4 +1,5 @@
-import { useTheme } from 'expo-router';
+import { useTheme } from '../nav';
+import { memo, useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTextScale } from '../hooks/useTextScale.ts';
@@ -10,7 +11,7 @@ type Props = { tabs: MarketTab[]; onSelect: (key: string) => void };
  * One segment per market (USD/TRY, EUR/TRY, XAU/TRY); the selected one is the board's market. At
  * the accessibility text sizes the segments stack, one per line, so each pair fits.
  */
-export function MarketSwitcher({ tabs, onSelect }: Props) {
+export const MarketSwitcher = memo(function MarketSwitcher({ tabs, onSelect }: Props) {
   const { colors } = useTheme();
   const { stacked } = useTextScale();
   return (
@@ -19,29 +20,52 @@ export function MarketSwitcher({ tabs, onSelect }: Props) {
       accessibilityRole="tablist"
       testID="market-switcher">
       {tabs.map((tab) => (
-        <Pressable
+        <MarketSegment
           key={tab.key}
-          onPress={() => {
-            if (!tab.selected) onSelect(tab.key);
-          }}
-          accessibilityRole="tab"
-          accessibilityLabel={tab.pair}
-          accessibilityState={{ selected: tab.selected }}
-          // react-native-web reads aria-* rather than accessibilityState; native reads both the same way.
-          aria-selected={tab.selected}
-          style={({ pressed }) => [
-            styles.segment,
-            stacked && styles.stackedSegment,
-            tab.selected && { backgroundColor: colors.primary },
-            pressed && !tab.selected && styles.pressed,
-          ]}
-          testID={`market-tab-${tab.key}`}>
-          <Text style={[styles.label, { color: tab.selected ? '#FFFFFF' : colors.text }]}>{tab.pair}</Text>
-        </Pressable>
+          marketKey={tab.key}
+          pair={tab.pair}
+          selected={tab.selected}
+          stacked={stacked}
+          onSelect={onSelect}
+        />
       ))}
     </View>
   );
-}
+});
+
+type SegmentProps = {
+  marketKey: string;
+  pair: string;
+  selected: boolean;
+  stacked: boolean;
+  onSelect: (key: string) => void;
+};
+
+/** One market's segment; it re-renders only when its own state changes. */
+const MarketSegment = memo(function MarketSegment({ marketKey, pair, selected, stacked, onSelect }: SegmentProps) {
+  const { colors } = useTheme();
+  const press = useCallback(() => {
+    if (!selected) onSelect(marketKey);
+  }, [selected, onSelect, marketKey]);
+  return (
+    <Pressable
+      onPress={press}
+      accessibilityRole="tab"
+      accessibilityLabel={pair}
+      accessibilityState={{ selected }}
+      // react-native-web reads aria-* rather than accessibilityState; native reads both the same way.
+      aria-selected={selected}
+      style={({ pressed }) => [
+        styles.segment,
+        stacked && styles.stackedSegment,
+        selected && { backgroundColor: colors.primary },
+        pressed && !selected && styles.pressed,
+      ]}
+      testID={`market-tab-${marketKey}`}>
+      <Text style={[styles.label, { color: selected ? '#FFFFFF' : colors.text }]}>{pair}</Text>
+    </Pressable>
+  );
+});
 
 const styles = StyleSheet.create({
   track: {

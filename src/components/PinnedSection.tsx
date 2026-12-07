@@ -1,5 +1,5 @@
-import { useTheme } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useTheme } from '../nav';
+import { memo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTextScale } from '../hooks/useTextScale.ts';
@@ -19,7 +19,7 @@ type SectionProps = {
  * A tab's Pinned section, shown above its full list: a "Pinned" header, the pinned rows, and a
  * header for the full list below. Shared by the Funds tab and the futures board.
  */
-export function PinnedSection({ allHeader, allHeaderTestID, children }: SectionProps) {
+export const PinnedSection = memo(function PinnedSection({ allHeader, allHeaderTestID, children }: SectionProps) {
   return (
     <View testID="pinned-section">
       <SectionHeader title={PINNED_HEADER} testID="pinned-header" />
@@ -27,7 +27,7 @@ export function PinnedSection({ allHeader, allHeaderTestID, children }: SectionP
       <SectionHeader title={allHeader} spaced testID={allHeaderTestID} />
     </View>
   );
-}
+});
 
 type UnlistedProps = {
   /** The pinned fund code or contract symbol. */
@@ -46,7 +46,14 @@ type UnlistedProps = {
  * A pin the current file does not list; it opens the "no longer listed" screen, whose star can
  * unpin it. At the accessibility text sizes the status goes under the name.
  */
-export function UnlistedPinRow({ name, status, accessibilityLabel, accessibilityHint, nameTestID, onPress }: UnlistedProps) {
+export const UnlistedPinRow = memo(function UnlistedPinRow({
+  name,
+  status,
+  accessibilityLabel,
+  accessibilityHint,
+  nameTestID,
+  onPress,
+}: UnlistedProps) {
   const { colors } = useTheme();
   const { stacked } = useTextScale();
   return (
@@ -70,7 +77,7 @@ export function UnlistedPinRow({ name, status, accessibilityLabel, accessibility
       </Text>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: {

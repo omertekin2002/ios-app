@@ -8,7 +8,7 @@
 import type { Fund, FundsSnapshot } from '../data/funds/schema.ts';
 import { detailRow, type DetailGroup, type DetailRow } from './contract-detail.ts';
 import { formatPercent, MISSING } from './format.ts';
-import { RETURN_HORIZONS } from './funds.ts';
+import { fundByCode, RETURN_HORIZONS } from './funds.ts';
 import { localizeNumber, numberSeparators, type NumberSeparators } from './separators.ts';
 
 /** Shown when a detail link names a fund the current file does not list. */
@@ -16,10 +16,11 @@ export const FUND_NO_LONGER_LISTED = 'This fund is no longer listed.';
 
 /**
  * The fund a detail link names, or `null` when the current file no longer lists it (a refresh
- * dropped it, or a stale link). Codes are matched exactly, as published.
+ * dropped it, or a stale link). Codes are matched exactly, as published; the first fund with the
+ * code wins. A lookup in the snapshot's index (built once per snapshot), not a walk of every fund.
  */
 export function findFund(snapshot: FundsSnapshot, code: string): Fund | null {
-  return snapshot.funds.find((fund) => fund.code === code) ?? null;
+  return fundByCode(snapshot, code);
 }
 
 /** The detail screen's title: the fund code, e.g. "AAL". */

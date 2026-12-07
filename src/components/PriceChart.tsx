@@ -1,6 +1,6 @@
-import { useTheme } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { useTheme } from '../nav';
+import { memo, useMemo, useState } from 'react';
+import { StyleSheet, Text, View, type ColorValue, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
 import type { PricePoint } from '../data/funds/schema.ts';
@@ -16,6 +16,7 @@ import {
   priceChartLayout,
   priceReadoutOf,
   widestPriceLabel,
+  type PriceChartLayout,
 } from '../lib/price-chart.ts';
 import { chartLeftPadding, readoutLinesOf, readoutMinHeight, type ChartLabels } from '../lib/text-scale.ts';
 
@@ -59,8 +60,10 @@ type Props = {
  */
 export function PriceChart({ series, fundCode }: Props) {
   const { colors } = useTheme();
-  const { fontScale, chartLabels: labels } = useTextScale();
-  const [width, setWidth] = useState(0);
+  const { fontScale, chartLabels: labels, windowWidth } = useTextScale();
+  // The chart spans the window less the container's side padding, so the first frame already draws
+  // it; its own layout refines the width if the container is narrower.
+  const [width, setWidth] = useState(() => Math.max(0, windowWidth - 40));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [shownFundCode, setShownFundCode] = useState(fundCode);
   const enough = useMemo(() => hasEnoughPrices(series), [series]);
@@ -148,80 +151,44 @@ export function PriceChart({ series, fundCode }: Props) {
       </View>
       <View style={styles.chart} onLayout={onLayout} {...adjustable} testID="price-chart">
         {width > 0 ? (
-          <Svg width={width} height={CHART_HEIGHT} testID="price-chart-svg">
-            {layout.yTicks.map((tick) => (
-              <Line
-                key={`grid-${tick.value}`}
-                x1={layout.plot.left}
-                x2={layout.plot.left + layout.plot.width}
-                y1={tick.position}
-                y2={tick.position}
-                stroke={colors.border}
-                strokeWidth={1}
-              />
-            ))}
-            {selected !== null ? (
-              <Line
-                x1={selected.x}
-                x2={selected.x}
-                y1={layout.plot.top}
-                y2={layout.plot.top + layout.plot.height}
-                stroke={colors.text}
-                strokeOpacity={0.35}
-                strokeWidth={1}
-                testID="price-chart-guide"
-              />
-            ) : null}
-            <Path
-              d={layout.path}
-              fill="none"
-              stroke={colors.primary}
-              strokeWidth={2}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              testID="price-chart-line"
+          <>
+            <StaticPriceLine
+              width={width}
+              layout={layout}
+              labelSize={labels.size}
+              lineColor={colors.primary}
+              gridColor={colors.border}
+              textColor={colors.text}
             />
-            {layout.isolated.map((point) => (
-              <Circle key={point.index} cx={point.x} cy={point.y} r={2.5} fill={colors.primary} />
-            ))}
-            {selected !== null ? (
-              <Circle
-                cx={selected.x}
-                cy={selected.y}
-                r={6}
-                fill={colors.primary}
-                stroke={colors.background}
-                strokeWidth={2}
-                testID="price-chart-selected"
-              />
-            ) : null}
-            {layout.yLabels.map((label) => (
-              <SvgText
-                key={`y-${label.value}`}
-                x={layout.plot.left - 8}
-                y={label.y + labels.size * 0.35}
-                fontSize={labels.size}
-                fill={colors.text}
-                fillOpacity={0.7}
-                textAnchor="end"
-                testID="price-chart-y-label">
-                {label.text}
-              </SvgText>
-            ))}
-            {layout.xLabels.map((label, i) => (
-              <SvgText
-                key={`x-${label.date}`}
-                x={label.x}
-                y={CHART_HEIGHT - 6}
-                fontSize={labels.size}
-                fill={colors.text}
-                fillOpacity={0.7}
-                textAnchor={layout.xLabels.length === 1 ? 'middle' : i === 0 ? 'start' : 'end'}
-                testID="price-chart-x-label">
-                {label.text}
-              </SvgText>
-            ))}
-          </Svg>
+            {/* Only the selection redraws while a finger scrubs: a guide line and a larger dot. */}
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
+              <Svg width={width} height={CHART_HEIGHT} pointerEvents="none">
+                {selected !== null ? (
+                  <>
+                    <Line
+                      x1={selected.x}
+                      x2={selected.x}
+                      y1={layout.plot.top}
+                      y2={layout.plot.top + layout.plot.height}
+                      stroke={colors.text}
+                      strokeOpacity={0.35}
+                      strokeWidth={1}
+                      testID="price-chart-guide"
+                    />
+                    <Circle
+                      cx={selected.x}
+                      cy={selected.y}
+                      r={6}
+                      fill={colors.primary}
+                      stroke={colors.background}
+                      strokeWidth={2}
+                      testID="price-chart-selected"
+                    />
+                  </>
+                ) : null}
+              </Svg>
+            </View>
+          </>
         ) : null}
         {/* Takes every touch on the chart, so locations are always relative to the chart's box. */}
         <View style={StyleSheet.absoluteFill} {...touchHandlers} testID="price-chart-touch" />
@@ -229,6 +196,82 @@ export function PriceChart({ series, fundCode }: Props) {
     </View>
   );
 }
+
+type StaticPriceLineProps = {
+  width: number;
+  layout: PriceChartLayout;
+  labelSize: number;
+  lineColor: ColorValue;
+  gridColor: ColorValue;
+  textColor: ColorValue;
+};
+
+/**
+ * Everything on the chart but the selection: grid lines, the line with its isolated prices, and the
+ * labels. Memoized, so selecting or scrubbing redraws only the overlay above it.
+ */
+const StaticPriceLine = memo(function StaticPriceLine({
+  width,
+  layout,
+  labelSize,
+  lineColor,
+  gridColor,
+  textColor,
+}: StaticPriceLineProps) {
+  return (
+    <Svg width={width} height={CHART_HEIGHT} testID="price-chart-svg">
+      {layout.yTicks.map((tick) => (
+        <Line
+          key={`grid-${tick.value}`}
+          x1={layout.plot.left}
+          x2={layout.plot.left + layout.plot.width}
+          y1={tick.position}
+          y2={tick.position}
+          stroke={gridColor}
+          strokeWidth={1}
+        />
+      ))}
+      <Path
+        d={layout.path}
+        fill="none"
+        stroke={lineColor}
+        strokeWidth={2}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        testID="price-chart-line"
+      />
+      {layout.isolated.map((point) => (
+        <Circle key={point.index} cx={point.x} cy={point.y} r={2.5} fill={lineColor} />
+      ))}
+      {layout.yLabels.map((label) => (
+        <SvgText
+          key={`y-${label.value}`}
+          x={layout.plot.left - 8}
+          y={label.y + labelSize * 0.35}
+          fontSize={labelSize}
+          fill={textColor}
+          fillOpacity={0.7}
+          textAnchor="end"
+          testID="price-chart-y-label">
+          {label.text}
+        </SvgText>
+      ))}
+      {layout.xLabels.map((label, i) => (
+        <SvgText
+          key={`x-${label.date}`}
+          x={label.x}
+          y={CHART_HEIGHT - 6}
+          fontSize={labelSize}
+          fill={textColor}
+          fillOpacity={0.7}
+          textAnchor={layout.xLabels.length === 1 ? 'middle' : i === 0 ? 'start' : 'end'}
+          testID="price-chart-x-label">
+          {label.text}
+        </SvgText>
+      ))}
+    </Svg>
+  );
+});
 
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 20, paddingBottom: 12 },

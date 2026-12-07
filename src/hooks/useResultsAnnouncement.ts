@@ -1,5 +1,5 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, type DependencyList } from 'react';
+import { useFocusEffect } from '../nav';
+import { useCallback, useEffect, useLayoutEffect, useRef, type DependencyList } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
 import { createSettledAnnouncer, type SettledAnnouncer } from '../lib/announcer.ts';
@@ -12,16 +12,31 @@ import { createSettledAnnouncer, type SettledAnnouncer } from '../lib/announcer.
  *
  * Only while the screen is focused: the Funds tab stays mounted under a fund's screen and behind the
  * other tab, so leaving it drops a pending announcement rather than speaking it over the next screen.
+ *
+ * Refs are only written in effects, never while rendering, so a render React throws away (or runs
+ * twice) can't leave behind text that was never on screen.
  */
 export function useResultsAnnouncement(text: string | null, changes: DependencyList): void {
   const latest = useRef(text);
-  latest.current = text;
   const focused = useRef(false);
   const announcer = useRef<SettledAnnouncer | null>(null);
-  announcer.current ??= createSettledAnnouncer(() => (focused.current ? latest.current : null), announce);
   // Compared by value rather than skipping the first run, so a repeated mount effect (React's
   // StrictMode) announces nothing either.
   const previous = useRef(changes);
+
+  // The text is read when the wait ends; kept as of the last commit, before any effect below runs.
+  useLayoutEffect(() => {
+    latest.current = text;
+  }, [text]);
+
+  useEffect(() => {
+    const created = createSettledAnnouncer(() => (focused.current ? latest.current : null), announce);
+    announcer.current = created;
+    return () => {
+      created.cancel();
+      announcer.current = null;
+    };
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -39,8 +54,6 @@ export function useResultsAnnouncement(text: string | null, changes: DependencyL
     announcer.current?.changed();
     // Only the caller's `changes` restart the wait; the text is read when it ends.
   }, changes);
-
-  useEffect(() => () => announcer.current?.cancel(), []);
 }
 
 function sameChanges(a: DependencyList, b: DependencyList): boolean {

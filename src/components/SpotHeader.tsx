@@ -1,4 +1,5 @@
-import { useTheme } from 'expo-router';
+import { useTheme } from '../nav';
+import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { Market } from '../data/market/schema.ts';
@@ -12,7 +13,7 @@ import { changeColor } from './colors.ts';
  * the price, and the price (34 pt, the largest text in the app) shrinks only as far as it must to
  * stay on one line.
  */
-export function SpotHeader({ market }: { market: Market }) {
+export const SpotHeader = memo(function SpotHeader({ market }: { market: Market }) {
   const { colors } = useTheme();
   const { stacked } = useTextScale();
   return (
@@ -38,7 +39,7 @@ export function SpotHeader({ market }: { market: Market }) {
       <Text style={[styles.caption, { color: colors.text }]}>Spot</Text>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 },

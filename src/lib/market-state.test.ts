@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 import { HttpStatusError, NetworkError, TimeoutError } from '../data/market/fetch.ts';
 import { InvalidMarketDataError, parseMarketSnapshot, UnsupportedSchemaError } from '../data/market/schema.ts';
+import { initialLoadStateFrom } from './load-state.ts';
 import {
   freshnessBannerOf,
   initialMarketState,
@@ -144,4 +145,76 @@ test('the banner gives the tone, the age and the notice, and one sentence for Vo
   const closed = freshnessBannerOf(OLDER, null, new Date('2026-12-05T11:00:00Z'));
   assert.equal(closed.label, 'Market closed');
   assert.equal(closed.accessibilityLabel, 'The market is closed. Updated 3 d ago.');
+});
+
+// Ties, 304s and a cache read before the first render
+
+test('a late cache-read with the same generated_at keeps the shown object, while a fresh 200 refresh updates it', () => {
+  const shown = snapshot('2026-12-02T10:00:00+03:00');
+  const same = snapshot('2026-12-02T10:00:00+03:00');
+  assert.notStrictEqual(shown, same);
+
+  const cacheAfterFetch = run({ type: 'refresh-succeeded', snapshot: shown }, { type: 'cache-read', cached: { snapshot: same, savedAt: 'x' } });
+  assert.strictEqual(cacheAfterFetch.snapshot, shown);
+  assert.equal(cacheAfterFetch.cacheRead, true);
+
+  // The same instant written in another offset is also kept when arriving from cache.
+  const utc = snapshot('2026-12-02T07:00:00Z');
+  assert.strictEqual(marketReducer(cacheAfterFetch, { type: 'cache-read', cached: { snapshot: utc, savedAt: 'x' } }).snapshot, shown);
+
+  // A 200 refresh with the same timestamp (e.g. a corrected republish) updates the shown snapshot.
+  const fetchedAfterCache = run({ type: 'cache-read', cached: { snapshot: shown, savedAt: 'x' } }, { type: 'refresh-started' }, {
+    type: 'refresh-succeeded',
+    snapshot: same,
+  });
+  assert.strictEqual(fetchedAfterCache.snapshot, same);
+  assert.equal(fetchedAfterCache.refreshing, false);
+});
+
+test('a strictly newer snapshot replaces the shown one, a strictly older one never does', () => {
+  const newer = run({ type: 'cache-read', cached: { snapshot: OLDER, savedAt: 'x' } }, { type: 'refresh-succeeded', snapshot: NEWER });
+  assert.strictEqual(newer.snapshot, NEWER);
+  const older = marketReducer(newer, { type: 'refresh-succeeded', snapshot: OLDER });
+  assert.strictEqual(older.snapshot, NEWER);
+});
+
+test('a not-modified refresh keeps the exact snapshot and clears the spinner and the error', () => {
+  const refreshing = run({ type: 'cache-read', cached: { snapshot: OLDER, savedAt: 'x' } }, { type: 'refresh-started' });
+  const kept = marketReducer(refreshing, { type: 'refresh-not-modified' });
+  assert.strictEqual(kept.snapshot, OLDER);
+  assert.deepEqual(kept, { snapshot: OLDER, cacheRead: true, refreshing: false, error: null });
+
+  const failed = marketReducer(refreshing, { type: 'refresh-failed', error: new TimeoutError(10_000) });
+  const recovered = marketReducer(marketReducer(failed, { type: 'refresh-started' }), { type: 'refresh-not-modified' });
+  assert.strictEqual(recovered.snapshot, OLDER);
+  assert.equal(recovered.error, null);
+  assert.deepEqual(marketViewOf(recovered), { kind: 'board', snapshot: OLDER, notice: null, offline: false });
+  // A late error is cleared even without a refresh-started.
+  assert.equal(marketReducer(failed, { type: 'refresh-not-modified' }).error, null);
+});
+
+test('a not-modified refresh with nothing to change returns the same state object', () => {
+  const idle = run({ type: 'cache-read', cached: { snapshot: OLDER, savedAt: 'x' } });
+  assert.strictEqual(marketReducer(idle, { type: 'refresh-not-modified' }), idle);
+  assert.strictEqual(marketReducer(initialMarketState, { type: 'refresh-not-modified' }), initialMarketState);
+});
+
+test('a cache read before the first render is the first state: the board at once, or loading', () => {
+  const hydrated = initialLoadStateFrom<typeof OLDER, never>({ snapshot: OLDER, savedAt: '2026-12-01T19:00:00.000Z' });
+  assert.deepEqual(hydrated, { snapshot: OLDER, cacheRead: true, refreshing: false, error: null });
+  assert.strictEqual(hydrated.snapshot, OLDER);
+  assert.deepEqual(marketViewOf(hydrated), { kind: 'board', snapshot: OLDER, notice: null, offline: false });
+
+  const empty: MarketState = initialLoadStateFrom(null);
+  assert.deepEqual(empty, { snapshot: null, cacheRead: true, refreshing: false, error: null });
+  assert.deepEqual(marketViewOf(empty), { kind: 'loading' });
+  // With the cache read, a failed first fetch is the error screen straight away.
+  const failed = marketReducer(marketReducer(empty, { type: 'refresh-started' }), {
+    type: 'refresh-failed',
+    error: new NetworkError(new TypeError('Failed to fetch')),
+  });
+  assert.equal(marketViewOf(failed).kind, 'error');
+  // And a later cache-read of the same copy keeps the hydrated object.
+  const reread = marketReducer(hydrated, { type: 'cache-read', cached: { snapshot: snapshot(OLDER.generatedAt), savedAt: 'x' } });
+  assert.strictEqual(reread.snapshot, OLDER);
 });

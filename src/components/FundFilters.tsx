@@ -1,4 +1,5 @@
-import { useTheme } from 'expo-router';
+import { useTheme } from '../nav';
+import { memo, useCallback } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useTextScale } from '../hooks/useTextScale.ts';
@@ -43,6 +44,66 @@ function Chip({ label, accessibilityLabel, selected, onPress, testID, maxFontSiz
   );
 }
 
+type UmbrellaChipProps = {
+  /** The umbrella as published, or `null` for "All types". */
+  umbrella: string | null;
+  label: string;
+  accessibilityLabel: string;
+  selected: boolean;
+  onSelect: (umbrella: string | null) => void;
+  testID: string;
+};
+
+/** One fund type chip (or "All types"); it re-renders only when its own state changes. */
+const UmbrellaChip = memo(function UmbrellaChip({
+  umbrella,
+  label,
+  accessibilityLabel,
+  selected,
+  onSelect,
+  testID,
+}: UmbrellaChipProps) {
+  const press = useCallback(() => {
+    if (!selected) onSelect(umbrella);
+  }, [selected, onSelect, umbrella]);
+  return (
+    <Chip
+      label={label}
+      accessibilityLabel={accessibilityLabel}
+      selected={selected}
+      onPress={press}
+      testID={testID}
+      maxFontSizeMultiplier={MAX_SCROLLING_CHIP_SCALE}
+    />
+  );
+});
+
+type RiskChipProps = {
+  risk: number;
+  label: string;
+  accessibilityLabel: string;
+  selected: boolean;
+  /** At the accessibility sizes the chips wrap, four to a line. */
+  stacked: boolean;
+  onToggle: (risk: number) => void;
+};
+
+/** One risk class chip in its cell; it re-renders only when its own state changes. */
+const RiskChip = memo(function RiskChip({ risk, label, accessibilityLabel, selected, stacked, onToggle }: RiskChipProps) {
+  const press = useCallback(() => onToggle(risk), [onToggle, risk]);
+  return (
+    <View style={[styles.riskCell, stacked && styles.wrappedRiskCell]}>
+      <Chip
+        label={label}
+        accessibilityLabel={accessibilityLabel}
+        selected={selected}
+        onPress={press}
+        testID={`risk-chip-${risk}`}
+      />
+    </View>
+  );
+});
+
 type Props = {
   umbrellas: UmbrellaOption[];
   /** The chosen umbrella as published, or `null` for every type. */
@@ -64,8 +125,18 @@ type Props = {
  * With the text size: the fund type chips grow up to twice their size, so a whole chip stays on
  * screen in the sideways row; at the accessibility sizes the risk chips wrap onto a second line
  * under their caption, so each digit stays large.
+ *
+ * The Funds tab builds `risks` afresh on every render (each letter typed into its search), so each
+ * chip is its own memoized component: tapping one re-renders only the chips whose state changed.
  */
-export function FundFilters({ umbrellas, umbrella, allTypesLabel, risks, onSelectUmbrella, onToggleRisk }: Props) {
+export const FundFilters = memo(function FundFilters({
+  umbrellas,
+  umbrella,
+  allTypesLabel,
+  risks,
+  onSelectUmbrella,
+  onToggleRisk,
+}: Props) {
   const { colors } = useTheme();
   const { stacked } = useTextScale();
   return (
@@ -76,27 +147,23 @@ export function FundFilters({ umbrellas, umbrella, allTypesLabel, risks, onSelec
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.row}
         testID="umbrella-filter">
-        <Chip
+        <UmbrellaChip
+          umbrella={null}
           label="All types"
           accessibilityLabel={allTypesLabel}
           selected={umbrella === null}
-          onPress={() => {
-            if (umbrella !== null) onSelectUmbrella(null);
-          }}
+          onSelect={onSelectUmbrella}
           testID="umbrella-chip-all"
-          maxFontSizeMultiplier={MAX_SCROLLING_CHIP_SCALE}
         />
         {umbrellas.map((option) => (
-          <Chip
+          <UmbrellaChip
             key={option.umbrella}
+            umbrella={option.umbrella}
             label={option.label}
             accessibilityLabel={option.accessibilityLabel}
             selected={option.umbrella === umbrella}
-            onPress={() => {
-              if (option.umbrella !== umbrella) onSelectUmbrella(option.umbrella);
-            }}
+            onSelect={onSelectUmbrella}
             testID="umbrella-chip"
-            maxFontSizeMultiplier={MAX_SCROLLING_CHIP_SCALE}
           />
         ))}
       </ScrollView>
@@ -105,20 +172,20 @@ export function FundFilters({ umbrellas, umbrella, allTypesLabel, risks, onSelec
           Risk
         </Text>
         {risks.map((option) => (
-          <View key={option.risk} style={[styles.riskCell, stacked && styles.wrappedRiskCell]}>
-            <Chip
-              label={option.label}
-              accessibilityLabel={option.accessibilityLabel}
-              selected={option.selected}
-              onPress={() => onToggleRisk(option.risk)}
-              testID={`risk-chip-${option.risk}`}
-            />
-          </View>
+          <RiskChip
+            key={option.risk}
+            risk={option.risk}
+            label={option.label}
+            accessibilityLabel={option.accessibilityLabel}
+            selected={option.selected}
+            stacked={stacked}
+            onToggle={onToggleRisk}
+          />
         ))}
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   filters: { marginTop: 8, gap: 6 },

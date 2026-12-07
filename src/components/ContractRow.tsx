@@ -1,4 +1,5 @@
-import { useTheme } from 'expo-router';
+import { useTheme } from '../nav';
+import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Contract } from '../data/market/schema.ts';
@@ -17,8 +18,16 @@ type Props = {
 /**
  * One contract on the board (the full list or the Pinned section); pressing it opens the contract's
  * detail screen. At the accessibility text sizes the price and yield go under the label, full width.
+ *
+ * Memoized: a row re-renders only when its contract, digits, handler or test ID change, so a
+ * refresh that keeps a contract's object, or a re-render of the board above it, skips it.
  */
-export function ContractRow({ contract, priceDigits, onPress, testID = 'contract-row' }: Props) {
+export const ContractRow = memo(function ContractRow({
+  contract,
+  priceDigits,
+  onPress,
+  testID = 'contract-row',
+}: Props) {
   const { colors } = useTheme();
   const { stacked } = useTextScale();
   const available = isAvailable(contract);
@@ -60,7 +69,7 @@ export function ContractRow({ contract, priceDigits, onPress, testID = 'contract
       </View>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: {
