@@ -8,7 +8,7 @@
  * Pure module: `fetch` is injected, so `node --test` can run it with a fake.
  */
 
-import { FETCH_TIMEOUT_MS, fetchJson, type FetchLike } from '../http.ts';
+import { FETCH_TIMEOUT_MS, fetchJson, fetchJsonConditional, type FetchLike } from '../http.ts';
 import { InvalidMarketDataError, parseMarketSnapshot, type MarketSnapshot } from './schema.ts';
 
 export { FETCH_TIMEOUT_MS, HttpStatusError, NetworkError, TimeoutError, type FetchLike } from '../http.ts';
@@ -46,4 +46,42 @@ export async function fetchMarket({
     invalidJson: () => new InvalidMarketDataError('$', 'the response is not valid JSON'),
   });
   return { raw, snapshot: parseMarketSnapshot(raw) };
+}
+
+export type FetchMarketConditionalOptions = FetchMarketOptions & {
+  /** The ETag of the copy the app already has (see `fetchJsonConditional`). */
+  ifNoneMatch?: string | null;
+};
+
+/**
+ * What {@link fetchMarketConditional} got: `not-modified` when the server confirmed the app's copy
+ * (HTTP 304: nothing downloaded or parsed), else the snapshot with the body as served (`rawJson`,
+ * stored by the cache as is) and the server's ETag for it.
+ */
+export type ConditionalFetchedMarket =
+  | { kind: 'not-modified'; etag: string | null }
+  | (FetchedMarket & { kind: 'ok'; rawJson: string; etag: string | null });
+
+/**
+ * {@link fetchMarket} that revalidates the app's copy: with `ifNoneMatch` an HTTP 304 answer returns
+ * `not-modified` without reading the body.
+ *
+ * @throws {NetworkError | TimeoutError | HttpStatusError | UnsupportedSchemaError | InvalidMarketDataError}
+ */
+export async function fetchMarketConditional({
+  fetch,
+  url = MARKET_URL,
+  timeoutMs = FETCH_TIMEOUT_MS,
+  ifNoneMatch,
+}: FetchMarketConditionalOptions): Promise<ConditionalFetchedMarket> {
+  const result = await fetchJsonConditional({
+    fetch,
+    url,
+    timeoutMs,
+    subject: 'the market data',
+    invalidJson: () => new InvalidMarketDataError('$', 'the response is not valid JSON'),
+    ifNoneMatch,
+  });
+  if (result.kind === 'not-modified') return result;
+  return { kind: 'ok', raw: result.data, rawJson: result.raw, snapshot: parseMarketSnapshot(result.data), etag: result.etag };
 }

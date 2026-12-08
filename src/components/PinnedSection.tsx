@@ -1,9 +1,10 @@
-import { useTheme } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useTheme } from '../nav';
+import { memo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTextScale } from '../hooks/useTextScale.ts';
-import { PINNED_HEADER } from '../lib/pins.ts';
+// From `contract-pins.ts`, which the board loads anyway, rather than `pins.ts` and the funds modules.
+import { PINNED_HEADER } from '../lib/contract-pins.ts';
 import { SectionHeader } from './SectionHeader.tsx';
 
 type SectionProps = {
@@ -18,6 +19,8 @@ type SectionProps = {
 /**
  * A tab's Pinned section, shown above its full list: a "Pinned" header, the pinned rows, and a
  * header for the full list below. Shared by the Funds tab and the futures board.
+ *
+ * Not memoized: its callers pass a freshly mapped `children` array, and are memoized themselves.
  */
 export function PinnedSection({ allHeader, allHeaderTestID, children }: SectionProps) {
   return (
@@ -46,7 +49,14 @@ type UnlistedProps = {
  * A pin the current file does not list; it opens the "no longer listed" screen, whose star can
  * unpin it. At the accessibility text sizes the status goes under the name.
  */
-export function UnlistedPinRow({ name, status, accessibilityLabel, accessibilityHint, nameTestID, onPress }: UnlistedProps) {
+export const UnlistedPinRow = memo(function UnlistedPinRow({
+  name,
+  status,
+  accessibilityLabel,
+  accessibilityHint,
+  nameTestID,
+  onPress,
+}: UnlistedProps) {
   const { colors } = useTheme();
   const { stacked } = useTextScale();
   return (
@@ -70,7 +80,7 @@ export function UnlistedPinRow({ name, status, accessibilityLabel, accessibility
       </Text>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: {

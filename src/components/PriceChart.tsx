@@ -1,5 +1,5 @@
-import { useTheme } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useTheme } from '../nav';
+import { memo, useMemo, useState } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 
 import type { PricePoint } from '../data/funds/schema.ts';
@@ -57,10 +57,12 @@ type Props = {
  * It follows the text size as the board's curves do: the labels grow up to a cap (the chart's
  * height never changes), and the read-out line wraps, reserving room for its longest text.
  */
-export function PriceChart({ series, fundCode }: Props) {
+export const PriceChart = memo(function PriceChart({ series, fundCode }: Props) {
   const { colors } = useTheme();
-  const { fontScale, chartLabels: labels } = useTextScale();
-  const [width, setWidth] = useState(0);
+  const { fontScale, chartLabels: labels, windowWidth } = useTextScale();
+  // The chart spans the window less the container's side padding, so the first frame already draws
+  // it; its own layout refines the width if the container is narrower.
+  const [width, setWidth] = useState(() => Math.max(0, windowWidth - 40));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [shownFundCode, setShownFundCode] = useState(fundCode);
   const enough = useMemo(() => hasEnoughPrices(series), [series]);
@@ -162,7 +164,7 @@ export function PriceChart({ series, fundCode }: Props) {
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 20, paddingBottom: 12 },

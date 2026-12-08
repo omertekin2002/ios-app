@@ -39,15 +39,26 @@ function isCurveKind(value: unknown): value is CurveKind {
   return CURVE_KINDS.some((kind) => kind === value);
 }
 
-/** The curve remembered under `key`, or {@link DEFAULT_CURVE} when there is no usable one. Never throws. */
-export async function readPreferredCurve(storage: KeyValueStorage, key: CurvePreferenceKey): Promise<CurveKind> {
+/**
+ * The stored text read as {@link readPreferredCurve} reads it: the curve, or {@link DEFAULT_CURVE}
+ * when it is missing, not JSON, not an object or names no known curve. Never throws.
+ */
+export function parsePreferredCurve(text: string | null): CurveKind {
+  if (text === null) return DEFAULT_CURVE;
   try {
-    const text = await storage.getItem(key);
-    if (text === null) return DEFAULT_CURVE;
     const entry: unknown = JSON.parse(text);
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return DEFAULT_CURVE;
     const curve = (entry as Record<string, unknown>).curve;
     return isCurveKind(curve) ? curve : DEFAULT_CURVE;
+  } catch {
+    return DEFAULT_CURVE;
+  }
+}
+
+/** The curve remembered under `key`, or {@link DEFAULT_CURVE} when there is no usable one. Never throws. */
+export async function readPreferredCurve(storage: KeyValueStorage, key: CurvePreferenceKey): Promise<CurveKind> {
+  try {
+    return parsePreferredCurve(await storage.getItem(key));
   } catch {
     return DEFAULT_CURVE;
   }

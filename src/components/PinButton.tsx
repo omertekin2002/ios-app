@@ -1,4 +1,4 @@
-import { useTheme } from 'expo-router';
+import { useTheme } from '../nav';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { pinButtonOf } from '../lib/pins.ts';

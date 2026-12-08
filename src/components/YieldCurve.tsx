@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 
 import type { Market } from '../data/market/schema.ts';
 import {
@@ -10,7 +10,8 @@ import {
   type PlacedPoint,
 } from '../lib/curve.ts';
 import { chartLeftPadding, type ChartLabels } from '../lib/text-scale.ts';
-import { CHART_HEIGHT, TermCurveChart } from './TermCurveChart.tsx';
+// Extensionless, so iOS resolves `TermCurveChart.native.tsx` (the native chart) and the web the SVG one.
+import { CHART_HEIGHT, TermCurveChart } from './TermCurveChart';
 
 export const NOT_ENOUGH_POINTS = 'Not enough contracts with a yield to draw a curve.';
 
@@ -24,8 +25,10 @@ type Props = {
  * The selected market's implied annual yield curve: one dot per available contract with a
  * published yield, by days to maturity, with the touch read-out the price curve shares
  * (`TermCurveChart`). VoiceOver reads the chart as one sentence.
+ *
+ * Memoized: it re-renders only when its market or handler changes, not with the board around it.
  */
-export function YieldCurve({ market, onOpenContract }: Props) {
+export const YieldCurve = memo(function YieldCurve({ market, onOpenContract }: Props) {
   const points = useMemo(() => curvePointsOf(market), [market]);
   const layoutFor = useCallback(
     (width: number, labels: ChartLabels) =>
@@ -46,12 +49,13 @@ export function YieldCurve({ market, onOpenContract }: Props) {
   );
   const readoutOf = useCallback((point: PlacedPoint) => curveReadoutOf(market, point), [market]);
   const onOpen = useCallback((symbol: string) => onOpenContract(market.key, symbol), [market.key, onOpenContract]);
+  const accessibilityLabel = useMemo(() => curveAccessibilityLabel(market, points), [market, points]);
 
   return (
     <TermCurveChart
       title="Implied annual yield"
       testID="yield-curve"
-      accessibilityLabel={curveAccessibilityLabel(market, points)}
+      accessibilityLabel={accessibilityLabel}
       enough={points.length >= 2}
       emptyText={NOT_ENOUGH_POINTS}
       layoutFor={layoutFor}
@@ -60,4 +64,4 @@ export function YieldCurve({ market, onOpenContract }: Props) {
       onOpen={onOpen}
     />
   );
-}
+});

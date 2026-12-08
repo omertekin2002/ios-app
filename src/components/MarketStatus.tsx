@@ -1,14 +1,24 @@
-import { useTheme } from 'expo-router';
+import { useTheme } from '../nav';
+import { memo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+type LoadingProps = {
+  /** What VoiceOver speaks for the spinner. */
+  label?: string;
+  testID?: string;
+};
+
 /** Shown while there is no data yet (no cache, first fetch running). */
-export function MarketLoading({ label = 'Loading market data', testID = 'market-loading' }) {
+export const MarketLoading = memo(function MarketLoading({
+  label = 'Loading market data',
+  testID = 'market-loading',
+}: LoadingProps) {
   return (
     <View style={styles.centered} testID={testID}>
       <ActivityIndicator accessibilityLabel={label} />
     </View>
   );
-}
+});
 
 type MessageProps = {
   message: string;
@@ -20,7 +30,13 @@ type MessageProps = {
 };
 
 /** A centred message with one button: the error screen and the detail screen's "no longer listed". */
-export function MarketMessage({ message, action, onAction, testID, actionTestID }: MessageProps) {
+export const MarketMessage = memo(function MarketMessage({
+  message,
+  action,
+  onAction,
+  testID,
+  actionTestID,
+}: MessageProps) {
   const { colors } = useTheme();
   return (
     <View style={styles.centered} testID={testID}>
@@ -36,10 +52,10 @@ export function MarketMessage({ message, action, onAction, testID, actionTestID 
       </Pressable>
     </View>
   );
-}
+});
 
 /** The error screen, with a retry button. */
-export function MarketError({ message, onRetry }: { message: string; onRetry: () => void }) {
+export const MarketError = memo(function MarketError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <MarketMessage
       message={message}
@@ -49,7 +65,7 @@ export function MarketError({ message, onRetry }: { message: string; onRetry: ()
       actionTestID="market-retry"
     />
   );
-}
+});
 
 const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 20 },

@@ -1,3 +1,5 @@
+import { memo } from 'react';
+
 import { CURVE_KINDS, type CurveKind } from '../data/market/curve-preference.ts';
 import { SegmentedControl } from './SegmentedControl.tsx';
 
@@ -17,7 +19,7 @@ type Props = {
  * Two segments, Yield and Price: above the board's chart (the implied annual yield curve or the
  * futures price curve), and under a contract's "History" heading (its archived yield or price).
  */
-export function CurveSwitcher({
+export const CurveSwitcher = memo(function CurveSwitcher({
   curve,
   onSelect,
   accessibilityLabels = BOARD_ACCESSIBILITY_LABELS,
@@ -34,4 +36,4 @@ export function CurveSwitcher({
       testIDPrefix={testIDPrefix}
     />
   );
-}
+});

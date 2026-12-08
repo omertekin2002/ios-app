@@ -165,16 +165,27 @@ function uniqueAlerts(alerts: readonly Alert[]): Alert[] {
   return unique;
 }
 
-/** The saved alerts of both kinds, oldest first, or none when there is no usable entry. Never throws. */
-export async function readAlerts(storage: KeyValueStorage): Promise<Alert[]> {
+/**
+ * Reads a stored entry's text (what {@link ALERTS_KEY} holds) synchronously, e.g. for a store that
+ * hydrates before the first render. Returns none when it is missing or unusable. Never throws.
+ */
+export function parseAlertsEntry(text: string | null): Alert[] {
+  if (text === null) return [];
   try {
-    const text = await storage.getItem(ALERTS_KEY);
-    if (text === null) return [];
     const entry: unknown = JSON.parse(text);
     if (!isObject(entry) || !Array.isArray(entry.alerts)) return [];
     const alerts = entry.alerts.map(readAlert);
     if (alerts.some((alert) => alert === null)) return [];
     return uniqueAlerts(alerts as Alert[]);
+  } catch {
+    return [];
+  }
+}
+
+/** The saved alerts of both kinds, oldest first, or none when there is no usable entry. Never throws. */
+export async function readAlerts(storage: KeyValueStorage): Promise<Alert[]> {
+  try {
+    return parseAlertsEntry(await storage.getItem(ALERTS_KEY));
   } catch {
     return [];
   }

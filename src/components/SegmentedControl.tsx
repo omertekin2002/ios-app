@@ -1,4 +1,5 @@
-import { useTheme } from 'expo-router';
+import { useTheme } from '../nav';
+import { memo, useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 type Props<T extends string> = {
@@ -16,11 +17,54 @@ type Props<T extends string> = {
   testIDPrefix: string;
 };
 
+type SegmentProps<T extends string> = {
+  option: T;
+  selected: boolean;
+  onSelect: (option: T) => void;
+  label: string;
+  accessibilityLabel: string;
+  testID: string;
+};
+
+/** One segment; it re-renders only when its own state changes. */
+function SegmentInner<T extends string>({
+  option,
+  selected,
+  onSelect,
+  label,
+  accessibilityLabel,
+  testID,
+}: SegmentProps<T>) {
+  const { colors } = useTheme();
+  const press = useCallback(() => {
+    if (!selected) onSelect(option);
+  }, [selected, onSelect, option]);
+  return (
+    <Pressable
+      onPress={press}
+      accessibilityRole="tab"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected }}
+      // react-native-web reads aria-* rather than accessibilityState; native reads both the same way.
+      aria-selected={selected}
+      style={({ pressed }) => [
+        styles.segment,
+        selected && { backgroundColor: colors.primary },
+        pressed && !selected && styles.pressed,
+      ]}
+      testID={testID}>
+      <Text style={[styles.label, { color: selected ? '#FFFFFF' : colors.text }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const Segment = memo(SegmentInner) as typeof SegmentInner;
+
 /**
- * A row of segments, one selected: the Yield/Price switches (`CurveSwitcher`) and a contract alert's
- * Above/Below. VoiceOver reads it as a tab list, each segment as a tab with its selected state.
+ * A row of segments, one selected: the Yield/Price switches (`CurveSwitcher`) and a contract or spot
+ * alert's Above/Below. VoiceOver reads it as a tab list, each segment as a tab with its selected state.
  */
-export function SegmentedControl<T extends string>({
+function SegmentedControlInner<T extends string>({
   options,
   selected,
   onSelect,
@@ -36,32 +80,22 @@ export function SegmentedControl<T extends string>({
       accessibilityRole="tablist"
       accessibilityLabel={accessibilityLabel}
       testID={`${testIDPrefix}-switcher`}>
-      {options.map((option) => {
-        const isSelected = option === selected;
-        return (
-          <Pressable
-            key={option}
-            onPress={() => {
-              if (!isSelected) onSelect(option);
-            }}
-            accessibilityRole="tab"
-            accessibilityLabel={accessibilityLabels[option]}
-            accessibilityState={{ selected: isSelected }}
-            // react-native-web reads aria-* rather than accessibilityState; native reads both the same way.
-            aria-selected={isSelected}
-            style={({ pressed }) => [
-              styles.segment,
-              isSelected && { backgroundColor: colors.primary },
-              pressed && !isSelected && styles.pressed,
-            ]}
-            testID={`${testIDPrefix}-tab-${option}`}>
-            <Text style={[styles.label, { color: isSelected ? '#FFFFFF' : colors.text }]}>{labels[option]}</Text>
-          </Pressable>
-        );
-      })}
+      {options.map((option) => (
+        <Segment
+          key={option}
+          option={option}
+          selected={option === selected}
+          onSelect={onSelect}
+          label={labels[option]}
+          accessibilityLabel={accessibilityLabels[option]}
+          testID={`${testIDPrefix}-tab-${option}`}
+        />
+      ))}
     </View>
   );
 }
+
+export const SegmentedControl = memo(SegmentedControlInner) as typeof SegmentedControlInner;
 
 const styles = StyleSheet.create({
   track: {

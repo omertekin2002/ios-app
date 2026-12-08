@@ -1,0 +1,13 @@
+{
+  "name": "vade-native",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Vade's native iOS engine: a key-value store kept in memory, an early market download at launch, funds indexing off the JS thread, the region's number separators, a Core Animation chart and SF Symbol icons.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "react-native": "src/index.ts",
+  "browser": "src/index.web.ts",
+  "license": "UNLICENSED",
+  "author": "omertekin2002",
+  "homepage": "https://github.com/omertekin2002/ios-app"
+}

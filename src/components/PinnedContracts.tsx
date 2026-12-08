@@ -1,4 +1,6 @@
-import type { Market } from '../data/market/schema.ts';
+import { memo, useCallback } from 'react';
+
+import type { Contract, Market } from '../data/market/schema.ts';
 import { ALL_CONTRACTS_HEADER, type PinnedContractRow } from '../lib/contract-pins.ts';
 import { ContractRow } from './ContractRow.tsx';
 import { PinnedSection, UnlistedPinRow } from './PinnedSection.tsx';
@@ -16,30 +18,72 @@ type Props = {
  * as the list shows them, then any pinned symbol the current file no longer lists, and a header for
  * the full list below.
  */
-export function PinnedContracts({ market, rows, onPress }: Props) {
+export const PinnedContracts = memo(function PinnedContracts({ market, rows, onPress }: Props) {
   return (
     <PinnedSection allHeader={ALL_CONTRACTS_HEADER} allHeaderTestID="all-contracts-header">
       {rows.map((pin) =>
         pin.kind === 'contract' ? (
-          <ContractRow
+          <PinnedContract
             key={pin.contract.symbol}
+            marketKey={market.key}
             contract={pin.contract}
             priceDigits={market.priceDigits}
-            onPress={() => onPress(market.key, pin.contract.symbol)}
-            testID="pinned-row"
+            onPress={onPress}
           />
         ) : (
-          <UnlistedPinRow
+          <UnlistedContract
             key={pin.row.symbol}
-            name={pin.row.symbol}
+            marketKey={pin.row.market}
+            symbol={pin.row.symbol}
             status={pin.row.status}
             accessibilityLabel={pin.row.accessibilityLabel}
-            accessibilityHint="Shows contract details"
-            nameTestID="contract-label"
-            onPress={() => onPress(pin.row.market, pin.row.symbol)}
+            onPress={onPress}
           />
         ),
       )}
     </PinnedSection>
   );
-}
+});
+
+type ContractProps = {
+  marketKey: string;
+  contract: Contract;
+  priceDigits: number;
+  onPress: (market: string, symbol: string) => void;
+};
+
+/** A pinned contract the file lists, drawn as the full list draws it; it opens the contract. */
+const PinnedContract = memo(function PinnedContract({ marketKey, contract, priceDigits, onPress }: ContractProps) {
+  const { symbol } = contract;
+  const press = useCallback(() => onPress(marketKey, symbol), [onPress, marketKey, symbol]);
+  return <ContractRow contract={contract} priceDigits={priceDigits} onPress={press} testID="pinned-row" />;
+});
+
+type UnlistedProps = {
+  marketKey: string;
+  symbol: string;
+  status: string;
+  accessibilityLabel: string;
+  onPress: (market: string, symbol: string) => void;
+};
+
+/** A pinned symbol the current file does not list; it opens the contract's "no longer listed" screen. */
+const UnlistedContract = memo(function UnlistedContract({
+  marketKey,
+  symbol,
+  status,
+  accessibilityLabel,
+  onPress,
+}: UnlistedProps) {
+  const press = useCallback(() => onPress(marketKey, symbol), [onPress, marketKey, symbol]);
+  return (
+    <UnlistedPinRow
+      name={symbol}
+      status={status}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint="Shows contract details"
+      nameTestID="contract-label"
+      onPress={press}
+    />
+  );
+});

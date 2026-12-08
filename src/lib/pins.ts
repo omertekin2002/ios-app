@@ -2,11 +2,12 @@
  * Pinned funds: the Funds tab's Pinned section, and the pin button both detail screens share.
  *
  * Pure module: no React Native imports, so `node --test` can run it directly.
- * Values are shown as published; the rows are the main list's rows (`fundRowOf`), in its order.
+ * Values are shown as published; the rows are the main list's own row objects (`fundRowsOf`), in its
+ * order, read from the snapshot's cached index rather than sorted again per call.
  */
 
 import type { FundsSnapshot } from '../data/funds/schema.ts';
-import { fundRowOf, sortFundsBy, type FundRow, type ReturnHorizon } from './funds.ts';
+import { fundByCode, pinnedFundRowsOf, type FundRow, type ReturnHorizon } from './funds.ts';
 
 /** The Pinned section's header. */
 export const PINNED_HEADER = 'Pinned';
@@ -28,23 +29,24 @@ export type UnlistedPinRow = {
 
 export type PinnedRow = { kind: 'fund'; row: FundRow } | { kind: 'unlisted'; row: UnlistedPinRow };
 
+/** The one empty list every call without pins returns, so a memoized section sees no change. */
+const EMPTY: readonly never[] = Object.freeze([]);
+
 /**
  * The Pinned section's rows: the pinned funds the file lists, as the main list shows them for
  * `horizon` and in its order (highest return first, funds without one last, ties by code), then
- * each pinned code it does not list, in pin order. Empty when nothing is pinned.
+ * each pinned code it does not list, in pin order. Empty when nothing is pinned: always the same
+ * frozen array, so don't change the result.
  */
 export function pinnedRowsOf(
   snapshot: FundsSnapshot,
   pinnedCodes: readonly string[],
   horizon: ReturnHorizon,
-): PinnedRow[] {
-  if (pinnedCodes.length === 0) return [];
-  const pinned = new Set(pinnedCodes);
-  const listed = snapshot.funds.filter((fund) => pinned.has(fund.code));
-  const listedCodes = new Set(listed.map((fund) => fund.code));
-  const rows: PinnedRow[] = sortFundsBy(listed, horizon).map((fund) => ({ kind: 'fund', row: fundRowOf(fund, horizon) }));
+): readonly PinnedRow[] {
+  if (pinnedCodes.length === 0) return EMPTY;
+  const rows: PinnedRow[] = pinnedFundRowsOf(snapshot, pinnedCodes, horizon).map((row) => ({ kind: 'fund', row }));
   for (const code of new Set(pinnedCodes)) {
-    if (!listedCodes.has(code)) {
+    if (fundByCode(snapshot, code) === null) {
       rows.push({
         kind: 'unlisted',
         row: { code, status: PIN_NOT_LISTED, accessibilityLabel: `${code}, ${PIN_NOT_LISTED.toLowerCase()}.` },

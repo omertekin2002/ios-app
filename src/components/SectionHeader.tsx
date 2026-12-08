@@ -1,4 +1,5 @@
-import { useTheme } from 'expo-router';
+import { useTheme } from '../nav';
+import { memo } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
 type Props = {
@@ -13,14 +14,14 @@ type Props = {
  * heading for VoiceOver's rotor (`role="heading"` on the web). It wraps at large text sizes rather
  * than being cut. Shared by the Pinned sections, the tabs' list headings and the detail screens.
  */
-export function SectionHeader({ title, spaced = false, testID }: Props) {
+export const SectionHeader = memo(function SectionHeader({ title, spaced = false, testID }: Props) {
   const { colors } = useTheme();
   return (
     <Text style={[styles.header, spaced && styles.spaced, { color: colors.text }]} accessibilityRole="header" testID={testID}>
       {title}
     </Text>
   );
-}
+});
 
 const styles = StyleSheet.create({
   header: { fontSize: 13, fontWeight: '600', opacity: 0.6, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },

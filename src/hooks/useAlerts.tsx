@@ -1,6 +1,6 @@
 /**
  * The alerts on futures contracts' annual yields and markets' spot prices, read from and saved to
- * AsyncStorage and checked against every market snapshot the app loads, shared by every screen.
+ * the app's store and checked against every market snapshot the app loads, shared by every screen.
  *
  * `AlertsProvider` holds them once, in the root layout under `MarketProvider`: each snapshot
  * `MarketProvider` delivers (the saved copy at launch, a background refresh, pull to refresh, the
@@ -9,16 +9,20 @@
  * `market.json`. The storage rules live in `data/market/alerts.ts` (reading never throws, a failed
  * write returns `false`, and the app keeps the alerts for the session).
  *
- * Edits made before the saved alerts have been read are replayed on top of them once they are, and
- * writes run one at a time, each saving the latest alerts, so the latest edit or removal wins.
+ * Where the store is synchronous (`data/sync-store.ts`: the native store on iOS, `localStorage` on
+ * the web) the saved alerts are read while the first render is built, so triggered alerts are on the
+ * first frame; elsewhere they are read from AsyncStorage after mounting, and edits made before the
+ * read finishes are replayed on top of them. Writes run one at a time, each saving the latest alerts,
+ * so the latest edit or removal wins.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import {
+  ALERTS_KEY,
   isAlertOn,
   isSpotAlertOn,
+  parseAlertsEntry,
   readAlerts,
   removeContractAlert,
   removeSpotAlert,
@@ -32,6 +36,7 @@ import {
   type SpotAlertSetting,
 } from '../data/market/alerts.ts';
 import type { MarketSnapshot } from '../data/market/schema.ts';
+import { getSyncString, isSyncStoreAvailable, syncAsyncStorageAdapter } from '../data/sync-store';
 import { evaluateAlerts } from '../lib/alerts.ts';
 import { useMarket } from './useMarket.tsx';
 
@@ -57,12 +62,16 @@ export type UseAlerts = {
 };
 
 function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
-  const [alerts, setAlerts] = useState<readonly Alert[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  // Read while rendering where the store allows it; `null` when it must be read after mounting.
+  const [initial] = useState<readonly Alert[] | null>(() =>
+    isSyncStoreAvailable() ? parseAlertsEntry(getSyncString(ALERTS_KEY)) : null,
+  );
+  const [alerts, setAlerts] = useState<readonly Alert[]>(initial ?? []);
+  const [loaded, setLoaded] = useState(initial !== null);
   // The latest alerts, so an edit saves what it shows without a side effect inside a state updater.
-  const current = useRef<readonly Alert[]>([]);
+  const current = useRef<readonly Alert[]>(initial ?? []);
   // Edits made before the saved alerts were read; replayed on top of them once they are.
-  const pending = useRef<Edit[] | null>([]);
+  const pending = useRef<Edit[] | null>(initial === null ? [] : null);
   // The snapshot to check against: the latest one delivered.
   const latest = useRef<MarketSnapshot | null>(snapshot);
   latest.current = snapshot;
@@ -76,7 +85,7 @@ function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
 
   const save = useCallback(() => {
     // A refused write keeps the alerts for this session; they just won't be there after a relaunch.
-    writes.current = writes.current.then(() => saveAlerts(AsyncStorage, current.current));
+    writes.current = writes.current.then(() => saveAlerts(syncAsyncStorageAdapter, current.current));
   }, []);
 
   const checked = useCallback((list: readonly Alert[]) => {
@@ -85,8 +94,9 @@ function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
   }, []);
 
   useEffect(() => {
+    if (pending.current === null) return;
     let mounted = true;
-    void readAlerts(AsyncStorage).then((stored) => {
+    void readAlerts(syncAsyncStorageAdapter).then((stored) => {
       if (!mounted) return;
       const early = pending.current ?? [];
       pending.current = null;

@@ -19,6 +19,7 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/withFastLaunch",
       "expo-status-bar",
       "expo-localization"
     ],

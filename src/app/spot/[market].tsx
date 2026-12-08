@@ -1,9 +1,9 @@
-import { Stack, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { Stack, useLocalSearchParams, useRouter, useTheme } from '../../nav';
+import { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { AlertEditor } from '../../components/AlertEditor.tsx';
-import { FreshnessBanner } from '../../components/FreshnessBanner.tsx';
+import { AlertEditor, type AlertTarget } from '../../components/AlertEditor.tsx';
+import { MarketFreshnessBanner } from '../../components/FreshnessBanner.tsx';
 import { MarketError, MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
 import { SpotHeader } from '../../components/SpotHeader.tsx';
 import { useMarket } from '../../hooks/useMarket.tsx';
@@ -11,7 +11,6 @@ import { marketOf, spotName } from '../../lib/alerts.ts';
 import { spotUpdatedText } from '../../lib/board.ts';
 import { MARKET_NO_LONGER_LISTED } from '../../lib/contract-detail.ts';
 import { formatTimestamp } from '../../lib/format.ts';
-import { freshnessBannerOf } from '../../lib/market-state.ts';
 
 /** A route parameter as one string (Expo Router gives an array for repeated parameters). */
 function param(value: string | string[] | undefined): string {
@@ -28,8 +27,10 @@ export default function SpotDetailScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ market: string }>();
-  const { view, refresh, now } = useMarket();
+  const { view, refresh } = useMarket();
   const [pulling, setPulling] = useState(false);
+
+  const snapshot = view.kind === 'board' ? view.snapshot : null;
   const marketKey = param(params.market);
 
   const onPull = useCallback(() => {
@@ -37,24 +38,46 @@ export default function SpotDetailScreen() {
     void refresh().then(() => setPulling(false));
   }, [refresh]);
 
+  const retry = useCallback(() => void refresh(), [refresh]);
+
   const backToBoard = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace('/');
   }, [router]);
 
+  // Recomputed on every refresh, so a market dropped while the screen is open shows the state below.
+  const market = useMemo(
+    () => (snapshot === null || marketKey === '' ? null : marketOf(snapshot, marketKey)),
+    [snapshot, marketKey],
+  );
+  const title = market === null ? (marketKey === '' ? 'Spot' : spotName(marketKey)) : spotName(market.pair);
+  const screenOptions = useMemo(() => ({ title }), [title]);
+
+  const alertTarget = useMemo<AlertTarget | null>(
+    () =>
+      market !== null
+        ? { kind: 'spot', market: market.key, pair: market.pair, priceDigits: market.priceDigits }
+        : marketKey === ''
+          ? null
+          : { kind: 'spot', market: marketKey, pair: marketKey, priceDigits: null },
+    [market, marketKey],
+  );
+
+  const refreshControl = useMemo(
+    () => <RefreshControl refreshing={pulling} onRefresh={onPull} />,
+    [pulling, onPull],
+  );
+
   if (view.kind === 'loading') return <MarketLoading />;
 
   if (view.kind === 'error') {
-    return <MarketError message={view.message} onRetry={() => void refresh()} />;
+    return <MarketError message={view.message} onRetry={retry} />;
   }
 
-  const { snapshot } = view;
-  // Recomputed on every refresh, so a market dropped while the screen is open shows the state below.
-  const market = marketKey === '' ? null : marketOf(snapshot, marketKey);
   if (market === null) {
     return (
       <>
-        <Stack.Screen options={{ title: marketKey === '' ? 'Spot' : spotName(marketKey) }} />
+        <Stack.Screen options={screenOptions} />
         {/* Scrolls, so a saved alert's status stays readable at the largest text sizes. */}
         <ScrollView contentContainerStyle={styles.unlisted} testID="spot-not-listed-scroll">
           <MarketMessage
@@ -65,13 +88,9 @@ export default function SpotDetailScreen() {
             actionTestID="spot-back"
           />
           {/* A saved alert stays when its market leaves the file; it shows here and can be removed. */}
-          {marketKey === '' ? null : (
+          {alertTarget === null ? null : (
             <View style={styles.unlistedAlert}>
-              <AlertEditor
-                target={{ kind: 'spot', market: marketKey, pair: marketKey, priceDigits: null }}
-                reference={snapshot.generatedAt}
-                editable={false}
-              />
+              <AlertEditor target={alertTarget} reference={view.snapshot.generatedAt} editable={false} />
             </View>
           )}
         </ScrollView>
@@ -85,20 +104,17 @@ export default function SpotDetailScreen() {
       // A tap on Save or Remove while the keyboard is up presses the button (and keeps the keyboard).
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
-      refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
+      refreshControl={refreshControl}
       testID="spot-detail">
-      <Stack.Screen options={{ title: spotName(market.pair) }} />
-      <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
+      <Stack.Screen options={screenOptions} />
+      <MarketFreshnessBanner snapshot={view.snapshot} notice={view.notice} />
       <SpotHeader market={market} />
       <Text style={[styles.updated, { color: colors.text }]} testID="spot-updated">
         {spotUpdatedText(market)}
       </Text>
-      <AlertEditor
-        target={{ kind: 'spot', market: market.key, pair: market.pair, priceDigits: market.priceDigits }}
-        reference={snapshot.generatedAt}
-      />
+      {alertTarget === null ? null : <AlertEditor target={alertTarget} reference={view.snapshot.generatedAt} />}
       <Text style={[styles.caption, { color: colors.text }]} testID="data-caption">
-        Data from futuresyield, generated {formatTimestamp(snapshot.generatedAt)}.
+        Data from futuresyield, generated {formatTimestamp(view.snapshot.generatedAt)}.
       </Text>
     </ScrollView>
   );

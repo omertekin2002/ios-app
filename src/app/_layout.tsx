@@ -1,5 +1,5 @@
 import { getLocales } from 'expo-localization';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from '../nav';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 
@@ -8,6 +8,7 @@ import { ContractHistoryProvider } from '../hooks/useContractHistory.tsx';
 import { FundsProvider } from '../hooks/useFunds.tsx';
 import { MarketProvider } from '../hooks/useMarket.tsx';
 import { ContractPinsProvider, PinsProvider } from '../hooks/usePins.tsx';
+import { TextScaleProvider } from '../hooks/useTextScale.ts';
 import { separatorsFromLocales, setNumberSeparators } from '../lib/separators.ts';
 
 // Every number on screen uses the device's decimal and grouping separators (on iOS, the region
@@ -18,65 +19,73 @@ try {
   // Keep the default separators.
 }
 
+// The screens' options, made once, so a re-render of the layout (a change of colour scheme) passes
+// the native stack the same objects.
+
+/** The Futures and Funds tabs; each tab draws its own header. */
+const TABS_OPTIONS = { headerShown: false, title: 'Vade' } as const;
+
+/**
+ * Back by swiping from the left edge only, here and on a fund: on iOS 26 a sideways drag anywhere
+ * would also go back, and a drag along the history chart reads it instead.
+ */
+const CONTRACT_OPTIONS = {
+  title: 'Contract',
+  headerLargeTitle: false,
+  headerBackTitle: 'Board',
+  fullScreenGestureEnabled: false,
+} as const;
+
+/** A market's spot price and its spot alert, opened from the board. */
+const SPOT_OPTIONS = {
+  title: 'Spot',
+  headerLargeTitle: false,
+  headerBackTitle: 'Board',
+} as const;
+
+/**
+ * Back by swiping from the left edge only: on iOS 26 a sideways drag anywhere would also go back,
+ * and a drag along the price chart reads it instead.
+ */
+const FUND_OPTIONS = {
+  title: 'Fund',
+  headerLargeTitle: false,
+  headerBackTitle: 'Funds',
+  fullScreenGestureEnabled: false,
+} as const;
+
 export default function RootLayout() {
   const scheme = useColorScheme();
   return (
-    <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
-      {/* One market snapshot, refresh and clock for every screen. */}
-      <MarketProvider>
-        {/* One funds snapshot and refresh for the Funds tab and fund details, loaded on first use. */}
-        <FundsProvider>
-          {/* The pinned funds, shared by the Funds tab and fund details; reading them downloads nothing. */}
-          <PinsProvider>
-            {/* The pinned contracts, shared by the board and contract details; reading them downloads nothing. */}
-            <ContractPinsProvider>
-              {/* The contract and spot alerts, checked against every snapshot MarketProvider delivers; they fetch nothing. */}
-              <AlertsProvider>
-                {/* Each market's history archive, loaded when one of its contracts first opens (never by the board). */}
-                <ContractHistoryProvider>
-                  <Stack>
-                    {/* The Futures and Funds tabs; each tab draws its own header. */}
-                    <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Vade' }} />
-                    {/*
-                      Back by swiping from the left edge only, here and on a fund: on iOS 26 a sideways
-                      drag anywhere would also go back, and a drag along the yield history chart reads it
-                      instead.
-                    */}
-                    <Stack.Screen
-                      name="contract/[market]/[symbol]"
-                      options={{
-                        title: 'Contract',
-                        headerLargeTitle: false,
-                        headerBackTitle: 'Board',
-                        fullScreenGestureEnabled: false,
-                      }}
-                    />
-                    {/*
-                      Back by swiping from the left edge only: on iOS 26 a sideways drag anywhere would
-                      also go back, and a drag along the price chart reads it instead.
-                    */}
-                    {/* A market's spot price and its spot alert, opened from the board. */}
-                    <Stack.Screen
-                      name="spot/[market]"
-                      options={{ title: 'Spot', headerLargeTitle: false, headerBackTitle: 'Board' }}
-                    />
-                    <Stack.Screen
-                      name="fund/[code]"
-                      options={{
-                        title: 'Fund',
-                        headerLargeTitle: false,
-                        headerBackTitle: 'Funds',
-                        fullScreenGestureEnabled: false,
-                      }}
-                    />
-                  </Stack>
-                </ContractHistoryProvider>
-              </AlertsProvider>
-            </ContractPinsProvider>
-          </PinsProvider>
-        </FundsProvider>
-      </MarketProvider>
-      <StatusBar style="auto" />
-    </ThemeProvider>
+    // One read of the window (text size and width) for every screen, instead of one per row.
+    <TextScaleProvider>
+      <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
+        {/* One market snapshot and refresh for every screen; the freshness banners keep their own clock. */}
+        <MarketProvider>
+          {/* One funds snapshot and refresh for the Funds tab and fund details, loaded on first use. */}
+          <FundsProvider>
+            {/* The pinned funds, shared by the Funds tab and fund details; reading them downloads nothing. */}
+            <PinsProvider>
+              {/* The pinned contracts, shared by the board and contract details; reading them downloads nothing. */}
+              <ContractPinsProvider>
+                {/* The contract and spot alerts, checked against every snapshot MarketProvider delivers; they fetch nothing. */}
+                <AlertsProvider>
+                  {/* Each market's history archive, loaded when one of its contracts first opens (never by the board). */}
+                  <ContractHistoryProvider>
+                    <Stack>
+                      <Stack.Screen name="(tabs)" options={TABS_OPTIONS} />
+                      <Stack.Screen name="contract/[market]/[symbol]" options={CONTRACT_OPTIONS} />
+                      <Stack.Screen name="spot/[market]" options={SPOT_OPTIONS} />
+                      <Stack.Screen name="fund/[code]" options={FUND_OPTIONS} />
+                    </Stack>
+                  </ContractHistoryProvider>
+                </AlertsProvider>
+              </ContractPinsProvider>
+            </PinsProvider>
+          </FundsProvider>
+        </MarketProvider>
+        <StatusBar style="auto" />
+      </ThemeProvider>
+    </TextScaleProvider>
   );
 }

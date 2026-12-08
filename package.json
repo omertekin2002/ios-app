@@ -1,7 +1,7 @@
 {
   "name": "vade",
   "version": "1.0.0",
-  "main": "expo-router/entry",
+  "main": "index",
   "private": true,
   "scripts": {
     "start": "expo start",
@@ -34,5 +34,41 @@
     "@types/node": "^24.19.4",
     "@types/react": "~19.3.0",
     "typescript": "~6.0.3"
+  },
+  "expo": {
+    "autolinking": {
+      "exclude": [
+        "react-native-reanimated",
+        "react-native-worklets",
+        "react-native-gesture-handler",
+        "expo-font",
+        "expo-file-system",
+        "expo-keep-awake",
+        "@expo/dom-webview",
+        "react-native-svg"
+      ],
+      "ios": {
+        "exclude": [
+          "react-native-reanimated",
+          "react-native-worklets",
+          "react-native-gesture-handler",
+          "expo-font",
+          "expo-file-system",
+          "expo-keep-awake",
+          "@expo/dom-webview",
+          "react-native-svg",
+          "expo-router",
+          "expo-glass-effect",
+          "expo-linking",
+          "expo-asset",
+          "expo-constants",
+          "expo-status-bar",
+          "expo-localization",
+          "@react-native-async-storage/async-storage",
+          "@expo/log-box",
+          "react-native-safe-area-context"
+        ]
+      }
+    }
   }
 }

@@ -8,8 +8,10 @@ import {
   historyUrl,
   isOlderHistory,
   loadCachedHistory,
+  parseCachedHistoryEntry,
   readCachedHistory,
   refreshHistory,
+  refreshHistoryWithEtag,
   saveHistoryIfNotOlder,
   toHistoryLoadError,
 } from './history-load.ts';
@@ -218,4 +220,86 @@ test('an archive ending on an earlier day never replaces a newer cached one', as
   assert.equal(isOlderHistory(olderHistory, parseMarketHistory(newer, 'USDTRY')), true);
   assert.equal(await saveHistoryIfNotOlder(storage, { raw: older, history: olderHistory }), false);
   assert.equal(latestHistoryDate((await readCachedHistory(storage, 'USDTRY'))!.snapshot), '2026-12-01');
+});
+
+test('conditional refresh caches the body as served with its ETag and honors HTTP 304', async () => {
+  const storage = new MemoryStorage();
+  const body = JSON.stringify(fixture());
+  const seenHeaders: Array<Record<string, string> | undefined> = [];
+  let status = 200;
+  let responseEtag: string | null = '"hist-v1"';
+  const fetch: FetchLike = async (_url, init) => {
+    seenHeaders.push(init.headers);
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      text: async () => (status === 304 ? '' : body),
+      headers: { get: (name) => (name.toLowerCase() === 'etag' ? responseEtag : null) },
+    };
+  };
+
+  const first = await refreshHistoryWithEtag(
+    { fetch, storage, now: () => new Date('2026-12-02T08:00:00Z') },
+    'USDTRY',
+    { knownLatestDate: null },
+  );
+  assert.equal(first.ok && !first.notModified && first.saved, true);
+  assert.equal(first.ok && first.etag, '"hist-v1"');
+
+  const stored = storage.items.get(historyCacheKey('USDTRY'))!;
+  const parsed = parseCachedHistoryEntry(stored, 'USDTRY');
+  assert.equal(parsed?.etag, '"hist-v1"');
+  assert.equal(parsed?.snapshot.days.length, 8);
+
+  status = 304;
+  const second = await refreshHistoryWithEtag({ fetch, storage }, 'USDTRY', {
+    ifNoneMatch: '"hist-v1"',
+    knownLatestDate: '2026-12-01',
+  });
+  assert.deepEqual(second, { ok: true, notModified: true, etag: '"hist-v1"' });
+  assert.equal(seenHeaders[1]?.['If-None-Match'], '"hist-v1"');
+  assert.equal(storage.items.get(historyCacheKey('USDTRY')), stored);
+
+  // Unsolicited 304 from plain refreshHistory is still an HttpStatusError.
+  const unsolicited = await refreshHistory({ fetch, storage }, 'USDTRY');
+  assert.ok(!unsolicited.ok && unsolicited.error instanceof HttpStatusError && unsolicited.error.status === 304);
+});
+
+test('saveHistoryIfNotOlder with knownLatestDate skips reading the cache and blocks older archives', async () => {
+  let reads = 0;
+  const items = new Map<string, string>();
+  const storage: KeyValueStorage = {
+    getItem: async (key) => {
+      reads += 1;
+      return items.get(key) ?? null;
+    },
+    setItem: async (key, value) => {
+      items.set(key, value);
+    },
+  };
+  const older = fixture();
+  older.days.pop();
+  const olderHistory = parseMarketHistory(older, 'USDTRY');
+
+  assert.equal(
+    await saveHistoryIfNotOlder(storage, { raw: older, history: olderHistory }, new Date('2026-12-02T08:00:00Z'), {
+      knownLatestDate: '2026-12-01',
+    }),
+    false,
+  );
+  assert.equal(reads, 0);
+  assert.equal(items.size, 0);
+
+  const newer = fixture();
+  assert.equal(
+    await saveHistoryIfNotOlder(
+      storage,
+      { raw: newer, rawJson: JSON.stringify(newer), history: parseMarketHistory(newer, 'USDTRY'), etag: '"v2"' },
+      new Date('2026-12-02T08:00:00Z'),
+      { knownLatestDate: '2026-11-18' },
+    ),
+    true,
+  );
+  assert.equal(reads, 0);
+  assert.equal(parseCachedHistoryEntry(items.get(historyCacheKey('USDTRY'))!, 'USDTRY')?.etag, '"v2"');
 });

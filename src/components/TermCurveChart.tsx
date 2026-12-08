@@ -1,6 +1,6 @@
-import { useTheme } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { useTheme } from '../nav';
+import { memo, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View, type ColorValue, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
 import { chartAdjustableProps, useChartTouch } from '../hooks/useChartTouch.ts';
@@ -79,8 +79,10 @@ export function TermCurveChart<P extends ChartPoint>({
   onOpen,
 }: TermCurveChartProps<P>) {
   const { colors } = useTheme();
-  const { fontScale, chartLabels: labels } = useTextScale();
-  const [width, setWidth] = useState(0);
+  const { fontScale, chartLabels: labels, windowWidth } = useTextScale();
+  // The chart spans the window less the container's side padding, so the first frame already draws
+  // it; its own layout refines the width if the container is narrower.
+  const [width, setWidth] = useState(() => Math.max(0, windowWidth - 40));
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const [shownResetKey, setShownResetKey] = useState(resetKey);
 
@@ -134,7 +136,6 @@ export function TermCurveChart<P extends ChartPoint>({
   }
 
   const readout = selected === null ? null : readoutOf(selected);
-  const spot = layout.spot ?? null;
   // One adjustable element: a VoiceOver swipe up or down steps through the same selection as touch.
   const adjustable = chartAdjustableProps({
     label: accessibilityLabel,
@@ -168,110 +169,45 @@ export function TermCurveChart<P extends ChartPoint>({
       </View>
       <View style={styles.chart} onLayout={onLayout} {...adjustable} testID={testID}>
         {width > 0 ? (
-          <Svg width={width} height={CHART_HEIGHT} testID={`${testID}-svg`}>
-            {layout.yTicks.map((tick) => (
-              <Line
-                key={`grid-${tick.value}`}
-                x1={layout.plot.left}
-                x2={layout.plot.left + layout.plot.width}
-                y1={tick.position}
-                y2={tick.position}
-                stroke={colors.border}
-                strokeWidth={1}
-              />
-            ))}
-            {spot !== null ? (
-              <>
-                <Line
-                  x1={layout.plot.left}
-                  x2={layout.plot.left + layout.plot.width}
-                  y1={spot.y}
-                  y2={spot.y}
-                  stroke={colors.text}
-                  strokeOpacity={0.6}
-                  strokeWidth={1}
-                  strokeDasharray="4 3"
-                  testID={`${testID}-spot`}
-                />
-                <SvgText
-                  x={layout.plot.left + layout.plot.width}
-                  y={spot.labelAbove ? spot.y - 4 : spot.y + labels.size + 2}
-                  fontSize={labels.size}
-                  fill={colors.text}
-                  fillOpacity={0.7}
-                  textAnchor="end"
-                  testID={`${testID}-spot-label`}>
-                  {spot.text}
-                </SvgText>
-              </>
-            ) : null}
-            {selected !== null ? (
-              <Line
-                x1={selected.x}
-                x2={selected.x}
-                y1={layout.plot.top}
-                y2={layout.plot.top + layout.plot.height}
-                stroke={colors.text}
-                strokeOpacity={0.35}
-                strokeWidth={1}
-                testID={`${testID}-guide`}
-              />
-            ) : null}
-            <Path
-              d={layout.path}
-              fill="none"
-              stroke={colors.primary}
-              strokeWidth={2}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              testID={`${testID}-line`}
+          <>
+            <StaticCurve
+              width={width}
+              layout={layout}
+              labelSize={labels.size}
+              lineColor={colors.primary}
+              gridColor={colors.border}
+              textColor={colors.text}
+              testID={testID}
             />
-            {layout.points.map((point) => (
-              <Circle
-                key={point.symbol}
-                cx={point.x}
-                cy={point.y}
-                r={3}
-                fill={colors.primary}
-                testID={`${testID}-point`}
-              />
-            ))}
-            {selected !== null ? (
-              <Circle
-                cx={selected.x}
-                cy={selected.y}
-                r={6}
-                fill={colors.primary}
-                stroke={colors.background}
-                strokeWidth={2}
-                testID={`${testID}-selected`}
-              />
-            ) : null}
-            {layout.yLabels.map((label) => (
-              <SvgText
-                key={`y-${label.value}`}
-                x={layout.plot.left - 8}
-                y={label.y + labels.size * 0.35}
-                fontSize={labels.size}
-                fill={colors.text}
-                fillOpacity={0.7}
-                textAnchor="end">
-                {label.text}
-              </SvgText>
-            ))}
-            {layout.xLabels.map((label, i) => (
-              <SvgText
-                key={`x-${label.value}`}
-                x={label.x}
-                y={CHART_HEIGHT - 6}
-                fontSize={labels.size}
-                fill={colors.text}
-                fillOpacity={0.7}
-                textAnchor={layout.xLabels.length === 1 ? 'middle' : i === 0 ? 'start' : 'end'}>
-                {label.text}
-              </SvgText>
-            ))}
-          </Svg>
+            {/* Only the selection redraws while a finger scrubs: a guide line and a larger dot. */}
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
+              <Svg width={width} height={CHART_HEIGHT} pointerEvents="none">
+                {selected !== null ? (
+                  <>
+                    <Line
+                      x1={selected.x}
+                      x2={selected.x}
+                      y1={layout.plot.top}
+                      y2={layout.plot.top + layout.plot.height}
+                      stroke={colors.text}
+                      strokeOpacity={0.35}
+                      strokeWidth={1}
+                      testID={`${testID}-guide`}
+                    />
+                    <Circle
+                      cx={selected.x}
+                      cy={selected.y}
+                      r={6}
+                      fill={colors.primary}
+                      stroke={colors.background}
+                      strokeWidth={2}
+                      testID={`${testID}-selected`}
+                    />
+                  </>
+                ) : null}
+              </Svg>
+            </View>
+          </>
         ) : null}
         {/* Takes every touch on the chart, so locations are always relative to the chart's box. */}
         <View style={StyleSheet.absoluteFill} {...touchHandlers} testID={`${testID}-touch`} />
@@ -279,6 +215,108 @@ export function TermCurveChart<P extends ChartPoint>({
     </View>
   );
 }
+
+type StaticCurveProps = {
+  width: number;
+  layout: TermChartLayout<ChartPoint>;
+  labelSize: number;
+  lineColor: ColorValue;
+  gridColor: ColorValue;
+  textColor: ColorValue;
+  testID: string;
+};
+
+/**
+ * Everything on the chart but the selection: grid lines, the dashed reference line, the curve, its
+ * dots and the labels. Memoized, so selecting or scrubbing redraws only the overlay above it.
+ */
+const StaticCurve = memo(function StaticCurve({
+  width,
+  layout,
+  labelSize,
+  lineColor,
+  gridColor,
+  textColor,
+  testID,
+}: StaticCurveProps) {
+  const spot = layout.spot ?? null;
+  return (
+    <Svg width={width} height={CHART_HEIGHT} testID={`${testID}-svg`}>
+      {layout.yTicks.map((tick) => (
+        <Line
+          key={`grid-${tick.value}`}
+          x1={layout.plot.left}
+          x2={layout.plot.left + layout.plot.width}
+          y1={tick.position}
+          y2={tick.position}
+          stroke={gridColor}
+          strokeWidth={1}
+        />
+      ))}
+      {spot !== null ? (
+        <>
+          <Line
+            x1={layout.plot.left}
+            x2={layout.plot.left + layout.plot.width}
+            y1={spot.y}
+            y2={spot.y}
+            stroke={textColor}
+            strokeOpacity={0.6}
+            strokeWidth={1}
+            strokeDasharray="4 3"
+            testID={`${testID}-spot`}
+          />
+          <SvgText
+            x={layout.plot.left + layout.plot.width}
+            y={spot.labelAbove ? spot.y - 4 : spot.y + labelSize + 2}
+            fontSize={labelSize}
+            fill={textColor}
+            fillOpacity={0.7}
+            textAnchor="end"
+            testID={`${testID}-spot-label`}>
+            {spot.text}
+          </SvgText>
+        </>
+      ) : null}
+      <Path
+        d={layout.path}
+        fill="none"
+        stroke={lineColor}
+        strokeWidth={2}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        testID={`${testID}-line`}
+      />
+      {layout.points.map((point) => (
+        <Circle key={point.symbol} cx={point.x} cy={point.y} r={3} fill={lineColor} testID={`${testID}-point`} />
+      ))}
+      {layout.yLabels.map((label) => (
+        <SvgText
+          key={`y-${label.value}`}
+          x={layout.plot.left - 8}
+          y={label.y + labelSize * 0.35}
+          fontSize={labelSize}
+          fill={textColor}
+          fillOpacity={0.7}
+          textAnchor="end">
+          {label.text}
+        </SvgText>
+      ))}
+      {layout.xLabels.map((label, i) => (
+        <SvgText
+          key={`x-${label.value}`}
+          x={label.x}
+          y={CHART_HEIGHT - 6}
+          fontSize={labelSize}
+          fill={textColor}
+          fillOpacity={0.7}
+          textAnchor={layout.xLabels.length === 1 ? 'middle' : i === 0 ? 'start' : 'end'}>
+          {label.text}
+        </SvgText>
+      ))}
+    </Svg>
+  );
+});
 
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 20, paddingBottom: 12 },

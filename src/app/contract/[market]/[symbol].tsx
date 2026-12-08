@@ -1,11 +1,12 @@
-import { Stack, useLocalSearchParams, useRouter, useTheme } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { Stack, useLocalSearchParams, useRouter, useTheme } from '../../../nav';
+import { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { AlertEditor } from '../../../components/AlertEditor.tsx';
-import { ContractHistory } from '../../../components/ContractHistory.tsx';
+import { AlertEditor, type AlertTarget } from '../../../components/AlertEditor.tsx';
+// Extensionless, so iOS resolves `ContractHistory.native.tsx` (native VadeChartView) and the web the SVG chart.
+import { ContractHistory } from '../../../components/ContractHistory';
 import { DetailRow } from '../../../components/DetailRow.tsx';
-import { FreshnessBanner } from '../../../components/FreshnessBanner.tsx';
+import { MarketFreshnessBanner } from '../../../components/FreshnessBanner.tsx';
 import { MarketError, MarketLoading, MarketMessage } from '../../../components/MarketStatus.tsx';
 import { PinButton } from '../../../components/PinButton.tsx';
 import { SectionHeader } from '../../../components/SectionHeader.tsx';
@@ -19,7 +20,6 @@ import {
   NO_LONGER_LISTED,
 } from '../../../lib/contract-detail.ts';
 import { formatTimestamp } from '../../../lib/format.ts';
-import { freshnessBannerOf } from '../../../lib/market-state.ts';
 
 /** A route parameter as one string (Expo Router gives an array for repeated parameters). */
 function param(value: string | string[] | undefined): string {
@@ -30,10 +30,12 @@ export default function ContractDetailScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ market: string; symbol: string }>();
-  const { view, refresh, now } = useMarket();
+  const { view, refresh } = useMarket();
   const { isPinned, togglePin } = useContractPins();
   const refreshHistory = useRefreshContractHistory();
   const [pulling, setPulling] = useState(false);
+
+  const snapshot = view.kind === 'board' ? view.snapshot : null;
   const marketKey = param(params.market);
   const symbol = param(params.symbol);
 
@@ -43,36 +45,71 @@ export default function ContractDetailScreen() {
     void Promise.all([refresh(), refreshHistory(marketKey)]).then(() => setPulling(false));
   }, [refresh, refreshHistory, marketKey]);
 
+  const retry = useCallback(() => void refresh(), [refresh]);
+
   const backToBoard = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace('/');
   }, [router]);
 
+  // Recomputed on every refresh, so a contract dropped while the screen is open shows the state below.
+  const match = useMemo(
+    () => (snapshot === null ? null : findContract(snapshot, marketKey, symbol)),
+    [snapshot, marketKey, symbol],
+  );
+
+  // Also on the "no longer listed" state, so a pin whose contract dropped out of the file can be
+  // removed. Made again only when the pin changes, so the native header isn't updated on every render.
+  const pinned = isPinned(marketKey, symbol);
+  const onTogglePin = useCallback(() => togglePin(marketKey, symbol), [togglePin, marketKey, symbol]);
+  const pinButton = useCallback(
+    () => <PinButton name={symbol} pinned={pinned} onToggle={onTogglePin} testID="contract-pin" />,
+    [symbol, pinned, onTogglePin],
+  );
+  const headerRight = marketKey === '' || symbol === '' ? undefined : pinButton;
+  const title = match === null ? 'Contract' : contractDetailTitle(match.contract, match.market);
+  const screenOptions = useMemo(() => ({ title, headerRight }), [title, headerRight]);
+
+  const alertTarget = useMemo<AlertTarget | null>(
+    () =>
+      match !== null
+        ? { kind: 'contract', market: match.market.key, symbol: match.contract.symbol }
+        : marketKey === '' || symbol === ''
+          ? null
+          : { kind: 'contract', market: marketKey, symbol },
+    [match, marketKey, symbol],
+  );
+
+  // Built once per contract and refresh: a pin toggle or a pull to refresh re-renders none of the rows.
+  const groups = useMemo(
+    () =>
+      match === null
+        ? null
+        : contractDetailGroups(match.contract, match.market).map((group) => (
+            <View key={group.key} testID={`detail-group-${group.key}`}>
+              <SectionHeader title={group.heading} spaced testID={`detail-heading-${group.key}`} />
+              {group.rows.map((row) => (
+                <DetailRow key={row.key} row={row} />
+              ))}
+            </View>
+          )),
+    [match],
+  );
+  const refreshControl = useMemo(
+    () => <RefreshControl refreshing={pulling} onRefresh={onPull} />,
+    [pulling, onPull],
+  );
+
   if (view.kind === 'loading') return <MarketLoading />;
 
   if (view.kind === 'error') {
-    return <MarketError message={view.message} onRetry={() => void refresh()} />;
+    return <MarketError message={view.message} onRetry={retry} />;
   }
 
-  const { snapshot } = view;
-  // Also on the "no longer listed" state, so a pin whose contract dropped out of the file can be removed.
-  const headerRight =
-    marketKey === '' || symbol === ''
-      ? undefined
-      : () => (
-          <PinButton
-            name={symbol}
-            pinned={isPinned(marketKey, symbol)}
-            onToggle={() => togglePin(marketKey, symbol)}
-            testID="contract-pin"
-          />
-        );
-  // Recomputed on every refresh, so a contract dropped while the screen is open shows the state below.
-  const match = findContract(snapshot, marketKey, symbol);
   if (match === null) {
     return (
       <>
-        <Stack.Screen options={{ title: 'Contract', headerRight }} />
+        <Stack.Screen options={screenOptions} />
         {/* Scrolls, so a saved alert's status stays readable at the largest text sizes. */}
         <ScrollView contentContainerStyle={styles.unlisted} testID="contract-not-listed-scroll">
           <MarketMessage
@@ -83,13 +120,9 @@ export default function ContractDetailScreen() {
             actionTestID="contract-back"
           />
           {/* A saved alert stays when its contract leaves the file; it shows here and can be removed. */}
-          {marketKey === '' || symbol === '' ? null : (
+          {alertTarget === null ? null : (
             <View style={styles.unlistedAlert}>
-              <AlertEditor
-                target={{ kind: 'contract', market: marketKey, symbol }}
-                reference={snapshot.generatedAt}
-                editable={false}
-              />
+              <AlertEditor target={alertTarget} reference={view.snapshot.generatedAt} editable={false} />
             </View>
           )}
         </ScrollView>
@@ -97,30 +130,22 @@ export default function ContractDetailScreen() {
     );
   }
 
-  const { market, contract } = match;
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       // A tap on Save or Remove while the keyboard is up presses the button (and keeps the keyboard).
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
-      refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
+      refreshControl={refreshControl}
       testID="contract-detail">
-      <Stack.Screen options={{ title: contractDetailTitle(contract, market), headerRight }} />
-      <FreshnessBanner banner={freshnessBannerOf(snapshot, view.notice, now)} />
-      <ContractHistory market={market.key} symbol={contract.symbol} />
+      <Stack.Screen options={screenOptions} />
+      <MarketFreshnessBanner snapshot={view.snapshot} notice={view.notice} />
+      <ContractHistory market={match.market.key} symbol={match.contract.symbol} />
       {/* Below the History chart, outside its touch area. */}
-      <AlertEditor target={{ kind: 'contract', market: market.key, symbol: contract.symbol }} reference={snapshot.generatedAt} />
-      {contractDetailGroups(contract, market).map((group) => (
-        <View key={group.key} testID={`detail-group-${group.key}`}>
-          <SectionHeader title={group.heading} spaced testID={`detail-heading-${group.key}`} />
-          {group.rows.map((row) => (
-            <DetailRow key={row.key} row={row} />
-          ))}
-        </View>
-      ))}
+      {alertTarget === null ? null : <AlertEditor target={alertTarget} reference={view.snapshot.generatedAt} />}
+      {groups}
       <Text style={[styles.caption, { color: colors.text }]} testID="data-caption">
-        Data from futuresyield, generated {formatTimestamp(snapshot.generatedAt)}.
+        Data from futuresyield, generated {formatTimestamp(view.snapshot.generatedAt)}.
       </Text>
     </ScrollView>
   );

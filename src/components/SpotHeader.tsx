@@ -1,12 +1,14 @@
-import { useTheme } from 'expo-router';
-import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { useTheme } from '../nav';
+import { memo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Market } from '../data/market/schema.ts';
 import { useTextScale } from '../hooks/useTextScale.ts';
 import type { SpotAlertButton } from '../lib/alerts.ts';
 import { spotAccessibilityLabel } from '../lib/board.ts';
 import { formatPrice, formatSignedPercent } from '../lib/format.ts';
+// Extensionless, so iOS resolves `BellIcon.native.tsx` (SF Symbols) and the web the SVG bell.
+import { BellIcon } from './BellIcon';
 import { changeColor } from './colors.ts';
 
 type Props = {
@@ -18,29 +20,13 @@ type Props = {
   alertButton?: SpotAlertButton & { onPress: () => void };
 };
 
-/** A bell, filled when an alert is set. */
-function BellIcon({ color, filled }: { color: ColorValue; filled: boolean }) {
-  return (
-    <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M18 8 A6 6 0 0 0 6 8 C6 15 3 17 3 17 H21 C21 17 18 15 18 8 Z"
-        stroke={color}
-        fill={filled ? color : 'none'}
-        strokeWidth={2}
-        strokeLinejoin="round"
-      />
-      <Path d="M10 21 A2.2 2.2 0 0 0 14 21" stroke={color} strokeWidth={2} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
 /**
  * The chosen market's spot price and change, a VoiceOver heading. At the accessibility text sizes the
  * change wraps under the price, and the price (34 pt, the largest text in the app) shrinks only as far
  * as it must to stay on one line. On the board, a separate spot alert button sits under it, outside
  * the heading.
  */
-export function SpotHeader({ market, alertButton }: Props) {
+export const SpotHeader = memo(function SpotHeader({ market, alertButton }: Props) {
   const { colors } = useTheme();
   const { stacked } = useTextScale();
   return (
@@ -79,7 +65,7 @@ export function SpotHeader({ market, alertButton }: Props) {
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 },

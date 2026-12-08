@@ -1,5 +1,5 @@
-import { useTheme } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useTheme } from '../nav';
+import { memo, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ALERT_DIRECTIONS, type AlertDirection } from '../data/market/alerts.ts';
@@ -65,7 +65,7 @@ function capitalized(text: string): string {
  * saved; the reason shows under the field. On a "no longer listed" screen it shows only the saved
  * alert, its status and Remove (and nothing when there is no alert).
  */
-export function AlertEditor({ target, reference, editable = true }: Props) {
+export const AlertEditor = memo(function AlertEditor({ target, reference, editable = true }: Props) {
   const { colors } = useTheme();
   const { alertFor, spotAlertFor, loaded, setAlert, removeAlert, setSpotAlert, removeSpotAlert } = useAlerts();
   const { market } = target;
@@ -171,7 +171,11 @@ export function AlertEditor({ target, reference, editable = true }: Props) {
               onPress={save}
               accessibilityRole="button"
               accessibilityLabel={`Save ${named}`}
-              style={({ pressed }) => [styles.button, { backgroundColor: colors.primary, borderColor: colors.primary }, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.button,
+                { backgroundColor: colors.primary, borderColor: colors.primary },
+                pressed && styles.pressed,
+              ]}
               testID="alert-save">
               <Text style={[styles.buttonText, styles.primaryText]}>Save</Text>
             </Pressable>
@@ -202,7 +206,7 @@ export function AlertEditor({ target, reference, editable = true }: Props) {
       </Text>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   field: {

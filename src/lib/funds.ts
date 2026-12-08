@@ -2,6 +2,11 @@
  * The Funds tab: search, the fund type and risk filters, the return horizon and list order, each row's text and VoiceOver label,
  * and what the screen shows while `funds.json` loads (the shared load reducer from `load-state.ts`).
  *
+ * The list is built once per snapshot (see {@link fundRowsOf}): each horizon's order, rows and the
+ * folded search keys are cached against the snapshot object, so typing a query or flipping a filter
+ * only walks the cached order. Snapshots are never changed once read; a snapshot whose `funds` list
+ * is replaced is indexed again.
+ *
  * Pure module: no React Native imports, so `node --test` can run it directly.
  * Values are shown as published; nothing is recalculated.
  */
@@ -64,18 +69,21 @@ export function horizonTabsOf(selected: ReturnHorizon): HorizonTab[] {
   }));
 }
 
+/** The list order for `horizon`: that return descending, funds without one last, ties by code. */
+function compareByReturn(a: Fund, b: Fund, horizon: ReturnHorizon): number {
+  const ra = a.returns[horizon];
+  const rb = b.returns[horizon];
+  if (ra !== rb) {
+    if (ra === null) return 1;
+    if (rb === null) return -1;
+    return rb - ra;
+  }
+  return a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
+}
+
 /** That horizon's return descending; funds without one last; ties by code. Returns a new array. */
 export function sortFundsBy(funds: readonly Fund[], horizon: ReturnHorizon): Fund[] {
-  return [...funds].sort((a, b) => {
-    const ra = a.returns[horizon];
-    const rb = b.returns[horizon];
-    if (ra !== rb) {
-      if (ra === null) return 1;
-      if (rb === null) return -1;
-      return rb - ra;
-    }
-    return a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
-  });
+  return [...funds].sort((a, b) => compareByReturn(a, b, horizon));
 }
 
 // Turkish letters folded to the Latin letter they are typed as on a keyboard without them.
@@ -122,9 +130,13 @@ export function matchesFundQuery(fund: Fund, query: string): boolean {
 
 function matchesWords(fund: Fund, words: readonly string[]): boolean {
   if (words.length === 0) return true;
-  const code = foldForSearch(fund.code);
-  const name = foldForSearch(fund.name);
-  return words.every((word) => code.includes(word) || name.includes(word));
+  return matchesFolded(foldForSearch(fund.code), foldForSearch(fund.name), words);
+}
+
+/** Whether every (folded) word appears in the folded code or name. */
+function matchesFolded(code: string, name: string, words: readonly string[]): boolean {
+  for (const word of words) if (!code.includes(word) && !name.includes(word)) return false;
+  return true;
 }
 
 /** The funds that match `query`, in their given order. Returns a new array. */
@@ -138,9 +150,13 @@ export function isActiveQuery(query: string): boolean {
   return query.trim() !== '';
 }
 
+/** The `en-US` formatter counts are written with, built once on first use. */
+let countFormat: Intl.NumberFormat | null = null;
+
 /** A count with grouping, e.g. 1078 → "1,078" (or "1.078" with `.` as grouping separator). */
 function formatCount(count: number, separators: NumberSeparators = numberSeparators()): string {
-  return localizeNumber(new Intl.NumberFormat('en-US').format(count), separators);
+  if (countFormat === null) countFormat = new Intl.NumberFormat('en-US');
+  return localizeNumber(countFormat.format(count), separators);
 }
 
 /** e.g. "3 of 1,078 funds" (or "3 of 1.078 funds" with `.` as grouping separator). */
@@ -271,8 +287,21 @@ export type UmbrellaOption = {
 /**
  * One option per umbrella in the snapshot, most funds first, ties by label (ignoring case and
  * Turkish letters, as search does). Read from the data, so a new umbrella needs no app update.
+ * Built once per snapshot (and number separators); the same array comes back each time, so don't
+ * change it.
  */
 export function umbrellaOptionsOf(snapshot: FundsSnapshot): UmbrellaOption[] {
+  const index = fundsIndexOf(snapshot);
+  const key = separatorsKey();
+  let options = index.umbrellaOptions.get(key);
+  if (options === undefined) {
+    options = buildUmbrellaOptions(snapshot);
+    index.umbrellaOptions.set(key, options);
+  }
+  return options;
+}
+
+function buildUmbrellaOptions(snapshot: FundsSnapshot): UmbrellaOption[] {
   const counts = new Map<string, number>();
   for (const fund of snapshot.funds) {
     if (fund.umbrella !== null) counts.set(fund.umbrella, (counts.get(fund.umbrella) ?? 0) + 1);
@@ -297,7 +326,14 @@ export function umbrellaOptionsOf(snapshot: FundsSnapshot): UmbrellaOption[] {
 
 /** The "All types" chip's VoiceOver label, e.g. "Fund type: All types, 1,078 funds". */
 export function allTypesLabelOf(snapshot: FundsSnapshot): string {
-  return `${FUND_TYPE_GROUP}: All types, ${fundsText(snapshot.funds.length)}`;
+  const index = fundsIndexOf(snapshot);
+  const key = separatorsKey();
+  let label = index.allTypesLabels.get(key);
+  if (label === undefined) {
+    label = `${FUND_TYPE_GROUP}: All types, ${fundsText(snapshot.funds.length)}`;
+    index.allTypesLabels.set(key, label);
+  }
+  return label;
 }
 
 /** One risk class chip. */
@@ -356,17 +392,149 @@ export function fundRowOf(fund: Fund, horizon: ReturnHorizon = DEFAULT_HORIZON):
   };
 }
 
-/** The rows the list shows: funds sorted by `horizon`, then those matching `query` and `filters`. */
+/**
+ * The rows the list shows: funds sorted by `horizon`, then those matching `query` and `filters`.
+ *
+ * Built from a per-snapshot index: each horizon is sorted, and each row built, once (per number
+ * separators, which the row text uses); search keys are folded once. With no query and no filter
+ * this returns the cached list itself, the same array each time. Otherwise it walks the cached order
+ * and keeps the cached rows that match, so a row is the same object across queries and filters (a
+ * memoized row component doesn't re-render). Don't change the returned array or its rows.
+ */
 export function fundRowsOf(
   snapshot: FundsSnapshot,
   horizon: ReturnHorizon = DEFAULT_HORIZON,
   query = '',
   filters: FundFilters = NO_FILTERS,
 ): FundRow[] {
-  const filtered = hasActiveFilters(filters)
-    ? snapshot.funds.filter((fund) => matchesFundFilters(fund, filters))
-    : snapshot.funds;
-  return filterFunds(sortFundsBy(filtered, horizon), query).map((fund) => fundRowOf(fund, horizon));
+  const index = fundsIndexOf(snapshot);
+  const { list, order } = horizonRowsOf(index, horizon);
+  const words = queryWords(query);
+  const filtering = hasActiveFilters(filters);
+  if (words.length === 0 && !filtering) return list;
+  const keys = words.length === 0 ? null : foldedKeysOf(index);
+  const { funds } = index;
+  const shown: FundRow[] = [];
+  for (let i = 0; i < order.length; i++) {
+    const at = order[i] as number;
+    if (filtering && !matchesFundFilters(funds[at] as Fund, filters)) continue;
+    if (keys !== null && !matchesFolded(keys.codes[at] as string, keys.names[at] as string, words)) continue;
+    shown.push(list[i] as FundRow);
+  }
+  return shown;
+}
+
+/**
+ * The fund with this code, or `null` when the snapshot doesn't list it; the first one, as
+ * `funds.find` would give. A lookup in the per-snapshot index, built on first use.
+ */
+export function fundByCode(snapshot: FundsSnapshot, code: string): Fund | null {
+  const index = fundsIndexOf(snapshot);
+  if (index.byCode === null) {
+    const byCode = new Map<string, number>();
+    index.funds.forEach((fund, at) => {
+      if (!byCode.has(fund.code)) byCode.set(fund.code, at);
+    });
+    index.byCode = byCode;
+  }
+  const at = index.byCode.get(code);
+  return at === undefined ? null : (index.funds[at] as Fund);
+}
+
+/**
+ * The rows of the pinned funds the snapshot lists, in the list's order for `horizon`: the same row
+ * objects {@link fundRowsOf} gives. Pinned codes the snapshot doesn't list are left out.
+ */
+export function pinnedFundRowsOf(snapshot: FundsSnapshot, pinnedCodes: readonly string[], horizon: ReturnHorizon): FundRow[] {
+  if (pinnedCodes.length === 0) return [];
+  const pinned = new Set(pinnedCodes);
+  return horizonRowsOf(fundsIndexOf(snapshot), horizon).list.filter((row) => pinned.has(row.code));
+}
+
+/** One horizon's list: `list[i]` is the row of `funds[order[i]]`. */
+type HorizonRows = { order: readonly number[]; list: FundRow[] };
+
+/** What the list needs from one snapshot, each part built on first use. */
+type FundsIndex = {
+  /** The `funds` list (and its length) this was built for; another one is indexed again. */
+  funds: readonly Fund[];
+  length: number;
+  /** Each code's first position in `funds`. */
+  byCode: Map<string, number> | null;
+  /** Each fund's code and name folded for search, by position in `funds`. */
+  folded: { codes: string[]; names: string[] } | null;
+  /** Positions in `funds` in each horizon's list order. */
+  orders: Map<ReturnHorizon, readonly number[]>;
+  /** Each horizon's rows, keyed by horizon and number separators (the row text uses them). */
+  rows: Map<string, HorizonRows>;
+  /** Keyed by number separators (the VoiceOver labels use them). */
+  umbrellaOptions: Map<string, UmbrellaOption[]>;
+  allTypesLabels: Map<string, string>;
+};
+
+const fundsIndexes = new WeakMap<FundsSnapshot, FundsIndex>();
+
+function fundsIndexOf(snapshot: FundsSnapshot): FundsIndex {
+  const { funds } = snapshot;
+  let index = fundsIndexes.get(snapshot);
+  if (index === undefined || index.funds !== funds || index.length !== funds.length) {
+    index = {
+      funds,
+      length: funds.length,
+      byCode: null,
+      folded: null,
+      orders: new Map(),
+      rows: new Map(),
+      umbrellaOptions: new Map(),
+      allTypesLabels: new Map(),
+    };
+    fundsIndexes.set(snapshot, index);
+  }
+  return index;
+}
+
+/** A key for the number separators in use now. */
+function separatorsKey(): string {
+  const { decimal, grouping } = numberSeparators();
+  return `${decimal}\u0000${grouping}`;
+}
+
+function foldedKeysOf(index: FundsIndex): { codes: string[]; names: string[] } {
+  if (index.folded === null) {
+    const codes: string[] = new Array(index.length);
+    const names: string[] = new Array(index.length);
+    index.funds.forEach((fund, at) => {
+      codes[at] = foldForSearch(fund.code);
+      names[at] = foldForSearch(fund.name);
+    });
+    index.folded = { codes, names };
+  }
+  return index.folded;
+}
+
+function orderOf(index: FundsIndex, horizon: ReturnHorizon): readonly number[] {
+  let order = index.orders.get(horizon);
+  if (order === undefined) {
+    const { funds } = index;
+    // Sorting positions (stable, starting in file order) gives exactly `sortFundsBy`'s order.
+    order = Array.from({ length: index.length }, (_, at) => at).sort((a, b) =>
+      compareByReturn(funds[a] as Fund, funds[b] as Fund, horizon),
+    );
+    index.orders.set(horizon, order);
+  }
+  return order;
+}
+
+function horizonRowsOf(index: FundsIndex, horizon: ReturnHorizon): HorizonRows {
+  const key = `${horizon}\u0000${separatorsKey()}`;
+  let rows = index.rows.get(key);
+  if (rows === undefined) {
+    const order = orderOf(index, horizon);
+    const list = order.map((at) => fundRowOf(index.funds[at] as Fund, horizon));
+    rows = { order, list };
+    index.rows.set(key, rows);
+  }
+  return rows;
 }
 
 export type FundsState = LoadState<FundsSnapshot, FundsLoadError>;

@@ -1,5 +1,5 @@
-import { useTheme } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useTheme } from '../nav';
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 
 import { HISTORY_CURVE_PREFERENCE_KEY } from '../data/market/curve-preference.ts';
@@ -56,8 +56,10 @@ type Props = {
  * summary, then the selected close's read-out as the value, and a swipe up or down steps to the next
  * or previous published close. A mostly vertical drag is left to the screen, so it still scrolls and
  * pulls to refresh. Switching between Yield and Price clears the selection.
+ *
+ * On iOS Metro resolves `ContractHistory.native.tsx` (drawn by `VadeChartView` instead of SVG).
  */
-export function ContractHistory({ market, symbol }: Props) {
+export const ContractHistory = memo(function ContractHistory({ market, symbol }: Props) {
   const { colors } = useTheme();
   const { view, refresh } = useContractHistory(market);
   const { curve, loaded: curveLoaded, select: selectCurve } = useCurvePreference(HISTORY_CURVE_PREFERENCE_KEY);
@@ -71,6 +73,7 @@ export function ContractHistory({ market, symbol }: Props) {
     () => (history === null || shown === null ? [] : historyCaption(history, shown.series, savedCopy)),
     [history, shown, savedCopy],
   );
+  const retry = useCallback(() => void refresh(), [refresh]);
 
   let body: ReactNode;
   // The remembered view is read before the chart shows, so it never opens on the wrong one first.
@@ -85,7 +88,7 @@ export function ContractHistory({ market, symbol }: Props) {
       <View style={styles.state} testID="history-unavailable">
         <Text style={[styles.message, { color: colors.text }]}>{HISTORY_UNAVAILABLE}</Text>
         <Pressable
-          onPress={() => void refresh()}
+          onPress={retry}
           accessibilityRole="button"
           style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
           testID="history-retry">
@@ -119,7 +122,7 @@ export function ContractHistory({ market, symbol }: Props) {
       {body}
     </View>
   );
-}
+});
 
 function HistoryChart({
   series,
@@ -131,8 +134,9 @@ function HistoryChart({
   caption: readonly string[];
 }) {
   const { colors } = useTheme();
-  const { fontScale, chartLabels: labels } = useTextScale();
-  const [width, setWidth] = useState(0);
+  const { fontScale, chartLabels: labels, windowWidth } = useTextScale();
+  // The chart spans the window less the container's side padding, so the first frame already draws it.
+  const [width, setWidth] = useState(() => Math.max(0, windowWidth - 40));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const enough = useMemo(() => hasEnoughCloses(series), [series]);
   const label = useMemo(() => historyAccessibilityLabel(series, measure), [series, measure]);

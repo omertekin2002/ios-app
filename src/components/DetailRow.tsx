@@ -1,4 +1,5 @@
-import { useTheme } from 'expo-router';
+import { useTheme } from '../nav';
+import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useTextScale } from '../hooks/useTextScale.ts';
@@ -7,12 +8,17 @@ import type { DetailRow as Row } from '../lib/contract-detail.ts';
 /** The value's font size, which its whole-word cap follows. */
 const VALUE_SIZE = 17;
 
+type Props = { row: Row };
+
 /**
  * One label and value on a detail screen (contract or fund), read by VoiceOver as one element. At
  * the accessibility text sizes the value goes under the label, full width, and grows only as far as
  * its longest word (e.g. a date or a long number) still fits a line, so it never breaks mid-word.
+ *
+ * The screens build their rows afresh on every render (a clock tick, a refresh), so a row re-renders
+ * only when one of its texts changed, not whenever its object is new.
  */
-export function DetailRow({ row }: { row: Row }) {
+export const DetailRow = memo(function DetailRow({ row }: Props) {
   const { colors } = useTheme();
   const { stacked, wholeWordCap } = useTextScale();
   return (
@@ -30,6 +36,18 @@ export function DetailRow({ row }: { row: Row }) {
         {row.value}
       </Text>
     </View>
+  );
+}, sameProps);
+
+function sameProps(previous: Props, next: Props): boolean {
+  return sameFields(previous.row, next.row);
+}
+
+/** Whether two rows show the same texts: every field of a {@link Row}, compared directly. */
+function sameFields(a: Row, b: Row): boolean {
+  return (
+    a === b ||
+    (a.key === b.key && a.label === b.label && a.value === b.value && a.accessibilityLabel === b.accessibilityLabel)
   );
 }
 

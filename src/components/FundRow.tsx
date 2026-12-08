@@ -1,4 +1,5 @@
-import { useTheme } from 'expo-router';
+import { useTheme } from '../nav';
+import { memo, useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTextScale } from '../hooks/useTextScale.ts';
@@ -21,15 +22,20 @@ type Props = {
  *
  * At the accessibility text sizes the return goes under the name, full width, and the name and
  * umbrella wrap instead of being cut to one line.
+ *
+ * The list builds its rows afresh for each search, filter or horizon, so a row re-renders only when
+ * one of its texts changed, not whenever its object is new.
  */
-export function FundRow({ row, onPress, testID = 'fund-row' }: Props) {
+export const FundRow = memo(function FundRow({ row, onPress, testID = 'fund-row' }: Props) {
   const { colors } = useTheme();
   const { stacked, wholeWordCap } = useTextScale();
+  const { code } = row;
+  const press = useCallback(() => onPress(code), [onPress, code]);
   // One line each at the standard sizes; every line it needs at the accessibility sizes.
   const lines = stacked ? undefined : 1;
   return (
     <Pressable
-      onPress={() => onPress(row.code)}
+      onPress={press}
       style={({ pressed }) => [
         styles.row,
         stacked && styles.stackedRow,
@@ -67,6 +73,25 @@ export function FundRow({ row, onPress, testID = 'fund-row' }: Props) {
         </Text>
       </View>
     </Pressable>
+  );
+}, sameProps);
+
+function sameProps(previous: Props, next: Props): boolean {
+  return previous.onPress === next.onPress && previous.testID === next.testID && sameFields(previous.row, next.row);
+}
+
+/** Whether two rows show the same texts: every field of a {@link FundRowText}, compared directly. */
+function sameFields(a: FundRowText, b: FundRowText): boolean {
+  return (
+    a === b ||
+    (a.code === b.code &&
+      a.name === b.name &&
+      a.umbrella === b.umbrella &&
+      a.risk === b.risk &&
+      a.returnText === b.returnText &&
+      Object.is(a.returnValue, b.returnValue) &&
+      a.horizonLabel === b.horizonLabel &&
+      a.accessibilityLabel === b.accessibilityLabel)
   );
 }
 
