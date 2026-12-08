@@ -12,12 +12,16 @@ import { PinnedContracts } from '../../components/PinnedContracts.tsx';
 import { PriceCurve } from '../../components/PriceCurve.tsx';
 import { SectionHeader } from '../../components/SectionHeader.tsx';
 import { SpotHeader } from '../../components/SpotHeader.tsx';
+import { TriggeredAlerts } from '../../components/TriggeredAlerts.tsx';
 import { YieldCurve } from '../../components/YieldCurve.tsx';
+import { CURVE_PREFERENCE_KEY } from '../../data/market/curve-preference.ts';
 import type { Contract } from '../../data/market/schema.ts';
+import { useAlerts } from '../../hooks/useAlerts.tsx';
 import { useCurvePreference } from '../../hooks/useCurvePreference.ts';
 import { useMarket } from '../../hooks/useMarket.tsx';
 import { useMarketPreference } from '../../hooks/useMarketPreference.ts';
 import { useContractPins } from '../../hooks/usePins.tsx';
+import { spotAlertButtonOf, triggeredAlertRowsOf } from '../../lib/alerts.ts';
 import { CONTRACTS_HEADER, pinnedContractRowsOf } from '../../lib/contract-pins.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { marketTabsOf, selectedMarketOf } from '../../lib/market-select.ts';
@@ -122,9 +126,10 @@ export default function FuturesBoardScreen() {
   const router = useRouter();
   const { view, refresh } = useMarket();
   const { preferredKey, loaded: marketPreferenceLoaded, select } = useMarketPreference();
-  const { curve, loaded: curvePreferenceLoaded, select: selectCurve } = useCurvePreference();
+  const { curve, loaded: curvePreferenceLoaded, select: selectCurve } = useCurvePreference(CURVE_PREFERENCE_KEY);
   const preferenceLoaded = marketPreferenceLoaded && curvePreferenceLoaded;
   const { pinnedContracts } = useContractPins();
+  const { alerts, spotAlertFor } = useAlerts();
   const [pulling, setPulling] = useState(false);
 
   const onPull = useCallback(() => {
@@ -135,6 +140,10 @@ export default function FuturesBoardScreen() {
   const openContract = useCallback(
     (marketKey: string, symbol: string) =>
       router.push({ pathname: '/contract/[market]/[symbol]', params: { market: marketKey, symbol } }),
+    [router],
+  );
+  const openSpot = useCallback(
+    (marketKey: string) => router.push({ pathname: '/spot/[market]', params: { market: marketKey } }),
     [router],
   );
 
@@ -151,6 +160,21 @@ export default function FuturesBoardScreen() {
   const pinnedRows = useMemo(
     () => (market === null ? [] : pinnedContractRowsOf(market, pinnedContracts)),
     [market, pinnedContracts],
+  );
+  // Every market's alerts past their threshold, not only the selected market's.
+  const alertRows = useMemo(
+    () => (snapshot === null ? [] : triggeredAlertRowsOf(snapshot, alerts)),
+    [snapshot, alerts],
+  );
+
+  const marketKey = market?.key ?? null;
+  const spotAlert = marketKey === null ? null : spotAlertFor(marketKey);
+  const onOpenSpot = useCallback(() => {
+    if (marketKey !== null) openSpot(marketKey);
+  }, [openSpot, marketKey]);
+  const spotAlertButton = useMemo(
+    () => (market === null ? undefined : { ...spotAlertButtonOf(market, spotAlert), onPress: onOpenSpot }),
+    [market, spotAlert, onOpenSpot],
   );
 
   const refreshControl = useMemo(
@@ -176,13 +200,14 @@ export default function FuturesBoardScreen() {
   }
 
   if (market === null || snapshot === null) return <MarketLoading />;
-  // Each section is its own memoized element, so a change (the curve, a pin, the notice) re-renders
-  // only the section it touches.
+  // Each section is its own memoized element, so a change (the curve, a pin, an alert, the notice)
+  // re-renders only the section it touches.
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" refreshControl={refreshControl}>
       <MarketSwitcher tabs={marketTabs} onSelect={select} />
       <MarketFreshnessBanner snapshot={snapshot} notice={notice} />
-      <SpotHeader market={market} />
+      <TriggeredAlerts rows={alertRows} onPressContract={openContract} onPressSpot={openSpot} />
+      <SpotHeader market={market} alertButton={spotAlertButton} />
       <CurveSwitcher curve={curve} onSelect={selectCurve} />
       {/* Switching curve mounts the other chart, so its selection starts cleared. */}
       {curve === 'price' ? (

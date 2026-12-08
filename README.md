@@ -36,7 +36,49 @@ e.g. `USDTRYZ2026 · 52.1200 · 30 days`, and tapping that line opens the contra
 through it by swiping up or down in the same way. Switching between
 Yield and Price clears the selection. The choice is saved on the device (`vade.board.curve.v1`) and
 survives a relaunch; a missing or corrupt value opens on Yield.
-Tapping a contract opens its detail screen: under a "Prices" heading last price, change, bid, ask,
+Tapping a contract opens its detail screen. First, under a "History" heading, a Yield/Price switch and a
+chart. Yield (the default) shows the contract's published annual yield at each archived close, from
+futuresyield's end-of-day history archive
+(`https://omertekin2002.github.io/futuresyield/data/history/markets/<MARKET>.json`, one file per
+market): one point per archived session that lists this exact symbol, by session date, labelled with the
+lowest and highest yield and the first and last session date. Nothing is recalculated; a missing yield
+breaks the line (never a 0, never the lowest or highest), and the few closes futuresyield captured after
+midnight (whose `date` differs from their `market_date`) are left out, as a line under the chart says
+("2 closes captured after midnight aren't shown."). The caption names the archive's latest day, e.g.
+"End-of-day closes from futuresyield's history archive, latest 4 Dec 2026." The chart reads by touch as
+a fund's price chart does: tapping it selects the nearest close with a published yield (a touch left or
+right of the plot picks the first or last one, and a close without a published yield is never picked),
+and dragging sideways scrubs along the line; a guide line and a larger dot mark the selection, and a line
+above the chart reads its session date and published annual yield, written as the board writes yields,
+e.g. `4 Dec 2026 · 35.44%` (before a selection it says "Tap the chart to read a close"; VoiceOver reads
+"Annual yield on 4 Dec 2026: 35.44%"). Tapping the selected close again clears it. A refresh keeps the
+selection while that close still has a published yield, and another contract opens with none. A mostly
+vertical drag that starts on the chart still scrolls the screen and pulls to refresh, and leaves the
+selection as it was. VoiceOver reads the chart as one adjustable element: its spoken summary, e.g.
+"Annual yield at 24 closes from 27 Oct to 4 Dec 2026, lowest 31.18%, highest 36.76%", then the selected
+close's read-out as the value, with the hint "Swipe up or down to read each close"; swiping up or down
+steps to the next or previous close with a published yield and stops at either end. "History"
+stays the section heading. Price shows the contract's published last price at each archived close the
+same way: one point per archived session that lists the symbol, labelled with the lowest and highest
+price in the market's `price_digits` (from the archive's latest day, as the board writes prices) and the
+first and last session date. A missing price breaks the line, and the closes captured after midnight are
+included (the price is what was published for that session; only a yield's days to maturity would be
+counted from the wrong day), so the caption has no "captured after midnight" line. It reads by touch and
+VoiceOver in the same way, e.g. `4 Dec 2026 · 52.1200` (VoiceOver: "Last price on 4 Dec 2026: 52.1200"),
+with the spoken summary e.g. "Last price at 27 closes from 26 Oct to 4 Dec 2026, lowest …, highest …",
+and a close without a published price is never picked. VoiceOver reads the switch's segments as "Yield
+history" and "Price history". Switching clears the selection, and a refresh keeps it while that close
+still has a published value in the view shown. The choice is saved on the device
+(`vade.history.curve.v1`, the same for every contract and separate from the board's) and survives a
+relaunch; a missing or corrupt value opens on Yield. On this screen, as on a fund, swiping back works from the left edge of the
+screen only (iOS 26 would otherwise also go back on a sideways drag anywhere, including along the
+chart). A contract with fewer than two published values in the view shown says "Not enough archived
+closes yet." The archive is downloaded only when a contract of that market first opens (never by the board),
+once per market while the app runs and again on the detail screen's pull to refresh, and saved on the
+device (`vade.history.<MARKET>.v1`, e.g. `vade.history.USDTRY.v1`; a refused write is tolerated). The
+section loads on its own: a spinner while it loads, "History unavailable." with "Try again" when the
+download fails with nothing saved, and the saved chart with "Couldn't refresh, showing a saved copy."
+when it fails with a saved copy; the rest of the screen never waits for it. Then, under a "Prices" heading last price, change, bid, ask,
 premium and annualized premium; under "Yield and maturity" daily, monthly and annual yield, maturity
 date, days to maturity and status; and under "Data" update time and price source, each exactly as
 published (a missing value shows "—"). A star in its header pins the
@@ -47,6 +89,47 @@ those contracts with the same rows as the list, in the file's order; pins of oth
 switch to them. A pinned symbol the current file doesn't list (an expired or dropped contract) stays
 pinned, shows as "No longer listed" and opens the "This contract is no longer listed." screen, whose
 star can unpin it. A market with no pins heads its contract list "Contracts" instead.
+
+**Alerts.** Under a contract's History chart (outside its touch area), an "Alert" section sets one
+annual-yield alert per contract: an Above/Below control, a threshold field (the decimal keypad, with the
+device's decimal separator: `35,5` with a Turkish region, `35.5` with en-US; a grouping separator in the
+wrong place or anything else that isn't a number can't be saved, and the reason shows under the field)
+and explicit Save and Remove buttons. Alerts are saved on the device (`vade.alerts.v1`; a corrupt value
+reads as no alerts, a refused write keeps them for the session) and shown only in the app: no
+notification, background fetch or permission prompt. Every snapshot the board loads (the saved copy at
+launch, a background refresh, pull to refresh, the return to the foreground) is checked, every market's
+alerts against the same `market.json`, so nothing extra is fetched. The published annual yield is
+compared as is, strictly: "above 35" means greater than 35, "below" less than, and a yield exactly at
+the threshold hasn't passed it; a `null` yield, a contract the file doesn't list, or a file not newer
+than the last one checked changes nothing. The section's status says what Vade saw and when, with the
+contract's published `updated_at` (or the file's `generated_at` when that is null), e.g. "Above 35.00%
+since 11:20." and "Last checked 14:20 at 35.44%."; after the yield moves back between two loaded files,
+"Not above 35.00% since 15:20 (above from 11:20)." and "Went from above to not above between 14:20 and
+15:20."; and "Not checked yet." before a first check. A value that would read the same as its threshold
+shows more digits (`35.435%` against `35.44%`). A fixed note says: "Vade checks only the data it loads,
+so a move that reverses between checks isn't seen." On the board, an "Alerts" section below the
+freshness banner lists every alert past its threshold in every market, not only the selected one, by
+the file's market and contract order, e.g. `USDTRYZ2026 · above 35.00% · 35.44% at 14:20` (VoiceOver:
+"USDTRYZ2026, above 35.00%, 35.44% at 14:20"); a row opens the contract, and the section is hidden when
+nothing is past. A contract that leaves the file keeps its alert, and its no-longer-listed screen shows
+it with Remove.
+
+**Spot alerts.** Each market can also have one alert on its published spot price (`spot.last`). Under the
+board's spot price a "Spot alert" button (with a bell; "Alert: above 51.0000" once one is set, and for
+VoiceOver "Spot alert for USD/TRY" or "Spot alert for USD/TRY, above 51.0000") opens the market's spot
+screen (`/spot/USDTRY`, titled "USD/TRY spot"): the spot price, its change and its published update time,
+then the same "Alert" section as a contract, whose field asks for a price ("Enter a spot price, e.g.
+51.5."). The spot header itself stays a VoiceOver heading, not a button. Spot alerts are saved with the
+contract alerts in `vade.alerts.v1` and checked by the same rules on every loaded snapshot: strict
+comparison, the spot's `updated_at` (or the file's `generated_at` when that is null), and a market the
+file doesn't list or a file not newer than the last one checked changes nothing. Prices are written in
+the market's `price_digits` with the device's separators ("Above 51.0000 since 11:20.", "Last checked
+14:20 at 51.2345."), with more digits when typed so or when a value would read the same as its
+threshold. The board's "Alerts" section lists spot alerts past their threshold too, in every market,
+the spot before its market's contracts, e.g. `USD/TRY spot · above 51.0000 · 51.2345 at 14:20`; a spot
+row opens the spot screen. A market that leaves the file keeps its spot alert, and its spot screen says
+"This market is no longer listed." with the alert and Remove. A build from before spot alerts reads an
+entry holding one as corrupt (no alerts).
 
 **Funds** lists every TEFAS fund in fund-returns' live `funds.json`
 (`https://omertekin2002.github.io/fund-returns/data/funds.json`, about 1.7 MB, updated on weekdays
@@ -124,8 +207,8 @@ For VoiceOver, every screen reads in its visual order, and its sections are head
 jump between: on the board the spot price, the chart's title and the contract list ("Contracts", or
 "Pinned" and "All contracts"); on the Funds tab the list ("Funds", or "Pinned" and "All funds", while
 no search or filter narrows it); on a fund the name (read with its umbrella and risk as one element),
-"Price history", "Returns" and "Details"; and on a contract "Prices", "Yield and maturity" and
-"Data". The headings use the section header style and wrap at large text sizes. Each filter chip
+"Price history", "Returns" and "Details"; and on a contract "History", "Alert", "Prices", "Yield and maturity" and
+"Data"; on a spot screen the spot price and "Alert" (and on the board "Alerts" while an alert is past its threshold). The headings use the section header style and wrap at large text sizes. Each filter chip
 says its group: "Risk class 3", "Fund type: Para Piyasası Şemsiye Fonu, 2 funds" (the visible chip
 still says "3" or "Para Piyasası"). When the query, a chip or the horizon changes, VoiceOver
 announces the result once the list settles (about 0.75 s after the last change, so a typed word
@@ -136,29 +219,38 @@ also polite live regions (`aria-live="polite"` on the web build).
 ## Layout
 
 - `src/app/`: Expo Router screens: `_layout.tsx` sets the device's number separators, is the root Stack and mounts `MarketProvider`,
-  `FundsProvider`, `PinsProvider` and `ContractPinsProvider`; `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at
-  `/`) and `(tabs)/funds.tsx` the fund list (at `/funds`); `contract/[market]/[symbol].tsx` is a
-  contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`), both on the root Stack and
-  both with the pin star in their header.
-- `src/components/`: React Native components for the screens (`MarketSwitcher`, `FreshnessBanner` (the
+  `FundsProvider`, `PinsProvider`, `ContractPinsProvider`, `AlertsProvider` and `ContractHistoryProvider`; `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at
+  `/`) and `(tabs)/funds.tsx` the fund list (at `/funds`); `spot/[market].tsx` is a market's spot screen
+  with its spot alert (at `/spot/USDTRY`); `contract/[market]/[symbol].tsx` is a
+  contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`), both on the root Stack,
+  both with the pin star in their header and both going back by the left-edge swipe only
+  (`fullScreenGestureEnabled: false`), so a sideways drag along their charts reads them.
+- `src/components/`: React Native components for the screens (`MarketSwitcher`, `SegmentedControl` (the
+  segments `CurveSwitcher` and the alert's Above/Below share), `AlertEditor` (the "Alert" section of a
+  contract's screen and of a market's spot screen), `TriggeredAlerts` (the board's "Alerts" section), `FreshnessBanner` (the
   board's and the fund screens' freshness banner),
-  `SpotHeader`, `CurveSwitcher` (the board's Yield/Price control), `YieldCurve` and `PriceCurve` (the
+  `SpotHeader`, `CurveSwitcher` (the Yield/Price control on the board and in a contract's history), `YieldCurve` and `PriceCurve` (the
   board's yield and price curves, both drawn by `TermCurveChart` with `react-native-svg`), `PriceChart`
   (a fund's price history, drawn the same way, with the same touch read-out), `ContractRow`,
   `DetailRow` (a detail screen's row), `FundRow`, `PinnedFunds` (the Funds tab's Pinned section),
   `PinnedContracts` (the board's), `PinnedSection` (the headers and the "No longer listed" row both
   share), `SectionHeader` (the section heading style the Pinned sections, the tabs' list headings and
-  the detail screens' groups share), `PinButton` (the detail screens' star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
+  the detail screens' groups share), `ContractHistory` (a contract's "History" section, its Yield/Price
+  switch and its states, with the same touch read-out and adjustable chart as `PriceChart`), `LineChartSvg` (the dated line chart `PriceChart` and `ContractHistory` both draw), `PinButton` (the detail screens' star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
   tab's fund type and risk chips), `TabIcons`, and `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
-  refresh; `useMarketPreference`: the remembered market; `useCurvePreference`: the remembered Yield/Price choice; `useFunds.tsx`: the fund data, held once in
+  refresh; `useMarketPreference`: the remembered market; `useCurvePreference`: a remembered Yield/Price choice, the board's or the history chart's; `useFunds.tsx`: the fund data, held once in
   `FundsProvider` for the Funds tab and the fund detail screen, loaded only when one of them
   first opens, and refreshed on return to the foreground (AppState) only after that; `usePins.tsx`: the
   pinned funds and contracts, held once in `PinsProvider` and `ContractPinsProvider` so a star toggled
   on a detail screen shows on its tab after Back, each reading only its own key and never `funds.json`
-  or `market.json`; `useFeed`: the cache-then-refresh wiring both share; `useChartTouch`: the tap, scrub
-  and scroll handling both charts' touch read-outs share, and the adjustable VoiceOver props
+  or `market.json`; `useContractHistory.tsx`: each market's history archive, held once in
+  `ContractHistoryProvider` so every contract of a market shares one download, loaded only when one of
+  its contracts first opens; `useAlerts.tsx`: the contract and spot alerts, held once in `AlertsProvider`, which
+  checks every snapshot `MarketProvider` delivers and saves the state only when it changes; `useFeed`: the cache-then-refresh wiring both share; `useChartTouch`: the tap, scrub
+  and scroll handling every chart's touch read-out shares (the board's curves, a fund's price chart and
+  a contract's history chart), and the adjustable VoiceOver props
   (`chartAdjustableProps`) that step through the same selection; `useTextScale`: the device's text size and
   the layout rules of `text-scale.ts` for it; `useResultsAnnouncement`: the Funds tab's VoiceOver
   announcement of its result, through `announcer.ts`).
@@ -167,10 +259,20 @@ also polite live regions (`aria-live="polite"` on the web build).
 - `src/data/market/`: futuresyield's `market.json`: the typed reader (`schema.ts`, schema version 4),
   the fetch with a 10 s timeout and typed errors (`fetch.ts`, which holds the URL), the offline cache
   (`cache.ts`, a versioned AsyncStorage key), one refresh (`load.ts`), the market the user chose
-  (`preference.ts`, its own versioned key), the curve the board draws (`curve-preference.ts`, key
-  `vade.board.curve.v1`, `yield` or `price`; anything else reads as `yield`) and the pinned contracts (`contract-pins.ts`, key
+  (`preference.ts`, its own versioned key), the curve the board draws and the one a contract's history chart shows (`curve-preference.ts`, keys
+  `vade.board.curve.v1` and `vade.history.curve.v1`, `yield` or `price`; anything else reads as `yield`) and the pinned contracts (`contract-pins.ts`, key
   `vade.contracts.pins.v1`, `{ market, symbol }` pairs, each once, oldest pin first; a corrupt or
-  unreadable entry reads as no pins and a refused write keeps the pin for the session). `fixtures/market.v4.json` is a copy of
+  unreadable entry reads as no pins and a refused write keeps the pin for the session), the contract
+  and spot alerts (`alerts.ts`, key `vade.alerts.v1`, one per market + symbol and one spot alert per
+  market, each with its direction, threshold and last seen state; edits before hydration are replayed and writes are serialized), and
+  futuresyield's end-of-day history archive: the reader (`history.ts`, file schema version 1, each
+  archived day read with `schema.ts`'s market reader; another file version is an
+  `UnsupportedHistorySchemaError`, a malformed top level or another market's file an
+  `InvalidHistoryDataError`, and a malformed day or one in another snapshot schema is skipped) and its
+  URL, fetch, cache (`vade.history.<MARKET>.v1`) and one refresh (`history-load.ts`).
+  `fixtures/history.USDTRY.trimmed.json` is a trimmed real copy of the USD/TRY archive for tests
+  (8 days, including two captured after midnight, and 3 unchanged contracts, one with a null yield and
+  one listed on a single day). `fixtures/market.v4.json` is a copy of
   `https://omertekin2002.github.io/futuresyield/data/market.json` used by tests only; the app never
   shows it.
 - `src/data/funds/`: fund-returns' `funds.json`, mirroring `src/data/market/`: the reader
@@ -192,21 +294,25 @@ also polite live regions (`aria-live="polite"` on the web build).
   the loading/error/offline reducer every feed shares in `load-state.ts`, the board's view of it in
   `market-state.ts`, the fund list's search, type and risk filters, return horizons, order, rows, list heading, spoken result and view in `funds.ts`, which market the board shows in
   `market-select.ts`, the scale maths both charts share (padded y range, grid steps, label spacing) in
-  `scale.ts`, the touch read-out both charts share (nearest drawn point, tap/scrub/scroll, the next or previous
+  `scale.ts`, the touch read-out every chart shares (nearest drawn point, tap/scrub/scroll, the next or previous
   point for a VoiceOver swipe) in
   `chart-touch.ts`, the yield curve's points, scaling, spoken summary and read-out text in `curve.ts` (whose layout across
   maturities the price curve shares), the price curve's points, spot line, spoken summary and read-out
   text in `price-curve.ts`, a fund's price
-  chart layout (a line that breaks at missing prices), spoken summary and read-out text in `price-chart.ts`, the
+  chart layout (a line that breaks at missing prices), spoken summary and read-out text in `price-chart.ts`, a
+  contract's history (the yield and price series from the archive, the measure each view labels and reads
+  with, its chart layout, spoken summary, read-out text, selectable closes, caption and per-market load
+  state) in `contract-history.ts`, the
   contract detail screen's lookup and rows (in their headed groups) in `contract-detail.ts`, and the
   fund detail screen's in `fund-detail.ts`, the wait before a screen reader announcement (one per
   settled change) in `announcer.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
-  section's rows in `contract-pins.ts`, the live-feed contract check in `feed-contract.ts`, and how
+  section's rows in `contract-pins.ts`, the contract and spot alerts' threshold parsing, strict check of each
+  snapshot, status lines, board rows and spot alert button in `alerts.ts`, the live-feed contract check in `feed-contract.ts`, and how
   layouts follow the text size (`fontScale` to stacked rows, chart label size and padding, read-out
   line height, whole-word caps) in `text-scale.ts`).
 - `scripts/check-feeds.ts`: `npm run check:feeds`, the live-feed check the Feeds workflow runs.
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
-  with `market.json` and `funds.json` answered from the committed fixtures, the browser clock fixed and other network
+  with `market.json`, `funds.json` and the history archive answered from the committed fixtures, the browser clock fixed and other network
   requests blocked (`fixture.ts`); `serve.ts` serves `dist/` on 127.0.0.1 for it. The browser locale
   is `en-US` (`playwright.config.ts`); `locale.spec.ts` runs the app in `tr-TR`.
 
@@ -224,7 +330,7 @@ npm run doctor      # npx expo-doctor
 npm run export      # expo export -p ios -p web: iOS Hermes bundle and static web build in dist/
 npx playwright install chromium   # once
 npm run e2e         # Playwright on the web build in dist/ (run `npm run export` first)
-npm run check:feeds # download the live market.json and funds.json and check they still fit the readers
+npm run check:feeds # download the live market.json, funds.json and history archives and check they still fit the readers
 npm start           # dev server (expo start)
 ```
 
@@ -235,17 +341,25 @@ fails. The web build exists only for headless tests; it is not a release target.
 The tests only use committed fixtures, so they stay green when a live feed changes shape. The Feeds
 workflow (`.github/workflows/feeds.yml`) covers that: on weekdays at 09:00 UTC (12:00 Istanbul,
 after fund-returns' morning run), on manual dispatch, and on pull requests that touch `src/data/`,
-`src/lib/feed-contract.ts`, `scripts/check-feeds.ts` or the workflow, it runs `npm run check:feeds`.
-That downloads both live files with the app's own fetches and runs them through its readers and
+`src/lib/feed-contract.ts`, `src/lib/contract-history.ts`, `scripts/check-feeds.ts` or the workflow,
+it runs `npm run check:feeds`.
+That downloads the live files with the app's own fetches and runs them through its readers and
 `src/lib/feed-contract.ts`: `market.json` must be accepted (schema version 4), keep USD/TRY, EUR/TRY
 and XAU/TRY in `markets` and `market_order`, each with contracts and at least one published annual
 yield; `funds.json`, which has no schema version, must be accepted, list at least 800 funds with
 almost none skipped, and keep each field (1-month and 1-year return, risk, umbrella, size, latest
 price, a chartable price history) on at least a floor share of funds, set well below the live
-values, so a renamed key fails instead of showing "—" everywhere. It prints a report per feed with the measured
-numbers and each file's age (an old file is not a failure), and exits non-zero on any problem,
+values, so a renamed key fails instead of showing "—" everywhere. futuresyield's history archive
+(`data/history/markets/USDTRY.json`, `EURTRY.json` and `XAUTRY.json`, one report each) must be
+accepted (file schema version 1, the right market), keep at least 20 readable days with almost none
+skipped by the reader, have a published annual yield and last price on its latest day, and list a
+contract on that day whose yield and price series can each draw a History chart (two or more
+published values); each file, as served, must stay under a 2,000,000-byte ceiling, since the app
+downloads and caches a market's whole archive when a contract opens. It prints a report per feed with the measured
+numbers (and each archive's size) and each file's age (an old file is not a failure), and exits non-zero on any problem,
 saying whether a download failed (network, timeout, HTTP status) or the format changed.
-`FEEDS_MARKET_URL` and `FEEDS_FUNDS_URL` override the URLs. A failed scheduled run emails the
+`FEEDS_MARKET_URL`, `FEEDS_FUNDS_URL` and `FEEDS_HISTORY_BASE_URL` (the folder holding
+`<MARKET>.json`) override the URLs. A failed scheduled run emails the
 owner. GitHub only runs scheduled workflows from the default branch, so the weekday runs start once
 the workflow is on `main`.
 

@@ -5,6 +5,7 @@
  * Pure module: no React Native imports, so `node --test` can run it directly.
  * Prices are read as published, never recalculated: the chart only places them on screen. The
  * lowest and highest labels are picked from the published prices; no return or change is computed.
+ * A contract's yield history (`contract-history.ts`) uses the same layout with percentage labels.
  */
 
 import type { PricePoint } from '../data/funds/schema.ts';
@@ -40,12 +41,17 @@ export type PriceChartOptions = {
    * {@link MIN_LABEL_GAP} when absent, more for labels drawn larger at a bigger text size.
    */
   labelGap?: number;
+  /**
+   * How a y label writes a value: every published digit ({@link formatPublishedNumber}) when absent,
+   * e.g. a percentage for a contract's yield history.
+   */
+  format?: (value: number) => string;
 };
 
 /** A published price placed on screen, with its index in the fund's series. */
 export type PlacedPrice = { index: number; date: string; price: number; x: number; y: number };
 
-/** A y-axis label: a published price, its text with every published digit, and where it goes. */
+/** A y-axis label: a published value, its text (every published digit by default), and where it goes. */
 export type PriceLabel = { value: number; text: string; y: number };
 
 /** An x-axis label: a published date, its text (e.g. "5 Jun 2026"), and where it goes. */
@@ -106,13 +112,16 @@ export function hasEnoughPrices(series: readonly PricePoint[]): boolean {
 
 /**
  * How many characters the widest y label has (the lowest or highest price with every published
- * digit), so the chart can leave room for it; 0 with no published prices.
+ * digit, or as `format` writes it), so the chart can leave room for it; 0 with no published prices.
  */
-export function widestPriceLabel(series: readonly PricePoint[]): number {
+export function widestPriceLabel(
+  series: readonly PricePoint[],
+  format: (value: number) => string = formatPublishedNumber,
+): number {
   const published = publishedOf(series);
   if (published.length === 0) return 0;
   const { lowest, highest } = extremesOf(published);
-  return Math.max(formatPublishedNumber(lowest.price).length, formatPublishedNumber(highest.price).length);
+  return Math.max(format(lowest.price).length, format(highest.price).length);
 }
 
 /** The first lowest and the first highest published price (the earliest when one repeats). */
@@ -134,6 +143,7 @@ function extremesOf(published: readonly Published[]): { lowest: Published; highe
  */
 export function priceChartLayout(series: readonly PricePoint[], options: PriceChartOptions): PriceChartLayout {
   const plot = plotAreaOf(options.width, options.height, options.padding);
+  const format = options.format ?? formatPublishedNumber;
   const published = publishedOf(series);
   if (published.length === 0) {
     return { points: [], path: '', isolated: [], yDomain: null, yTicks: [], yLabels: [], xLabels: [], plot };
@@ -167,7 +177,7 @@ export function priceChartLayout(series: readonly PricePoint[], options: PriceCh
 
   let yLabels: PriceLabel[];
   if (lowest.price === highest.price) {
-    yLabels = [{ value: highest.price, text: formatPublishedNumber(highest.price), y: yOf(highest.price) }];
+    yLabels = [{ value: highest.price, text: format(highest.price), y: yOf(highest.price) }];
   } else {
     const [upper, lower] = separate(
       yOf(highest.price),
@@ -177,8 +187,8 @@ export function priceChartLayout(series: readonly PricePoint[], options: PriceCh
       options.labelGap ?? MIN_LABEL_GAP,
     );
     yLabels = [
-      { value: highest.price, text: formatPublishedNumber(highest.price), y: round2(upper) },
-      { value: lowest.price, text: formatPublishedNumber(lowest.price), y: round2(lower) },
+      { value: highest.price, text: format(highest.price), y: round2(upper) },
+      { value: lowest.price, text: format(lowest.price), y: round2(lower) },
     ];
   }
 

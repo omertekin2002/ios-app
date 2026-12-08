@@ -140,13 +140,15 @@ test('a fund\'s name, "Price history", "Returns" and "Details" are its headings,
   await expectBefore(page.getByTestId('price-chart'), page.getByTestId('detail-heading-returns'));
 });
 
-test('a contract\'s rows sit under "Prices", "Yield and maturity" and "Data", in that order', async ({ page }) => {
+test('a contract\'s "History" comes first, then its "Alert", then its rows under "Prices", "Yield and maturity" and "Data"', async ({ page }) => {
   const match = findContract(fixture, 'USDTRY', 'USDTRYZ2026')!;
   const groups = contractDetailGroups(match.contract, match.market);
   await page.goto('/contract/USDTRY/USDTRYZ2026');
   await expect(page.getByTestId('contract-detail')).toBeVisible();
   await expect.poll(() => headings(page)).toEqual([
     contractDetailTitle(match.contract, match.market),
+    'History',
+    'Alert',
     'Prices',
     'Yield and maturity',
     'Data',
@@ -158,6 +160,7 @@ test('a contract\'s rows sit under "Prices", "Yield and maturity" and "Data", in
     await expectBefore(page.getByTestId(`detail-heading-${group.key}`), rows.first());
   }
   await expectBefore(page.getByTestId('detail-row-source'), page.getByTestId('data-caption'));
+  await expectBefore(page.getByTestId('history-chart'), page.getByTestId('detail-heading-prices'));
 });
 
 test('the filter chips name their group; their visible text is unchanged', async ({ page }) => {

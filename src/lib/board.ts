@@ -6,7 +6,7 @@
  */
 
 import type { Contract, Market } from '../data/market/schema.ts';
-import { formatDays, formatPercent, formatPrice, formatSignedPercent } from './format.ts';
+import { formatDays, formatPercent, formatPrice, formatSignedPercent, formatTimestamp } from './format.ts';
 
 /** A contract's `status` that means it has a price. */
 export const AVAILABLE_STATUS = 'available';
@@ -39,4 +39,13 @@ export function contractAccessibilityLabel(contract: Contract, priceDigits: numb
 export function spotAccessibilityLabel(market: Market): string {
   const change = orNotAvailable(formatSignedPercent(market.spot.changePercent), market.spot.changePercent);
   return `${market.pair} spot ${formatPrice(market.spot.last, market.priceDigits)}, change ${change}.`;
+}
+
+/**
+ * When the spot price was published, as the spot screen says it, e.g. "Updated 2026-12-01 18:00
+ * (UTC+03:00)." in its published offset, or "Update time not published." when the file has none.
+ */
+export function spotUpdatedText(market: Pick<Market, 'spot'>): string {
+  const at = market.spot.updatedAt;
+  return at === null ? 'Update time not published.' : `Updated ${formatTimestamp(at)}.`;
 }

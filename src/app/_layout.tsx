@@ -3,6 +3,8 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from '../nav';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 
+import { AlertsProvider } from '../hooks/useAlerts.tsx';
+import { ContractHistoryProvider } from '../hooks/useContractHistory.tsx';
 import { FundsProvider } from '../hooks/useFunds.tsx';
 import { MarketProvider } from '../hooks/useMarket.tsx';
 import { ContractPinsProvider, PinsProvider } from '../hooks/usePins.tsx';
@@ -23,7 +25,23 @@ try {
 /** The Futures and Funds tabs; each tab draws its own header. */
 const TABS_OPTIONS = { headerShown: false, title: 'Vade' } as const;
 
-const CONTRACT_OPTIONS = { title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' } as const;
+/**
+ * Back by swiping from the left edge only, here and on a fund: on iOS 26 a sideways drag anywhere
+ * would also go back, and a drag along the history chart reads it instead.
+ */
+const CONTRACT_OPTIONS = {
+  title: 'Contract',
+  headerLargeTitle: false,
+  headerBackTitle: 'Board',
+  fullScreenGestureEnabled: false,
+} as const;
+
+/** A market's spot price and its spot alert, opened from the board. */
+const SPOT_OPTIONS = {
+  title: 'Spot',
+  headerLargeTitle: false,
+  headerBackTitle: 'Board',
+} as const;
 
 /**
  * Back by swiping from the left edge only: on iOS 26 a sideways drag anywhere would also go back,
@@ -50,11 +68,18 @@ export default function RootLayout() {
             <PinsProvider>
               {/* The pinned contracts, shared by the board and contract details; reading them downloads nothing. */}
               <ContractPinsProvider>
-                <Stack>
-                  <Stack.Screen name="(tabs)" options={TABS_OPTIONS} />
-                  <Stack.Screen name="contract/[market]/[symbol]" options={CONTRACT_OPTIONS} />
-                  <Stack.Screen name="fund/[code]" options={FUND_OPTIONS} />
-                </Stack>
+                {/* The contract and spot alerts, checked against every snapshot MarketProvider delivers; they fetch nothing. */}
+                <AlertsProvider>
+                  {/* Each market's history archive, loaded when one of its contracts first opens (never by the board). */}
+                  <ContractHistoryProvider>
+                    <Stack>
+                      <Stack.Screen name="(tabs)" options={TABS_OPTIONS} />
+                      <Stack.Screen name="contract/[market]/[symbol]" options={CONTRACT_OPTIONS} />
+                      <Stack.Screen name="spot/[market]" options={SPOT_OPTIONS} />
+                      <Stack.Screen name="fund/[code]" options={FUND_OPTIONS} />
+                    </Stack>
+                  </ContractHistoryProvider>
+                </AlertsProvider>
               </ContractPinsProvider>
             </PinsProvider>
           </FundsProvider>

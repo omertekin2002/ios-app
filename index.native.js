@@ -12,6 +12,8 @@ import { AppRegistry, StatusBar, useColorScheme } from 'react-native';
 import { VadeNative } from './modules/vade-native/src/index';
 // Extensionless, so iOS resolves `TabIcons.native.tsx` (SF Symbols).
 import { FundsTabIcon, FuturesTabIcon } from './src/components/TabIcons';
+import { AlertsProvider } from './src/hooks/useAlerts.tsx';
+import { ContractHistoryProvider } from './src/hooks/useContractHistory.tsx';
 import { FundsProvider } from './src/hooks/useFunds.tsx';
 import { MarketProvider } from './src/hooks/useMarket.tsx';
 import { ContractPinsProvider, PinsProvider } from './src/hooks/usePins.tsx';
@@ -60,8 +62,16 @@ const ROUTES = [
   {
     pattern: '/contract/[market]/[symbol]',
     tab: '/',
-    options: { title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' },
+    // Back by swiping from the left edge only, here and on a fund: on iOS 26 a sideways drag
+    // anywhere would also go back, and a drag along the history chart reads it instead.
+    options: { title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board', fullScreenGestureEnabled: false },
     screen: () => require('./src/app/contract/[market]/[symbol]').default,
+  },
+  {
+    pattern: '/spot/[market]',
+    tab: '/',
+    options: { title: 'Spot', headerLargeTitle: false, headerBackTitle: 'Board' },
+    screen: () => require('./src/app/spot/[market]').default,
   },
   {
     pattern: '/fund/[code]',
@@ -90,7 +100,13 @@ function NativeRoot() {
               <PinsProvider>
                 {/* The pinned contracts, shared by the board and contract details; reading them downloads nothing. */}
                 <ContractPinsProvider>
-                  <NativeAppShell tabs={TABS} routes={ROUTES} />
+                  {/* The contract and spot alerts, checked against every snapshot MarketProvider delivers; they fetch nothing. */}
+                  <AlertsProvider>
+                    {/* Each market's history archive, loaded when one of its contracts first opens (never by the board). */}
+                    <ContractHistoryProvider>
+                      <NativeAppShell tabs={TABS} routes={ROUTES} />
+                    </ContractHistoryProvider>
+                  </AlertsProvider>
                 </ContractPinsProvider>
               </PinsProvider>
             </FundsProvider>
