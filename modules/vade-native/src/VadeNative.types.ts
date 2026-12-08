@@ -27,7 +27,7 @@ export type FetchResult =
  */
 export type ConsumedFetchResult = FetchResult & { source: 'early' | 'fresh' };
 
-/** `fetchAndIndexFunds`'s result. */
+/** The JSON funds index's result (before the native archive); kept for older callers. */
 export type FundsIndexResult =
   /**
    * `indexJson` is a {@link FundsIndexJson}. `saved` says whether it replaced the saved index (it
@@ -59,6 +59,144 @@ export type FundsIndexResult =
   /** HTTP 304: the saved index (`getCachedFundsIndexSync()`) is current. */
   | { kind: 'not-modified'; etag: string | null }
   /** The body is not JSON. */
+  | { kind: 'invalid-json' }
+  | { kind: 'http-error'; status: number }
+  | { kind: 'timeout' }
+  | { kind: 'network-error'; message: string };
+
+// MARK: - Market (parsed natively)
+
+/** Safe-area insets in points. */
+export type EdgeInsets = { top: number; right: number; bottom: number; left: number };
+
+/** One futures contract, as `parseMarketSnapshot` gives it. */
+export type NativeMarketContract = {
+  symbol: string;
+  label: string;
+  maturityDate: string;
+  daysToMaturity: number;
+  last: number | null;
+  bid: number | null;
+  ask: number | null;
+  changePercent: number | null;
+  premiumPercent: number | null;
+  annualizedYieldPercent: number | null;
+  updatedAt: string | null;
+  status: string;
+  annualizedPremiumPercent: number | null;
+  dailyYieldPercent: number | null;
+  monthlyYieldPercent: number | null;
+  source: string | null;
+};
+
+export type NativeMarketSpot = {
+  last: number;
+  changePercent: number | null;
+  updatedAt: string | null;
+};
+
+export type NativeMarket = {
+  key: string;
+  pair: string;
+  priceDigits: number;
+  spot: NativeMarketSpot;
+  contracts: NativeMarketContract[];
+};
+
+/**
+ * The market feed as `parseMarketSnapshot` gives it, parsed and checked by the native engine with
+ * the same rules. A feed the engine declines is handed to JavaScript as served (`parsed: false`).
+ */
+export type NativeMarketSnapshot = {
+  schemaVersion: 4;
+  generatedAt: string;
+  marketDate: string;
+  timezone: string;
+  refreshIntervalMinutes: number | null;
+  defaultMarket: string;
+  marketOrder: string[];
+  markets: Record<string, NativeMarket>;
+};
+
+/** The saved market feed, parsed. */
+export type CachedMarketSnapshot = {
+  snapshot: NativeMarketSnapshot;
+  savedAt: string | null;
+  etag: string | null;
+};
+
+/**
+ * `fetchMarket`'s result. `parsed: true`: the engine parsed the feed and saved it unless it is
+ * older than `currentGeneratedAt` or the saved one. `parsed: false`: the body as served, for
+ * `parseMarketSnapshot` to parse (or reject with its own error); nothing is saved.
+ */
+export type MarketFetchResult =
+  | { kind: 'ok'; parsed: true; snapshot: NativeMarketSnapshot; savedAt: string; etag: string | null }
+  | { kind: 'ok'; parsed: false; body: string; etag: string | null }
+  | { kind: 'not-modified'; etag: string | null }
+  | { kind: 'http-error'; status: number }
+  | { kind: 'timeout' }
+  | { kind: 'network-error'; message: string };
+
+/** `consumeEarlyMarketFetch`'s result: `early` for the launch download, `fresh` for a new one. */
+export type ConsumedMarketFetchResult = MarketFetchResult & { source: 'early' | 'fresh' };
+
+// MARK: - Funds (indexed natively)
+
+/** One fund type and how many funds have it, in first-seen order. */
+export type NativeUmbrellaSummary = { umbrella: string; count: number };
+
+/**
+ * The saved funds, as the Funds tab needs them: the rows stay native (`VadeFundsListView`).
+ * `revision` changes whenever the funds do.
+ */
+export type CachedFundsSummary = {
+  fetchedAt: string;
+  savedAt: string | null;
+  etag: string | null;
+  totalCount: number;
+  skipped: number;
+  revision: number;
+  umbrellas: NativeUmbrellaSummary[];
+};
+
+export type NativeFundReturns = {
+  '1m': number | null;
+  '3m': number | null;
+  '6m': number | null;
+  ytd: number | null;
+  '1y': number | null;
+  '3y': number | null;
+  '5y': number | null;
+};
+
+/**
+ * One fund for its detail screen. `pricesBuffer` holds one little-endian Float64 per entry of
+ * `priceDates` (`NaN` for a missing price), or is `null` when the fund has no usable series.
+ */
+export type NativeFundDetail = {
+  code: string;
+  name: string;
+  umbrella: string | null;
+  risk: number | null;
+  returns: NativeFundReturns;
+  size: number | null;
+  latestPrice: IndexedLatestPrice | null;
+  priceDates: string[];
+  pricesBuffer: ArrayBuffer | null;
+  fetchedAt: string;
+  savedAt: string | null;
+};
+
+/**
+ * `fetchAndIndexFunds`'s result. `indexed: true`: `saved` says whether it replaced the saved funds
+ * (it doesn't when `currentFetchedAt`, or the saved funds' `fetchedAt`, is newer; `summary` is then
+ * the saved funds'). `indexed: false`: the engine declined the body; `rawBody` is it as served.
+ */
+export type NativeFundsIndexResult =
+  | { kind: 'ok'; indexed: true; summary: CachedFundsSummary; saved: boolean }
+  | { kind: 'ok'; indexed: false; rawBody: string; etag: string | null }
+  | { kind: 'not-modified'; etag: string | null }
   | { kind: 'invalid-json' }
   | { kind: 'http-error'; status: number }
   | { kind: 'timeout' }
@@ -124,6 +262,10 @@ export type BootTimings = {
   earlyFetchStartMs?: number;
   earlyFetchRequestMs?: number;
   earlyFetchEndMs?: number;
+  /** The saved market feed was read and parsed (in the background, from `warmBoot`). */
+  marketLoadedMs?: number;
+  /** The board showed its first rows (`markBoardReady`). */
+  boardReadyMs?: number;
   nowMs: number;
 };
 
@@ -167,20 +309,45 @@ export interface VadeNativeModule {
   getBootTimingsSync(): BootTimings;
   logPerf(message: string): void;
 
+  /** The safe-area insets at launch, for the first frame's layout. */
+  getInitialSafeAreaInsetsSync(): EdgeInsets;
+  /** The URL the app was opened with, once (`null` after the first call, or with none). */
+  consumeInitialURLSync(): string | null;
+  /** The board's first rows are on screen: the engine drops its launch work and starts the refresh. */
+  markBoardReady(): void;
+
+  /** The saved market feed, parsed (waits for the launch's read if it is still running). */
+  getMarketSnapshotSync(): CachedMarketSnapshot | null;
+  /** Downloads and parses the market feed off the JavaScript thread (see {@link MarketFetchResult}). Never rejects. */
+  fetchMarket(
+    url: string,
+    etag: string | null,
+    currentGeneratedAt: string | null,
+    timeoutMs: number,
+  ): Promise<MarketFetchResult>;
+
+  /** The saved funds' summary (`null` with none saved). */
+  getFundsSummarySync(): CachedFundsSummary | null;
+  /** One saved fund, or `null` when the saved funds don't list `code`. */
+  getFundDetailSync(code: string): NativeFundDetail | null;
+
   /** The region settings' decimal and grouping separators (see {@link LocaleSeparators}). */
   getLocaleSeparatorsSync(): LocaleSeparators;
 
   /** A GET with `If-None-Match: etag` when `etag` is given, resolved off the JavaScript thread. Never rejects. */
   fetchConditional(url: string, etag: string | null, timeoutMs: number): Promise<FetchResult>;
-  /** The launch download's result the first time (see {@link ConsumedFetchResult}). Never rejects. */
-  consumeEarlyMarketFetch(url: string, timeoutMs: number): Promise<ConsumedFetchResult>;
-  /** Downloads and indexes `funds.json` off the JavaScript thread (see {@link FundsIndexResult}). Never rejects. */
+  /**
+   * The launch download's result the first time, parsed as {@link fetchMarket} does (see
+   * {@link ConsumedMarketFetchResult}). Never rejects.
+   */
+  consumeEarlyMarketFetch(url: string, timeoutMs: number): Promise<ConsumedMarketFetchResult>;
+  /** Downloads `funds.json` and indexes it into the native archive off the JavaScript thread. Never rejects. */
   fetchAndIndexFunds(
     url: string,
     etag: string | null,
     currentFetchedAt: string | null,
     timeoutMs: number,
-  ): Promise<FundsIndexResult>;
+  ): Promise<NativeFundsIndexResult>;
 }
 
 /** The part of AsyncStorage the app's caches use, served by the native store. */
@@ -225,17 +392,36 @@ export type VadeChartViewProps = ViewProps & {
   plotTop: number;
   plotBottom: number;
   /** The curve: one polyline per run of points (a gap between runs is a missing value). */
-  segments: ChartXY[][];
+  segments?: ChartXY[][];
+  /** The curve packed: every segment's points as `[x0, y0, x1, y1, …]`, one segment after another. */
+  segmentXY?: number[];
+  /** How many points of `segmentXY` each segment has. */
+  segmentCounts?: number[];
   /** A dot per contract on the board's curves; none on a fund's chart. */
   dots?: ChartXY[];
+  /** The dots packed: `[x0, y0, x1, y1, …]`. */
+  dotXY?: number[];
   /** In x order. A touch picks the nearest by x, as `nearestPointAt`. */
-  touchPoints: ChartTouchPoint[];
+  touchPoints?: ChartTouchPoint[];
+  /** The touch points packed: `[x0, y0, …]` in x order, with their keys in `touchKeys`. */
+  touchXY?: number[];
+  /** Each `touchXY` point's key, what `onSelectKey` reports. */
+  touchKeys?: string[];
+  /**
+   * VoiceOver's read-out for each touch point, in `touchKeys` order. When given, the view owns the
+   * selection's read-out: VoiceOver's value is the selected point's entry, and a swipe up or down
+   * steps the selection natively (nothing selected: the first point up, the last down; then one at
+   * a time, stopping at either end) and reports it with `onSelectKey` instead of `onStep`.
+   */
+  a11yValues?: string[];
+  /** Changing it clears the view's selection (another market, another fund). */
+  resetKey?: string;
   gridLines?: ChartGridLine[];
   yLabels?: ChartYLabel[];
   xLabels?: ChartXLabel[];
   spotLine?: ChartSpotLine | null;
   /** The selected point's key; the guide line and the larger dot are drawn on it. */
-  selectedKey: string | null;
+  selectedKey?: string | null;
   lineColor?: ColorValue;
   gridColor?: ColorValue;
   labelColor?: ColorValue;
@@ -266,7 +452,10 @@ export type VadeChartViewProps = ViewProps & {
    * Sent only when the picked point changes; the view has already drawn it.
    */
   onSelectKey?: (event: ChartSelectKeyEvent) => void;
-  /** VoiceOver stepped: `1` for increment (swipe up, next point), `-1` for decrement. */
+  /**
+   * VoiceOver stepped: `1` for increment (swipe up, next point), `-1` for decrement. Sent only
+   * without `a11yValues`.
+   */
   onStep?: (event: ChartStepEvent) => void;
 };
 
@@ -281,5 +470,46 @@ export type VadeSymbolViewProps = ViewProps & {
   color?: ColorValue;
 };
 
+// MARK: - Funds list view
+
+export type FundsPressEvent = NativeSyntheticEvent<{ code: string }>;
+export type FundsResultsChangeEvent = NativeSyntheticEvent<{ shown: number; total: number }>;
+
+/**
+ * The Funds tab's list, drawn natively over the engine's saved funds: it sorts, searches and filters
+ * them itself and draws the Pinned section, the count or heading, the rows, the no-match text and
+ * the caption. Its one child, if any, is shown above the rows as the table's header
+ * (`headerHeight` points tall) when `stacked`.
+ */
+export type VadeFundsListViewProps = ViewProps & {
+  /** The summary's `revision`: the list reloads the saved funds when it changes. */
+  dataRevision: number;
+  query: string;
+  horizon: '1m' | '3m' | '6m' | 'ytd' | '1y' | '3y' | '5y';
+  umbrella: string | null;
+  risks: number[];
+  pinnedCodes: string[];
+  refreshing: boolean;
+  footerText: string;
+  fontScale: number;
+  stacked: boolean;
+  textColor?: ColorValue;
+  borderColor?: ColorValue;
+  primaryColor?: ColorValue;
+  positiveColor?: ColorValue;
+  negativeColor?: ColorValue;
+  decimalSeparator: string;
+  groupingSeparator: string;
+  headerHeight: number;
+  /** Each change scrolls the list to its top. */
+  scrollToTopToken: number;
+  onPressFund?: (event: FundsPressEvent) => void;
+  onRefresh?: () => void;
+  onClearFilters?: () => void;
+  /** How many funds the list shows after a change, of how many; sent when either changes. */
+  onResultsChange?: (event: FundsResultsChangeEvent) => void;
+};
+
 export type VadeChartViewComponent = ComponentType<VadeChartViewProps>;
 export type VadeSymbolViewComponent = ComponentType<VadeSymbolViewProps>;
+export type VadeFundsListViewComponent = ComponentType<VadeFundsListViewProps>;

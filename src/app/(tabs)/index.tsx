@@ -1,6 +1,6 @@
 import { useRouter, useTheme } from '../../nav';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, type ListRenderItem } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, type ColorValue } from 'react-native';
 
 import { VadeNative } from '../../../modules/vade-native/src/index';
 import { ContractRow } from '../../components/ContractRow.tsx';
@@ -22,8 +22,6 @@ import { CONTRACTS_HEADER, pinnedContractRowsOf } from '../../lib/contract-pins.
 import { formatTimestamp } from '../../lib/format.ts';
 import { marketTabsOf, selectedMarketOf } from '../../lib/market-select.ts';
 
-const keyExtractor = (contract: Contract) => contract.symbol;
-
 type BoardContractRowProps = {
   marketKey: string;
   contract: Contract;
@@ -32,8 +30,8 @@ type BoardContractRowProps = {
 };
 
 /**
- * One row of the board's full list. Its press handler is made once per row, so `renderItem` stays
- * one stable function and a re-render of the board passes every row the same props.
+ * One row of the board's full list. Its press handler is made once per row, so a re-render of the
+ * board passes every row the same props.
  */
 const BoardContractRow = memo(function BoardContractRow({
   marketKey,
@@ -78,7 +76,46 @@ function logBoardReady(): void {
   } catch {
     // A timing read must never break the board.
   }
+  try {
+    // Tells the engine the board is on screen (the launch is over).
+    VadeNative.markBoardReady?.();
+  } catch {
+    // Nothing depends on it.
+  }
 }
+
+type BoardContractsProps = {
+  marketKey: string;
+  contracts: readonly Contract[];
+  priceDigits: number;
+  onOpen: (marketKey: string, symbol: string) => void;
+};
+
+/** The board's full contract list: every contract of the market, rendered at once (3 to 16 rows). */
+const BoardContracts = memo(function BoardContracts({ marketKey, contracts, priceDigits, onOpen }: BoardContractsProps) {
+  return (
+    <>
+      {contracts.map((contract) => (
+        <BoardContractRow
+          key={contract.symbol}
+          marketKey={marketKey}
+          contract={contract}
+          priceDigits={priceDigits}
+          onOpen={onOpen}
+        />
+      ))}
+    </>
+  );
+});
+
+/** The caption under the list. */
+const DataCaption = memo(function DataCaption({ generatedAt, color }: { generatedAt: string; color: ColorValue }) {
+  return (
+    <Text style={[styles.caption, { color }]} testID="data-caption">
+      Data from futuresyield, generated {formatTimestamp(generatedAt)}.
+    </Text>
+  );
+});
 
 export default function FuturesBoardScreen() {
   const { colors } = useTheme();
@@ -116,56 +153,12 @@ export default function FuturesBoardScreen() {
     [market, pinnedContracts],
   );
 
-  const marketKey = market?.key ?? '';
-  const priceDigits = market?.priceDigits ?? 0;
-  const renderItem = useCallback<ListRenderItem<Contract>>(
-    ({ item }) => (
-      <BoardContractRow marketKey={marketKey} contract={item} priceDigits={priceDigits} onOpen={openContract} />
-    ),
-    [marketKey, priceDigits, openContract],
-  );
-
   const refreshControl = useMemo(
     () => <RefreshControl refreshing={pulling} onRefresh={onPull} />,
     [pulling, onPull],
   );
 
-  // Built only when what it shows changes; the freshness banner keeps its own clock.
-  const listHeader = useMemo(
-    () =>
-      market === null || snapshot === null ? undefined : (
-        <>
-          <MarketSwitcher tabs={marketTabs} onSelect={select} />
-          <MarketFreshnessBanner snapshot={snapshot} notice={notice} />
-          <SpotHeader market={market} />
-          <CurveSwitcher curve={curve} onSelect={selectCurve} />
-          {/* Switching curve mounts the other chart, so its selection starts cleared. */}
-          {curve === 'price' ? (
-            <PriceCurve market={market} onOpenContract={openContract} />
-          ) : (
-            <YieldCurve market={market} onOpenContract={openContract} />
-          )}
-          {/* With pins, the Pinned section ends with the list's "All contracts" heading. */}
-          {pinnedRows.length > 0 ? (
-            <PinnedContracts market={market} rows={pinnedRows} onPress={openContract} />
-          ) : (
-            <SectionHeader title={CONTRACTS_HEADER} testID="contracts-header" />
-          )}
-        </>
-      ),
-    [market, snapshot, notice, marketTabs, select, curve, selectCurve, openContract, pinnedRows],
-  );
-
-  const generatedAt = snapshot?.generatedAt ?? null;
-  const listFooter = useMemo(
-    () =>
-      generatedAt === null ? undefined : (
-        <Text style={[styles.caption, { color: colors.text }]} testID="data-caption">
-          Data from futuresyield, generated {formatTimestamp(generatedAt)}.
-        </Text>
-      ),
-    [generatedAt, colors.text],
-  );
+  const retry = useCallback(() => void refresh(), [refresh]);
 
   // The first frame with a market on screen: how long the launch took (iOS only).
   const boardShown = market !== null;
@@ -179,22 +172,38 @@ export default function FuturesBoardScreen() {
   }
 
   if (view.kind === 'error') {
-    return <MarketError message={view.message} onRetry={() => void refresh()} />;
+    return <MarketError message={view.message} onRetry={retry} />;
   }
 
-  if (market === null) return <MarketLoading />;
+  if (market === null || snapshot === null) return <MarketLoading />;
+  // Each section is its own memoized element, so a change (the curve, a pin, the notice) re-renders
+  // only the section it touches.
   return (
-    <FlatList
-      contentInsetAdjustmentBehavior="automatic"
-      data={market.contracts}
-      keyExtractor={keyExtractor}
-      renderItem={renderItem}
-      strictMode
-      initialNumToRender={market.contracts.length}
-      refreshControl={refreshControl}
-      ListHeaderComponent={listHeader}
-      ListFooterComponent={listFooter}
-    />
+    <ScrollView contentInsetAdjustmentBehavior="automatic" refreshControl={refreshControl}>
+      <MarketSwitcher tabs={marketTabs} onSelect={select} />
+      <MarketFreshnessBanner snapshot={snapshot} notice={notice} />
+      <SpotHeader market={market} />
+      <CurveSwitcher curve={curve} onSelect={selectCurve} />
+      {/* Switching curve mounts the other chart, so its selection starts cleared. */}
+      {curve === 'price' ? (
+        <PriceCurve market={market} onOpenContract={openContract} />
+      ) : (
+        <YieldCurve market={market} onOpenContract={openContract} />
+      )}
+      {/* With pins, the Pinned section ends with the list's "All contracts" heading. */}
+      {pinnedRows.length > 0 ? (
+        <PinnedContracts market={market} rows={pinnedRows} onPress={openContract} />
+      ) : (
+        <SectionHeader title={CONTRACTS_HEADER} testID="contracts-header" />
+      )}
+      <BoardContracts
+        marketKey={market.key}
+        contracts={market.contracts}
+        priceDigits={market.priceDigits}
+        onOpen={openContract}
+      />
+      <DataCaption generatedAt={snapshot.generatedAt} color={colors.text} />
+    </ScrollView>
   );
 }
 

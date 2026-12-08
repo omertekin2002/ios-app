@@ -116,8 +116,10 @@ function windowTextScale(): TextScale {
   return windowScale.scale;
 }
 
+const NOOP = (): void => {};
+
 function subscribeToNothing(): () => void {
-  return () => {};
+  return NOOP;
 }
 
 function noTextScale(): null {

@@ -8,13 +8,8 @@
 // together.
 
 import { AppRegistry, StatusBar, useColorScheme } from 'react-native';
-import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { VadeNative } from './modules/vade-native/src/index';
-import FundsScreen from './src/app/(tabs)/funds.tsx';
-import FuturesBoardScreen from './src/app/(tabs)/index.tsx';
-import ContractDetailScreen from './src/app/contract/[market]/[symbol].tsx';
-import FundDetailScreen from './src/app/fund/[code].tsx';
 // Extensionless, so iOS resolves `TabIcons.native.tsx` (SF Symbols).
 import { FundsTabIcon, FuturesTabIcon } from './src/components/TabIcons';
 import { FundsProvider } from './src/hooks/useFunds.tsx';
@@ -23,7 +18,7 @@ import { ContractPinsProvider, PinsProvider } from './src/hooks/usePins.tsx';
 import { TextScaleProvider } from './src/hooks/useTextScale.ts';
 import { separatorsFromLocales, setNumberSeparators } from './src/lib/separators.ts';
 // Extensionless, so iOS resolves `src/nav/index.native.tsx`.
-import { DarkTheme, DefaultTheme, NativeAppShell, ThemeProvider } from './src/nav';
+import { DarkTheme, DefaultTheme, NativeAppShell, SafeAreaInsetsProvider, ThemeProvider } from './src/nav';
 
 // Every number on screen uses the region's decimal and grouping separators, read once before the
 // first screen renders; `.` and `,` when they can't be read.
@@ -38,13 +33,26 @@ try {
   // Keep the default separators.
 }
 
-// Each screen is read through a function, so with inline requires its module is evaluated the first
-// time it shows: launch evaluates the board, and the fund list and details wait until opened.
+// Each screen is required inside a function, so its module is evaluated the first time it shows
+// (whatever the bundler does with imports): launch evaluates the board, and the fund list and the
+// details wait until opened. Extensionless, as Metro resolves them.
 
 /** The two feeds: the futures board at `/` and the fund list at `/funds` (`src/app/(tabs)/_layout.tsx`). */
 const TABS = [
-  { path: '/', title: 'Futures', testID: 'tab-futures', icon: FuturesTabIcon, screen: () => FuturesBoardScreen },
-  { path: '/funds', title: 'Funds', testID: 'tab-funds', icon: FundsTabIcon, screen: () => FundsScreen },
+  {
+    path: '/',
+    title: 'Futures',
+    testID: 'tab-futures',
+    icon: FuturesTabIcon,
+    screen: () => require('./src/app/(tabs)/index').default,
+  },
+  {
+    path: '/funds',
+    title: 'Funds',
+    testID: 'tab-funds',
+    icon: FundsTabIcon,
+    screen: () => require('./src/app/(tabs)/funds').default,
+  },
 ];
 
 /** The detail screens, with the header options `src/app/_layout.tsx` gives them. */
@@ -53,7 +61,7 @@ const ROUTES = [
     pattern: '/contract/[market]/[symbol]',
     tab: '/',
     options: { title: 'Contract', headerLargeTitle: false, headerBackTitle: 'Board' },
-    screen: () => ContractDetailScreen,
+    screen: () => require('./src/app/contract/[market]/[symbol]').default,
   },
   {
     pattern: '/fund/[code]',
@@ -61,24 +69,24 @@ const ROUTES = [
     // Back by swiping from the left edge only: on iOS 26 a sideways drag anywhere would also go
     // back, and a drag along the price chart reads it instead.
     options: { title: 'Fund', headerLargeTitle: false, headerBackTitle: 'Funds', fullScreenGestureEnabled: false },
-    screen: () => FundDetailScreen,
+    screen: () => require('./src/app/fund/[code]').default,
   },
 ];
 
 function NativeRoot() {
   const scheme = useColorScheme();
   return (
-    // The window's insets as the native module read them at launch, so the first commit already
-    // lays out the screen instead of waiting a round trip for them.
-    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+    // The window's insets, read from the native engine while the first render is built, so the first
+    // commit already lays out the screen instead of waiting a round trip for them.
+    <SafeAreaInsetsProvider>
       {/* One read of the window (text size and width) for every screen, instead of one per row. */}
       <TextScaleProvider>
         <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
           {/* One market snapshot and refresh for every screen; the freshness banners keep their own clock. */}
           <MarketProvider>
-            {/* One funds snapshot and refresh for the Funds tab and fund details, loaded on first use. */}
+            {/* One funds feed for the Funds tab and fund details, mounted on first use (nothing at launch). */}
             <FundsProvider>
-              {/* The pinned funds, shared by the Funds tab and fund details; reading them downloads nothing. */}
+              {/* The pinned funds, shared by the Funds tab and fund details; read on first use, not at launch. */}
               <PinsProvider>
                 {/* The pinned contracts, shared by the board and contract details; reading them downloads nothing. */}
                 <ContractPinsProvider>
@@ -91,7 +99,7 @@ function NativeRoot() {
           <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
         </ThemeProvider>
       </TextScaleProvider>
-    </SafeAreaProvider>
+    </SafeAreaInsetsProvider>
   );
 }
 

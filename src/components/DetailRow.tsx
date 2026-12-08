@@ -43,15 +43,11 @@ function sameProps(previous: Props, next: Props): boolean {
   return sameFields(previous.row, next.row);
 }
 
-/** Whether two flat records hold the same values (compared with `Object.is`), key for key. */
-function sameFields(a: object, b: object): boolean {
-  if (a === b) return true;
-  const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) return false;
-  return keys.every(
-    (key) =>
-      Object.prototype.hasOwnProperty.call(b, key) &&
-      Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+/** Whether two rows show the same texts: every field of a {@link Row}, compared directly. */
+function sameFields(a: Row, b: Row): boolean {
+  return (
+    a === b ||
+    (a.key === b.key && a.label === b.label && a.value === b.value && a.accessibilityLabel === b.accessibilityLabel)
   );
 }
 

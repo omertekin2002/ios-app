@@ -29,17 +29,21 @@ export type UnlistedPinRow = {
 
 export type PinnedRow = { kind: 'fund'; row: FundRow } | { kind: 'unlisted'; row: UnlistedPinRow };
 
+/** The one empty list every call without pins returns, so a memoized section sees no change. */
+const EMPTY: readonly never[] = Object.freeze([]);
+
 /**
  * The Pinned section's rows: the pinned funds the file lists, as the main list shows them for
  * `horizon` and in its order (highest return first, funds without one last, ties by code), then
- * each pinned code it does not list, in pin order. Empty when nothing is pinned.
+ * each pinned code it does not list, in pin order. Empty when nothing is pinned: always the same
+ * frozen array, so don't change the result.
  */
 export function pinnedRowsOf(
   snapshot: FundsSnapshot,
   pinnedCodes: readonly string[],
   horizon: ReturnHorizon,
-): PinnedRow[] {
-  if (pinnedCodes.length === 0) return [];
+): readonly PinnedRow[] {
+  if (pinnedCodes.length === 0) return EMPTY;
   const rows: PinnedRow[] = pinnedFundRowsOf(snapshot, pinnedCodes, horizon).map((row) => ({ kind: 'fund', row }));
   for (const code of new Set(pinnedCodes)) {
     if (fundByCode(snapshot, code) === null) {

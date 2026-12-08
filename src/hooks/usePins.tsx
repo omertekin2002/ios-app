@@ -10,11 +10,24 @@
  * mounting them downloads nothing.
  *
  * Where the store is synchronous (`data/sync-store.ts`: the native store on iOS, `localStorage` on
- * the web) the pins are read while the first render is built, so a Pinned section is there on the
- * first frame; elsewhere they are read from AsyncStorage after mounting.
+ * the web) the pins are read while the first render that needs them is built, so a Pinned section is
+ * there on the first frame; elsewhere they are read from AsyncStorage after mounting.
+ *
+ * The fund pins are read on first use, not when the provider mounts: launching on the board reads
+ * neither their key nor the funds modules. The contract pins, which the board shows, are read at once.
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 
 import { FUND_PINS_KEY, readPinnedFunds, savePinnedFunds, togglePinnedCode } from '../data/funds/pins.ts';
 import type { KeyValueStorage } from '../data/market/cache.ts';
@@ -80,13 +93,16 @@ function parsePinnedContracts(text: string | null): ContractPin[] {
   return unique;
 }
 
-const FUND_PINS: PinsStore<string> = {
-  key: FUND_PINS_KEY,
-  parse: parsePinnedFunds,
-  read: readPinnedFunds,
-  save: savePinnedFunds,
-  toggle: togglePinnedCode,
-};
+/** Made on first use, so `data/funds/pins.ts` is evaluated only then (inline requires). */
+function fundPinsStore(): PinsStore<string> {
+  return {
+    key: FUND_PINS_KEY,
+    parse: parsePinnedFunds,
+    read: readPinnedFunds,
+    save: savePinnedFunds,
+    toggle: togglePinnedCode,
+  };
+}
 
 const CONTRACT_PINS: PinsStore<ContractPin> = {
   key: CONTRACT_PINS_KEY,
@@ -145,6 +161,90 @@ function useStoredPins<T>(store: PinsStore<T>): [readonly T[], (pin: T) => void]
   return [pins, togglePin];
 }
 
+/**
+ * A pinned list read on first use (not when its provider mounts) and saved on every toggle, kept
+ * outside React state so each reader subscribes to it. Toggles made before an asynchronous read has
+ * finished are replayed on top of the stored list once it has, so an early tap is never lost or
+ * overwritten.
+ */
+type LazyPins<T> = {
+  /** The pins; the first call reads them (synchronously where the store allows it). */
+  get(): readonly T[];
+  subscribe(listener: () => void): () => void;
+  toggle(pin: T): void;
+};
+
+const NO_PINS: readonly never[] = Object.freeze([]);
+
+function createLazyPins<T>(storeOf: () => PinsStore<T>): LazyPins<T> {
+  let store: PinsStore<T> | null = null;
+  let pins: readonly T[] | null = null;
+  /** Toggles made before the asynchronous read finished; `null` once it has (or when none is needed). */
+  let pending: T[] | null = null;
+  let reading = false;
+  const listeners = new Set<() => void>();
+  const emit = () => {
+    for (const listener of [...listeners]) listener();
+  };
+
+  const storeNow = (): PinsStore<T> => {
+    if (store === null) store = storeOf();
+    return store;
+  };
+
+  const get = (): readonly T[] => {
+    if (pins !== null) return pins;
+    const { parse, key } = storeNow();
+    if (isSyncStoreAvailable()) {
+      pins = parse(getSyncString(key));
+    } else {
+      // Read after mounting (see `startRead`); none until then.
+      pins = NO_PINS;
+      pending = [];
+    }
+    return pins;
+  };
+
+  const startRead = () => {
+    if (pending === null || reading) return;
+    reading = true;
+    const { read, save, toggle } = storeNow();
+    void read(syncAsyncStorageAdapter).then((stored) => {
+      const early = pending ?? [];
+      pending = null;
+      const next = early.reduce<readonly T[]>(toggle, stored);
+      pins = next;
+      emit();
+      if (early.length > 0) void save(syncAsyncStorageAdapter, next);
+    });
+  };
+
+  return {
+    get,
+    subscribe(listener) {
+      listeners.add(listener);
+      get();
+      startRead();
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    toggle(pin) {
+      const { save, toggle } = storeNow();
+      const next = toggle(get(), pin);
+      pins = next;
+      emit();
+      if (pending !== null) {
+        pending.push(pin);
+        startRead();
+        return;
+      }
+      // A refused write keeps the pin for this session; it just won't be there after a relaunch.
+      void save(syncAsyncStorageAdapter, next);
+    },
+  };
+}
+
 export type UsePins = {
   /** The pinned fund codes, oldest pin first; some may name funds the current file no longer lists. */
   pinnedCodes: readonly string[];
@@ -153,21 +253,24 @@ export type UsePins = {
   togglePin: (code: string) => void;
 };
 
-const PinsContext = createContext<UsePins | null>(null);
+const PinsContext = createContext<LazyPins<string> | null>(null);
 
-/** Holds the pinned funds once for every screen under it; mount it in the root layout. */
+/**
+ * Holds the pinned funds once for every screen under it; mount it in the root layout. Mounting it
+ * reads nothing: the first {@link usePins} call does.
+ */
 export function PinsProvider({ children }: { children: ReactNode }) {
-  const [pinnedCodes, togglePin] = useStoredPins(FUND_PINS);
-  const isPinned = useCallback((code: string) => pinnedCodes.includes(code), [pinnedCodes]);
-  const value = useMemo(() => ({ pinnedCodes, isPinned, togglePin }), [pinnedCodes, isPinned, togglePin]);
-  return <PinsContext.Provider value={value}>{children}</PinsContext.Provider>;
+  const [pins] = useState(() => createLazyPins(fundPinsStore));
+  return <PinsContext.Provider value={pins}>{children}</PinsContext.Provider>;
 }
 
-/** The shared pinned funds. Must be called under {@link PinsProvider}. */
+/** The shared pinned funds; the first call reads them. Must be called under {@link PinsProvider}. */
 export function usePins(): UsePins {
   const pins = useContext(PinsContext);
   if (pins === null) throw new Error('usePins must be used under <PinsProvider>');
-  return pins;
+  const pinnedCodes = useSyncExternalStore(pins.subscribe, pins.get, pins.get);
+  const isPinned = useCallback((code: string) => pinnedCodes.includes(code), [pinnedCodes]);
+  return useMemo(() => ({ pinnedCodes, isPinned, togglePin: pins.toggle }), [pinnedCodes, isPinned, pins]);
 }
 
 export type UseContractPins = {

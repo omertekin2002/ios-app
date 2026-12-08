@@ -98,7 +98,16 @@ const LINE_FILL = 0.9;
 /** Rough width of `word` (no spaces) in ems. */
 export function wordEms(word: string): number {
   let ems = 0;
-  for (const char of word) ems += /[0-9A-Z]/.test(char) ? WIDE_CHAR_EMS : NARROW_CHAR_EMS;
+  for (let i = 0; i < word.length; i++) {
+    const c = word.charCodeAt(i);
+    // The second half of a surrogate pair: its character was counted with the first half.
+    if (c >= 0xdc00 && c <= 0xdfff && i > 0) {
+      const previous = word.charCodeAt(i - 1);
+      if (previous >= 0xd800 && previous <= 0xdbff) continue;
+    }
+    // ASCII digits and capitals are the wide ones (no regular expression per character).
+    ems += (c >= 48 && c <= 57) || (c >= 65 && c <= 90) ? WIDE_CHAR_EMS : NARROW_CHAR_EMS;
+  }
   return ems;
 }
 
@@ -135,7 +144,15 @@ export function readoutLinesOf(texts: readonly string[], width: number, fontScal
   const scale = fontScaleOf(fontScale);
   if (!(width > 0)) return scale < ACCESSIBILITY_FONT_SCALE ? 1 : 2;
   const lineEms = (width * LINE_FILL) / (READOUT_FONT_SIZE * scale);
-  return Math.max(1, ...texts.map((text) => wrappedLineCount(text, lineEms)));
+  // No text is wider than its length in wide characters (a space between words is narrower still),
+  // so when the longest would fit one line that way, every text does: the usual case, decided
+  // without measuring a word. The same result as the full count below, only sooner.
+  let longest = 0;
+  for (const text of texts) if (text.length > longest) longest = text.length;
+  if (longest * WIDE_CHAR_EMS <= lineEms) return 1;
+  let lines = 1;
+  for (const text of texts) lines = Math.max(lines, wrappedLineCount(text, lineEms));
+  return lines;
 }
 
 /** The read-out line's minimum height for `lines` lines: 20 points at the default size. */

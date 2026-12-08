@@ -8,10 +8,16 @@
  * min ago") comes from the shared clock in `useNow.ts`, read only by the freshness banners, so a
  * clock tick never re-renders the provider or every screen under it.
  *
- * On iOS with the native engine (`modules/vade-native`) the cache is the engine's saved feed (read
- * synchronously), the first refresh takes the download the app started at launch, before JavaScript
- * ran, and later ones are conditional GETs off the JavaScript thread. Elsewhere (the web) the cache
- * is `localStorage` through `data/sync-store.ts` and the refresh is `fetch` with `If-None-Match`.
+ * On iOS with the native engine (`modules/vade-native`) the cache is the engine's saved feed, which
+ * it has already parsed: the first frame reads the snapshot synchronously, with no `JSON.parse` in
+ * JavaScript. The first refresh takes the download the app started at launch, before JavaScript
+ * ran, and later ones are conditional GETs off the JavaScript thread; the engine parses and saves
+ * what they download, so JavaScript parses a body only when the engine couldn't (to report the same
+ * error the web would). Elsewhere (the web) the cache is `localStorage` through `data/sync-store.ts`
+ * and the refresh is `fetch` with `If-None-Match`.
+ *
+ * The view is rebuilt only when what it shows changes: a refresh starting or ending (or an HTTP 304)
+ * while a snapshot is on screen leaves it, and every screen reading it, as it was.
  *
  * The rules live in the pure modules (`data/market/load.ts`, `lib/market-state.ts`) and the shared
  * `useFeed`; this module only wires them to the platform.
@@ -31,16 +37,33 @@ import { loadCachedMarket, refreshMarketWithEtag, toMarketLoadError, type Market
 import { InvalidMarketDataError, parseMarketSnapshot, type MarketSnapshot } from '../data/market/schema.ts';
 import { getSyncString, isSyncStoreAvailable, syncAsyncStorageAdapter, vadeNative } from '../data/sync-store';
 import { initialMarketState, marketReducer, marketViewOf, type MarketView } from '../lib/market-state.ts';
-import type { FetchResult } from '../../modules/vade-native/src/VadeNative.types.ts';
+import type { VadeNativeModule } from '../../modules/vade-native/src/VadeNative.types.ts';
 import { useFeed, type FeedRefreshContext, type FeedRefreshOutcome, type FeedSource } from './useFeed.ts';
 import { bumpNow } from './useNow.ts';
 
 type MarketRefreshOutcome = FeedRefreshOutcome<MarketSnapshot, MarketLoadError>;
 
+/** The engine's download result: the snapshot it parsed (and saved), or the body it couldn't parse. */
+type MarketFetchResult = Awaited<ReturnType<VadeNativeModule['fetchMarket']>>;
+
 /** The saved feed, read synchronously. `null` when nothing usable is saved (or it can't be read). Never throws. */
 function loadCachedMarketSync(): CachedMarketEntry | null {
   const native = vadeNative;
   if (native !== null) {
+    // The snapshot the engine parsed when it saved the feed: nothing to parse here.
+    try {
+      const saved = native.getMarketSnapshotSync?.();
+      if (saved != null) {
+        return {
+          snapshot: saved.snapshot as MarketSnapshot,
+          savedAt: saved.savedAt ?? new Date().toISOString(),
+          etag: saved.etag,
+        };
+      }
+    } catch {
+      // Read the saved body instead.
+    }
+    // A feed the engine saved but couldn't parse: the body as served, read as the web reads it.
     try {
       const cached = native.getMarketCacheSync();
       if (cached !== null) {
@@ -65,8 +88,30 @@ let earlyFetchConsumed = false;
 /** Whether the entry an earlier version saved has been removed, once the engine saved a feed. */
 let legacyCacheRemoved = false;
 
-/** A native download's result as a refresh outcome, saving a new feed unless the shown one is newer. */
-function marketOutcomeOf(result: FetchResult, shown: MarketSnapshot | null): MarketRefreshOutcome {
+/** Removes the entry an earlier version saved with AsyncStorage, once the engine has a feed of its own. */
+function removeLegacyMarketCache(native: VadeNativeModule): void {
+  if (legacyCacheRemoved) return;
+  legacyCacheRemoved = true;
+  try {
+    native.removeSync(MARKET_CACHE_KEY);
+  } catch {
+    // It stays saved, unread.
+  }
+}
+
+/** The body the engine couldn't parse, read as the web reads it: the same snapshot, or the same error. */
+function parseMarketBody(body: string): MarketSnapshot {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(body);
+  } catch {
+    throw new InvalidMarketDataError('$', 'the response is not valid JSON');
+  }
+  return parseMarketSnapshot(raw);
+}
+
+/** A native download's result as a refresh outcome. */
+function marketOutcomeOf(result: MarketFetchResult, shown: MarketSnapshot | null): MarketRefreshOutcome {
   switch (result.kind) {
     case 'not-modified':
       return { ok: true, notModified: true, etag: result.etag };
@@ -77,25 +122,25 @@ function marketOutcomeOf(result: FetchResult, shown: MarketSnapshot | null): Mar
     case 'network-error':
       return { ok: false, error: new NetworkError(new Error(result.message), 'the market data') };
     case 'ok': {
+      const native = vadeNative;
+      if (result.parsed) {
+        // Parsed and saved (unless the shown copy is newer) by the engine.
+        const snapshot = result.snapshot as MarketSnapshot;
+        if (native !== null && (shown === null || !isOlderSnapshot(snapshot, shown))) removeLegacyMarketCache(native);
+        return { ok: true, snapshot, etag: result.etag };
+      }
       let snapshot: MarketSnapshot;
       try {
-        let raw: unknown;
-        try {
-          raw = JSON.parse(result.body);
-        } catch {
-          throw new InvalidMarketDataError('$', 'the response is not valid JSON');
-        }
-        snapshot = parseMarketSnapshot(raw);
+        snapshot = parseMarketBody(result.body);
       } catch (error) {
+        // `UnsupportedSchemaError`, `InvalidMarketDataError`: exactly what the web reports.
         return { ok: false, error: toMarketLoadError(error) };
       }
-      if (vadeNative !== null && (shown === null || !isOlderSnapshot(snapshot, shown))) {
+      // The engine couldn't read a body this app can: save it as served, unless the shown one is newer.
+      if (native !== null && (shown === null || !isOlderSnapshot(snapshot, shown))) {
         try {
-          vadeNative.saveMarketCacheSync(result.body, new Date().toISOString(), result.etag);
-          if (!legacyCacheRemoved) {
-            legacyCacheRemoved = true;
-            vadeNative.removeSync(MARKET_CACHE_KEY);
-          }
+          native.saveMarketCacheSync?.(result.body, new Date().toISOString(), result.etag);
+          removeLegacyMarketCache(native);
         } catch {
           // Shown, just not saved for the next launch.
         }
@@ -109,14 +154,15 @@ async function refreshMarketNative(context: FeedRefreshContext<MarketSnapshot>):
   const native = vadeNative;
   if (native === null) return refreshMarketWeb(context);
   try {
-    let result: FetchResult;
+    let result: MarketFetchResult;
     if (!earlyFetchConsumed) {
       earlyFetchConsumed = true;
       // The download started at launch, conditional on the saved feed's ETag; a 304 means the saved
       // feed (the one on screen) is current.
       result = await native.consumeEarlyMarketFetch(MARKET_URL, FETCH_TIMEOUT_MS);
     } else {
-      result = await native.fetchConditional(MARKET_URL, context.etag, FETCH_TIMEOUT_MS);
+      // The shown snapshot's time, so the engine saves only a feed at least as new.
+      result = await native.fetchMarket(MARKET_URL, context.etag, context.snapshot?.generatedAt ?? null, FETCH_TIMEOUT_MS);
     }
     return marketOutcomeOf(result, context.snapshot);
   } catch (error) {
@@ -168,7 +214,14 @@ function useMarketSource(): UseMarket {
     return () => subscription.remove();
   }, [refresh]);
 
-  const view = useMemo(() => marketViewOf(state), [state]);
+  // `refreshing` matters only while nothing is shown (the loading screen); with a snapshot on screen,
+  // a refresh starting or a 304 keeps the same view, so no screen re-renders for it.
+  const { snapshot, cacheRead, error } = state;
+  const loadingRefresh = snapshot === null && state.refreshing;
+  const view = useMemo(
+    () => marketViewOf({ snapshot, cacheRead, error, refreshing: loadingRefresh }),
+    [snapshot, cacheRead, loadingRefresh, error],
+  );
   return useMemo(() => ({ view, refresh }), [view, refresh]);
 }
 

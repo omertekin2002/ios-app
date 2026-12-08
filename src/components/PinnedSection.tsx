@@ -3,7 +3,8 @@ import { memo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTextScale } from '../hooks/useTextScale.ts';
-import { PINNED_HEADER } from '../lib/pins.ts';
+// From `contract-pins.ts`, which the board loads anyway, rather than `pins.ts` and the funds modules.
+import { PINNED_HEADER } from '../lib/contract-pins.ts';
 import { SectionHeader } from './SectionHeader.tsx';
 
 type SectionProps = {
@@ -18,8 +19,10 @@ type SectionProps = {
 /**
  * A tab's Pinned section, shown above its full list: a "Pinned" header, the pinned rows, and a
  * header for the full list below. Shared by the Funds tab and the futures board.
+ *
+ * Not memoized: its callers pass a freshly mapped `children` array, and are memoized themselves.
  */
-export const PinnedSection = memo(function PinnedSection({ allHeader, allHeaderTestID, children }: SectionProps) {
+export function PinnedSection({ allHeader, allHeaderTestID, children }: SectionProps) {
   return (
     <View testID="pinned-section">
       <SectionHeader title={PINNED_HEADER} testID="pinned-header" />
@@ -27,7 +30,7 @@ export const PinnedSection = memo(function PinnedSection({ allHeader, allHeaderT
       <SectionHeader title={allHeader} spaced testID={allHeaderTestID} />
     </View>
   );
-});
+}
 
 type UnlistedProps = {
   /** The pinned fund code or contract symbol. */

@@ -65,7 +65,8 @@
           "expo-status-bar",
           "expo-localization",
           "@react-native-async-storage/async-storage",
-          "@expo/log-box"
+          "@expo/log-box",
+          "react-native-safe-area-context"
         ]
       }
     }

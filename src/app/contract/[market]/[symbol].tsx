@@ -35,6 +35,8 @@ export default function ContractDetailScreen() {
     void refresh().then(() => setPulling(false));
   }, [refresh]);
 
+  const retry = useCallback(() => void refresh(), [refresh]);
+
   const backToBoard = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace('/');
@@ -61,10 +63,30 @@ export default function ContractDetailScreen() {
   const title = match === null ? 'Contract' : contractDetailTitle(match.contract, match.market);
   const screenOptions = useMemo(() => ({ title, headerRight }), [title, headerRight]);
 
+  // Built once per contract and refresh: a pin toggle or a pull to refresh re-renders none of the rows.
+  const groups = useMemo(
+    () =>
+      match === null
+        ? null
+        : contractDetailGroups(match.contract, match.market).map((group, index) => (
+            <View key={group.key} testID={`detail-group-${group.key}`}>
+              <SectionHeader title={group.heading} spaced={index > 0} testID={`detail-heading-${group.key}`} />
+              {group.rows.map((row) => (
+                <DetailRow key={row.key} row={row} />
+              ))}
+            </View>
+          )),
+    [match],
+  );
+  const refreshControl = useMemo(
+    () => <RefreshControl refreshing={pulling} onRefresh={onPull} />,
+    [pulling, onPull],
+  );
+
   if (view.kind === 'loading') return <MarketLoading />;
 
   if (view.kind === 'error') {
-    return <MarketError message={view.message} onRetry={() => void refresh()} />;
+    return <MarketError message={view.message} onRetry={retry} />;
   }
 
   if (match === null) {
@@ -82,22 +104,11 @@ export default function ContractDetailScreen() {
     );
   }
 
-  const { market, contract } = match;
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} />}
-      testID="contract-detail">
+    <ScrollView contentInsetAdjustmentBehavior="automatic" refreshControl={refreshControl} testID="contract-detail">
       <Stack.Screen options={screenOptions} />
       <MarketFreshnessBanner snapshot={view.snapshot} notice={view.notice} />
-      {contractDetailGroups(contract, market).map((group, index) => (
-        <View key={group.key} testID={`detail-group-${group.key}`}>
-          <SectionHeader title={group.heading} spaced={index > 0} testID={`detail-heading-${group.key}`} />
-          {group.rows.map((row) => (
-            <DetailRow key={row.key} row={row} />
-          ))}
-        </View>
-      ))}
+      {groups}
       <Text style={[styles.caption, { color: colors.text }]} testID="data-caption">
         Data from futuresyield, generated {formatTimestamp(view.snapshot.generatedAt)}.
       </Text>

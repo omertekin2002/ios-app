@@ -9,12 +9,20 @@
  * `src/app/(tabs)/_layout.tsx`), with the same components and values:
  * - a native stack whose first screen holds the two tabs: each tab in a `Screen` with the header
  *   React Navigation's bottom tabs draw in JavaScript, and below them its tab bar. A tab mounts the
- *   first time it shows (so launch never loads the fund list) and is then only detached while the
- *   other tab shows, so it keeps its search, filters and scroll position;
+ *   first time it shows (so launch never loads the fund list) and is then only detached (and its
+ *   React tree frozen) while the other tab shows, so it keeps its search, filters and scroll position;
  * - a native screen per pushed detail, with the native navigation bar (Liquid Glass from iOS 26),
  *   its back button titled by the screen's `headerBackTitle`, and the screen's `headerRight`.
  *   Swiping back pops it natively, and the stack here follows (`onDismissed`).
  * `vade://` links open the matching screen, at launch and while the app runs.
+ *
+ * Re-renders are kept to what changed: the selected tab lives in a small store only the tabs read,
+ * so a tab tap never re-renders the stack; whether a screen is focused reaches `useFocusEffect`
+ * through a subscription, never as a context value, so focus changes never re-render a screen.
+ *
+ * The safe area insets come from the native engine (`getInitialSafeAreaInsetsSync`), read when the
+ * shell first renders (the window exists by then) and again when the window changes, so the iOS
+ * build needs no `react-native-safe-area-context`.
  */
 
 import {
@@ -27,10 +35,12 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentType,
   type ReactNode,
 } from 'react';
 import {
+  Dimensions,
   I18nManager,
   Linking,
   PixelRatio,
@@ -42,15 +52,18 @@ import {
   type ColorValue,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  Screen,
-  ScreenContainer,
-  ScreenStack,
-  ScreenStackHeaderRightView,
-  ScreenStackItem,
-  type ScreenStackHeaderConfigProps,
-} from 'react-native-screens';
+// Each component from its own module rather than the package's index, which also evaluates its
+// tabs, search bar, overlays and gamma components at launch. The index's one side effect (looking up
+// the TurboModule) is kept.
+import 'react-native-screens/src/fabric/NativeScreensModule';
+import Screen from 'react-native-screens/src/components/Screen';
+import ScreenContainer from 'react-native-screens/src/components/ScreenContainer';
+import ScreenStack from 'react-native-screens/src/components/ScreenStack';
+import { ScreenStackHeaderRightView } from 'react-native-screens/src/components/ScreenStackHeaderConfig';
+import ScreenStackItem from 'react-native-screens/src/components/ScreenStackItem';
+import type { ScreenStackHeaderConfigProps } from 'react-native-screens/src/types';
+
+import { VadeNative } from '../../modules/vade-native/src/index';
 
 // MARK: - Theme
 
@@ -259,8 +272,54 @@ type Scene = { readonly params: Params; readonly setOptions: (options: ScreenOpt
 const NO_PARAMS: Params = Object.freeze({});
 const SceneContext = createContext<Scene | null>(null);
 
-/** Whether the screen is the one on top: the selected tab with nothing pushed, or the top pushed screen. */
-const FocusContext = createContext(true);
+const NOOP = (): void => {};
+
+/**
+ * Whether a screen is the one on top (the selected tab with nothing pushed, or the top pushed
+ * screen), read and followed without re-rendering the screen: each scene keeps one of these for its
+ * lifetime and tells its subscribers when focus changes.
+ */
+type FocusEmitter = {
+  isFocused(): boolean;
+  /** Calls `listener` after each change of {@link isFocused}; returns the unsubscribe. */
+  subscribe(listener: () => void): () => void;
+};
+
+type FocusSource = FocusEmitter & { set(focused: boolean): void };
+
+function createFocusSource(initial: boolean): FocusSource {
+  let focused = initial;
+  const listeners = new Set<() => void>();
+  return {
+    isFocused: () => focused,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    set(next) {
+      if (next === focused) return;
+      focused = next;
+      for (const listener of [...listeners]) listener();
+    },
+  };
+}
+
+/** Outside any scene (never in the app): always focused. */
+const ALWAYS_FOCUSED: FocusEmitter = { isFocused: () => true, subscribe: () => NOOP };
+
+/** The scene's {@link FocusEmitter}: the same object for the scene's lifetime, so it never re-renders a screen. */
+const FocusContext = createContext<FocusEmitter>(ALWAYS_FOCUSED);
+
+/** A scene's focus emitter, following `focused` after each commit (as an effect would see it). */
+function useFocusSource(focused: boolean): FocusEmitter {
+  const [source] = useState(() => createFocusSource(focused));
+  useEffect(() => {
+    source.set(focused);
+  }, [source, focused]);
+  return source;
+}
 
 const NO_ROUTER: Router = {
   push() {},
@@ -287,14 +346,48 @@ export function useLocalSearchParams<
  * Runs `effect` while the screen is focused and its cleanup when it loses focus (another tab, a
  * screen pushed over it) or unmounts, as React Navigation's `useFocusEffect` does. `effect` should
  * be a `useCallback`: a new function runs the cleanup and the effect again.
+ *
+ * It subscribes to the scene's focus rather than reading it from context, so focus changes run the
+ * effect without re-rendering the screen.
  */
 export function useFocusEffect(effect: () => void | (() => void)): void {
-  const focused = useContext(FocusContext);
+  const focus = useContext(FocusContext);
   useEffect(() => {
-    if (!focused) return undefined;
-    const cleanup = effect();
-    return typeof cleanup === 'function' ? cleanup : undefined;
-  }, [focused, effect]);
+    let active = false;
+    let cleanup: (() => void) | undefined;
+    const stop = () => {
+      if (!active) return;
+      active = false;
+      const done = cleanup;
+      cleanup = undefined;
+      done?.();
+    };
+    const follow = () => {
+      const focused = focus.isFocused();
+      if (focused === active) return;
+      if (!focused) {
+        stop();
+        return;
+      }
+      active = true;
+      const result = effect();
+      cleanup = typeof result === 'function' ? result : undefined;
+    };
+    follow();
+    const unsubscribe = focus.subscribe(follow);
+    return () => {
+      unsubscribe();
+      stop();
+    };
+  }, [focus, effect]);
+}
+
+/** Whether every option `next` sets already has that value in `current`. */
+function setsNothingNew(current: ScreenOptions, next: ScreenOptions): boolean {
+  for (const key of Object.keys(next) as (keyof ScreenOptions)[]) {
+    if (!Object.is(current[key], next[key])) return false;
+  }
+  return true;
 }
 
 /**
@@ -313,23 +406,124 @@ function StackScreen({ options }: { name?: string; options?: ScreenOptions }): n
 /** Only `Stack.Screen`: the stack itself is {@link NativeAppShell}. */
 export const Stack = { Screen: StackScreen };
 
+// MARK: - Safe area
+
+/** The window's safe area insets, in points. */
+export type EdgeInsets = { readonly top: number; readonly right: number; readonly bottom: number; readonly left: number };
+
+const NO_INSETS: EdgeInsets = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
+
+/** The key window's insets as the native engine reads them now; none without the engine. Never throws. */
+function readInsets(): EdgeInsets {
+  try {
+    const insets = VadeNative?.getInitialSafeAreaInsetsSync?.();
+    if (insets != null) return insets;
+  } catch {
+    // No insets rather than no app.
+  }
+  return NO_INSETS;
+}
+
+function sameInsets(a: EdgeInsets, b: EdgeInsets): boolean {
+  return a.top === b.top && a.right === b.right && a.bottom === b.bottom && a.left === b.left;
+}
+
+const InsetsContext = createContext<EdgeInsets>(NO_INSETS);
+
+/**
+ * The window's safe area insets for every screen under it: read synchronously on the first render,
+ * so the first frame is laid out with them, then again after mounting and whenever the window
+ * changes (rotation, a different size). Mount it once, near the root.
+ */
+export function SafeAreaInsetsProvider({ children }: { children?: ReactNode }) {
+  const [insets, setInsets] = useState(readInsets);
+  useEffect(() => {
+    const refresh = () => {
+      const next = readInsets();
+      setInsets((current) => (sameInsets(current, next) ? current : next));
+    };
+    // In case the first read came before the window was laid out.
+    refresh();
+    const subscription = Dimensions.addEventListener('change', refresh);
+    return () => subscription.remove();
+  }, []);
+  return <InsetsContext.Provider value={insets}>{children}</InsetsContext.Provider>;
+}
+
+/** The safe area insets from {@link SafeAreaInsetsProvider} (none outside it). */
+export function useSafeAreaInsets(): EdgeInsets {
+  return useContext(InsetsContext);
+}
+
 // MARK: - Navigation state
 
 type Entry = { readonly key: string; readonly route: number; readonly params: Params };
 
-type NavState = {
+const EMPTY_STACK: readonly Entry[] = Object.freeze([]);
+
+type TabState = {
   /** The selected tab. */
   readonly tab: number;
   /** Which tabs have shown: each mounts the first time and then stays mounted. */
   readonly visited: readonly boolean[];
-  /** The screens pushed over the tabs, bottom first. */
-  readonly stack: readonly Entry[];
 };
 
-function withTab(state: NavState, tab: number): NavState {
+function withTab(state: TabState, tab: number): TabState {
   if (state.tab === tab && state.visited[tab] === true) return state;
   const visited = state.visited[tab] === true ? state.visited : state.visited.map((seen, index) => seen || index === tab);
-  return { ...state, tab, visited };
+  return { tab, visited };
+}
+
+/**
+ * The selected tab, outside React state: only the tabs subscribe to it, so selecting one re-renders
+ * the tabs and their bar and never the stack around them.
+ */
+type TabStore = {
+  get(): TabState;
+  subscribe(listener: () => void): () => void;
+  select(tab: number): void;
+};
+
+function createTabStore(initial: TabState): TabStore {
+  let state = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    select(tab) {
+      const next = withTab(state, tab);
+      if (next === state) return;
+      state = next;
+      for (const listener of [...listeners]) listener();
+    },
+  };
+}
+
+/** The launch link's URL, read once per run; `undefined` until read. */
+let launchURL: string | null | undefined;
+
+/**
+ * The URL the app was opened with, from the native engine synchronously, so the first frame already
+ * shows its screen; read once per run (the engine hands it out once), the same value after that.
+ * `null` without one, or without the engine (`Linking.getInitialURL()` is asked after mounting then).
+ */
+function launchURLOf(): string | null {
+  if (launchURL === undefined) launchURL = readLaunchURL();
+  return launchURL;
+}
+
+function readLaunchURL(): string | null {
+  try {
+    const url = VadeNative?.consumeInitialURLSync?.() ?? null;
+    return url === '' ? null : url;
+  } catch {
+    return null;
+  }
 }
 
 // MARK: - Shell
@@ -350,24 +544,39 @@ const HIDDEN_HEADER: ScreenStackHeaderConfigProps = { hidden: true };
 
 /**
  * The app's navigation: the tabs, the screens pushed over them and the `vade://` links that open
- * them. Mount it once, under the providers every screen reads.
+ * them. Mount it once, under the providers every screen reads (and {@link SafeAreaInsetsProvider}).
  */
 export function NativeAppShell({ tabs, routes }: { tabs: readonly TabRoute[]; routes: readonly StackRoute[] }) {
   const { colors } = useTheme();
-  const [state, setState] = useState<NavState>(() => ({
-    tab: 0,
-    visited: tabs.map((_, index) => index === 0),
-    stack: [],
-  }));
-  // The state as of the last change, for `canGoBack()` and changes made before React re-renders.
-  const latest = useRef(state);
   const nextKey = useRef(0);
+  // The launch link, opened on the first frame: its tab selected, its screen pushed.
+  const [launch] = useState(() => {
+    const url = launchURLOf();
+    const target = url === null ? null : targetOf(pathOfURL(url), tabs, routes);
+    let tab = 0;
+    let stack: readonly Entry[] = EMPTY_STACK;
+    if (target?.kind === 'tab') {
+      tab = target.tab;
+    } else if (target?.kind === 'stack') {
+      const route = routes[target.route]!;
+      const routeTab = tabs.findIndex((candidate) => candidate.path === route.tab);
+      if (routeTab >= 0) tab = routeTab;
+      stack = [{ key: `${route.pattern}#${nextKey.current++}`, route: target.route, params: target.params }];
+    }
+    return { read: url !== null, tab, stack };
+  });
+  const [tabStore] = useState(() =>
+    createTabStore(withTab({ tab: 0, visited: tabs.map((_, index) => index === 0) }, launch.tab)),
+  );
+  const [stack, setStack] = useState<readonly Entry[]>(launch.stack);
+  // The stack as of the last change, for `canGoBack()` and changes made before React re-renders.
+  const latest = useRef(stack);
 
-  const update = useCallback((change: (state: NavState) => NavState) => {
+  const update = useCallback((change: (stack: readonly Entry[]) => readonly Entry[]) => {
     const next = change(latest.current);
     if (next === latest.current) return;
     latest.current = next;
-    setState(next);
+    setStack(next);
   }, []);
 
   const go = useCallback(
@@ -378,24 +587,29 @@ export function NativeAppShell({ tabs, routes }: { tabs: readonly TabRoute[]; ro
         if (__DEV__ && mode !== 'link') console.warn(`[nav] No screen for ${JSON.stringify(href)}`);
         return;
       }
-      update((current) => {
-        // A tab path shows that tab with nothing over it.
-        if (target.kind === 'tab') {
-          const selected = withTab(current, target.tab);
-          return selected.stack.length === 0 ? selected : { ...selected, stack: [] };
-        }
-        const route = routes[target.route]!;
-        const entry: Entry = { key: `${route.pattern}#${nextKey.current++}`, route: target.route, params: target.params };
-        if (mode === 'replace' && current.stack.length > 0) return { ...current, stack: [...current.stack.slice(0, -1), entry] };
-        // A link over the tabs opens on the tab its screen belongs to, so back leads where its back button says.
-        if (mode === 'link' && current.stack.length === 0) {
-          const tab = tabs.findIndex((candidate) => candidate.path === route.tab);
-          return { ...(tab >= 0 ? withTab(current, tab) : current), stack: [entry] };
-        }
-        return { ...current, stack: [...current.stack, entry] };
-      });
+      // A tab path shows that tab with nothing over it.
+      if (target.kind === 'tab') {
+        tabStore.select(target.tab);
+        update((current) => (current.length === 0 ? current : EMPTY_STACK));
+        return;
+      }
+      const route = routes[target.route]!;
+      const entry: Entry = { key: `${route.pattern}#${nextKey.current++}`, route: target.route, params: target.params };
+      const current = latest.current;
+      if (mode === 'replace' && current.length > 0) {
+        update((now) => [...now.slice(0, -1), entry]);
+        return;
+      }
+      // A link over the tabs opens on the tab its screen belongs to, so back leads where its back button says.
+      if (mode === 'link' && current.length === 0) {
+        const tab = tabs.findIndex((candidate) => candidate.path === route.tab);
+        if (tab >= 0) tabStore.select(tab);
+        update(() => [entry]);
+        return;
+      }
+      update((now) => [...now, entry]);
     },
-    [tabs, routes, update],
+    [tabs, routes, update, tabStore],
   );
 
   const router = useMemo<Router>(
@@ -403,8 +617,8 @@ export function NativeAppShell({ tabs, routes }: { tabs: readonly TabRoute[]; ro
       push: (href) => go(href, 'push'),
       navigate: (href) => go(href, 'push'),
       replace: (href) => go(href, 'replace'),
-      back: () => update((current) => (current.stack.length === 0 ? current : { ...current, stack: current.stack.slice(0, -1) })),
-      canGoBack: () => latest.current.stack.length > 0,
+      back: () => update((current) => (current.length === 0 ? current : current.slice(0, -1))),
+      canGoBack: () => latest.current.length > 0,
     }),
     [go, update],
   );
@@ -414,31 +628,33 @@ export function NativeAppShell({ tabs, routes }: { tabs: readonly TabRoute[]; ro
   const onDismissed = useCallback(
     (key: string, count: number) =>
       update((current) => {
-        const index = current.stack.findIndex((entry) => entry.key === key);
+        const index = current.findIndex((entry) => entry.key === key);
         if (index < 0) return current;
         const start = Math.max(index - Math.max(count, 1) + 1, 0);
-        return { ...current, stack: [...current.stack.slice(0, start), ...current.stack.slice(index + 1)] };
+        return [...current.slice(0, start), ...current.slice(index + 1)];
       }),
     [update],
   );
 
-  const onSelectTab = useCallback((tab: number) => update((current) => withTab(current, tab)), [update]);
+  const onSelectTab = useCallback((tab: number) => tabStore.select(tab), [tabStore]);
 
+  const launchRead = launch.read;
   useEffect(() => {
     let mounted = true;
     const open = (url: string | null | undefined) => {
       if (mounted && url != null && url !== '') go(pathOfURL(url), 'link');
     };
-    Linking.getInitialURL().then(open, () => {});
+    // The engine gave no launch link (or isn't there): ask React Native for one.
+    if (!launchRead) Linking.getInitialURL().then(open, () => {});
     const subscription = Linking.addEventListener('url', ({ url }) => open(url));
     return () => {
       mounted = false;
       subscription.remove();
     };
-  }, [go]);
+  }, [go, launchRead]);
 
   const background = useMemo(() => ({ backgroundColor: colors.background }), [colors.background]);
-  const depth = state.stack.length;
+  const depth = stack.length;
   return (
     <RouterContext.Provider value={router}>
       <ScreenStack style={styles.fill} nativeContainerStyle={background}>
@@ -452,9 +668,9 @@ export function NativeAppShell({ tabs, routes }: { tabs: readonly TabRoute[]; ro
           scrollEdgeEffects={SCROLL_EDGE_EFFECTS}
           contentStyle={background}
           headerConfig={HIDDEN_HEADER}>
-          <Tabs tabs={tabs} tab={state.tab} visited={state.visited} focused={depth === 0} onSelect={onSelectTab} />
+          <Tabs tabs={tabs} store={tabStore} focused={depth === 0} onSelect={onSelectTab} />
         </ScreenStackItem>
-        {state.stack.map((entry, index) => (
+        {stack.map((entry, index) => (
           <StackScene
             key={entry.key}
             entry={entry}
@@ -470,6 +686,14 @@ export function NativeAppShell({ tabs, routes }: { tabs: readonly TabRoute[]; ro
 
 // MARK: - Pushed screens
 
+/** The layout direction, read once (it doesn't change while the app runs). */
+let layoutDirection: 'rtl' | 'ltr' | undefined;
+
+function layoutDirectionOf(): 'rtl' | 'ltr' {
+  if (layoutDirection === undefined) layoutDirection = I18nManager.getConstants().isRTL ? 'rtl' : 'ltr';
+  return layoutDirection;
+}
+
 /** A detail screen's native navigation bar, as React Navigation's native stack configures it. */
 function headerConfigOf(options: ScreenOptions, { colors, dark, fonts }: Theme): ScreenStackHeaderConfigProps {
   const right = options.headerRight?.({ tintColor: colors.primary, canGoBack: true });
@@ -481,7 +705,7 @@ function headerConfigOf(options: ScreenOptions, { colors, dark, fonts }: Theme):
     backTitle: options.headerBackTitle,
     backTitleFontFamily: themed ? fonts.regular.fontFamily : undefined,
     color: colors.primary,
-    direction: I18nManager.getConstants().isRTL ? 'rtl' : 'ltr',
+    direction: layoutDirectionOf(),
     disableBackButtonMenu: false,
     hidden: false,
     hideBackButton: false,
@@ -512,11 +736,14 @@ type StackSceneProps = {
 const StackScene = memo(function StackScene({ entry, route, focused, onDismissed }: StackSceneProps) {
   const theme = useTheme();
   const [options, setOptionsState] = useState<ScreenOptions>(route.options);
+  // Options equal to the current ones keep the state, so the scene doesn't render again for them.
   const setOptions = useCallback(
-    (next: ScreenOptions) => setOptionsState((current) => ({ ...current, ...next })),
+    (next: ScreenOptions) =>
+      setOptionsState((current) => (setsNothingNew(current, next) ? current : { ...current, ...next })),
     [],
   );
   const scene = useMemo<Scene>(() => ({ params: entry.params, setOptions }), [entry.params, setOptions]);
+  const focus = useFocusSource(focused);
   const RouteScreen = route.screen();
   // Made once, so a header change re-renders the header and not the screen.
   const content = useMemo(() => <RouteScreen />, [RouteScreen]);
@@ -549,7 +776,7 @@ const StackScene = memo(function StackScene({ entry, route, focused, onDismissed
       freezeOnBlur={false}
       headerConfig={headerConfig}>
       <SceneContext.Provider value={scene}>
-        <FocusContext.Provider value={focused}>{content}</FocusContext.Provider>
+        <FocusContext.Provider value={focus}>{content}</FocusContext.Provider>
       </SceneContext.Provider>
     </ScreenStackItem>
   );
@@ -559,15 +786,19 @@ const StackScene = memo(function StackScene({ entry, route, focused, onDismissed
 
 type TabsProps = {
   tabs: readonly TabRoute[];
-  tab: number;
-  visited: readonly boolean[];
+  store: TabStore;
   /** Whether nothing is pushed over the tabs. */
   focused: boolean;
   onSelect: (tab: number) => void;
 };
 
-/** React Navigation's bottom tabs: each tab's scene in a detachable `Screen`, then the tab bar. */
-const Tabs = memo(function Tabs({ tabs, tab, visited, focused, onSelect }: TabsProps) {
+/**
+ * React Navigation's bottom tabs: each tab's scene in a detachable `Screen`, then the tab bar. The
+ * only component that follows the selected tab, so a tab tap re-renders it, the two scenes' frames
+ * and the bar, and nothing above.
+ */
+const Tabs = memo(function Tabs({ tabs, store, focused, onSelect }: TabsProps) {
+  const { tab, visited } = useSyncExternalStore(store.subscribe, store.get, store.get);
   return (
     <View style={styles.fill}>
       <ScreenContainer enabled hasTwoStates style={styles.scenes}>
@@ -586,21 +817,20 @@ type TabSceneProps = { route: TabRoute; selected: boolean; focused: boolean };
 
 const TabScene = memo(function TabScene({ route, selected, focused }: TabSceneProps) {
   const { colors } = useTheme();
+  const focus = useFocusSource(focused);
   const TabScreen = route.screen();
   // Made once, so switching tabs re-renders the scene's frame and not the screen.
   const content = useMemo(() => <TabScreen />, [TabScreen]);
+  const frame = useMemo(() => [styles.fill, { backgroundColor: colors.background }], [colors.background]);
   return (
-    <Screen
-      enabled
-      activityState={selected ? 2 : 0}
-      freezeOnBlur={false}
-      style={[StyleSheet.absoluteFill, { zIndex: selected ? 0 : -1 }]}>
-      <View aria-hidden={!selected} collapsable={false} style={[styles.fill, { backgroundColor: colors.background }]}>
+    // Frozen while hidden: the other tab's updates (a pin, a refresh, the clock) wait until it shows.
+    <Screen enabled activityState={selected ? 2 : 0} freezeOnBlur style={StyleSheet.absoluteFill}>
+      <View aria-hidden={!selected} collapsable={false} style={frame}>
         <View style={styles.header}>
           <TabHeader title={route.title} />
         </View>
         <View style={styles.fill}>
-          <FocusContext.Provider value={focused}>{content}</FocusContext.Provider>
+          <FocusContext.Provider value={focus}>{content}</FocusContext.Provider>
         </View>
       </View>
     </Screen>
@@ -613,32 +843,35 @@ const TabScene = memo(function TabScene({ route, selected, focused }: TabScenePr
  * top inset), and the centred title at a fixed size: this bar doesn't grow with the text, so a
  * larger title would be cut off.
  */
-function TabHeader({ title }: { title: string }) {
+const TabHeader = memo(function TabHeader({ title }: { title: string }) {
   const { colors, dark, fonts } = useTheme();
   const insets = useSafeAreaInsets();
-  const statusBarHeight = insets.top > 50 ? insets.top - (5 + 1 / PixelRatio.get()) : insets.top;
+  const layout = useMemo(() => {
+    const statusBarHeight = insets.top > 50 ? insets.top - (5 + 1 / PixelRatio.get()) : insets.top;
+    return {
+      bar: [styles.boxNone, { height: HEADER_HEIGHT + statusBarHeight }],
+      background: [
+        StyleSheet.absoluteFill,
+        styles.headerBackground,
+        { backgroundColor: colors.card, shadowColor: dark ? 'rgba(255, 255, 255, 0.45)' : 'rgba(0, 0, 0, 1)' },
+      ],
+      statusBar: [styles.noPointer, { height: insets.top }],
+      content: [styles.headerContent, { marginStart: insets.left, marginEnd: insets.right }],
+      title: [styles.headerTitle, fonts.bold, { color: colors.text }],
+    };
+  }, [insets, colors.card, colors.text, dark, fonts.bold]);
   return (
-    <View style={[styles.boxNone, { height: HEADER_HEIGHT + statusBarHeight }]}>
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          styles.headerBackground,
-          { backgroundColor: colors.card, shadowColor: dark ? 'rgba(255, 255, 255, 0.45)' : 'rgba(0, 0, 0, 1)' },
-        ]}
-      />
-      <View style={[styles.noPointer, { height: insets.top }]} />
-      <View style={[styles.headerContent, { marginStart: insets.left, marginEnd: insets.right }]}>
-        <Text
-          accessibilityRole="header"
-          numberOfLines={1}
-          allowFontScaling={false}
-          style={[styles.headerTitle, fonts.bold, { color: colors.text }]}>
+    <View style={layout.bar}>
+      <View style={layout.background} />
+      <View style={layout.statusBar} />
+      <View style={layout.content}>
+        <Text accessibilityRole="header" numberOfLines={1} allowFontScaling={false} style={layout.title}>
           {title}
         </Text>
       </View>
     </View>
   );
-}
+});
 
 /** `rgb(28, 28, 30)` at `opacity`; other colour formats unchanged. */
 function withOpacity(color: string, opacity: number): string {
@@ -652,19 +885,23 @@ type TabBarProps = { tabs: readonly TabRoute[]; tab: number; onSelect: (tab: num
 const TabBar = memo(function TabBar({ tabs, tab, onSelect }: TabBarProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const inactive = withOpacity(colors.text, 0.5);
+  // Once per theme, not per tab switch.
+  const inactive = useMemo(() => withOpacity(colors.text, 0.5), [colors.text]);
+  const bar = useMemo(
+    () => [
+      styles.tabBar,
+      {
+        height: TAB_BAR_HEIGHT + insets.bottom,
+        paddingBottom: insets.bottom,
+        paddingHorizontal: Math.max(insets.left, insets.right),
+        backgroundColor: colors.card,
+        borderColor: colors.border,
+      },
+    ],
+    [insets, colors.card, colors.border],
+  );
   return (
-    <View
-      style={[
-        styles.tabBar,
-        {
-          height: TAB_BAR_HEIGHT + insets.bottom,
-          paddingBottom: insets.bottom,
-          paddingHorizontal: Math.max(insets.left, insets.right),
-          backgroundColor: colors.card,
-          borderColor: colors.border,
-        },
-      ]}>
+    <View style={bar}>
       <View role="tablist" style={styles.tabBarContent}>
         {tabs.map((route, index) => (
           <TabButton
@@ -696,9 +933,11 @@ type TabButtonProps = {
  * press shows it enlarged instead (the Large Content Viewer). VoiceOver reads it as React
  * Navigation labels it on iOS: "Funds, tab, 2 of 2".
  */
-function TabButton({ route, index, count, selected, color, onSelect }: TabButtonProps) {
+const TabButton = memo(function TabButton({ route, index, count, selected, color, onSelect }: TabButtonProps) {
   const { fonts } = useTheme();
   const onPress = useCallback(() => onSelect(index), [onSelect, index]);
+  const accessibilityState = useMemo(() => ({ selected }), [selected]);
+  const labelStyle = useMemo(() => [styles.tabLabel, fonts.medium, { color }], [fonts.medium, color]);
   const Icon = route.icon;
   return (
     <Pressable
@@ -706,19 +945,19 @@ function TabButton({ route, index, count, selected, color, onSelect }: TabButton
       testID={route.testID}
       accessibilityRole="button"
       accessibilityLabel={`${route.title}, tab, ${index + 1} of ${count}`}
-      accessibilityState={{ selected }}
+      accessibilityState={accessibilityState}
       accessibilityLargeContentTitle={route.title}
       accessibilityShowsLargeContentViewer
       style={styles.tab}>
       <View style={styles.tabIcon}>
         <Icon color={color} size={TAB_ICON_SIZE} />
       </View>
-      <Text numberOfLines={1} allowFontScaling={false} style={[styles.tabLabel, fonts.medium, { color }]}>
+      <Text numberOfLines={1} allowFontScaling={false} style={labelStyle}>
         {route.title}
       </Text>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

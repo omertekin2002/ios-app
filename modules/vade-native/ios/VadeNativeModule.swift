@@ -1,5 +1,5 @@
 // The `VadeNative` Expo module: the store's synchronous reads and writes, its downloads, the chart
-// view and the SF Symbol view.
+// view, the SF Symbol view and the Funds tab's list.
 
 import ExpoModulesCore
 import os.log
@@ -63,6 +63,41 @@ public final class VadeNativeModule: Module {
       os_log("%{public}@", log: vadePerfLog, type: .default, message)
     }
 
+    // The safe-area insets the app delegate saw at launch, so the first frame lays out without
+    // waiting for React Native's safe-area provider.
+    Function("getInitialSafeAreaInsetsSync") { () -> EdgeInsetsRecord in
+      return EdgeInsetsRecord(VadeStore.shared.safeAreaInsets())
+    }
+
+    // The URL the app was opened with, once: the second call gets `null`.
+    Function("consumeInitialURLSync") { () -> String? in
+      return VadeStore.shared.consumeInitialURL()
+    }
+
+    // The board's first rows are on screen: drop the prewarmed bundle and start the early refresh.
+    Function("markBoardReady") {
+      VadeStore.shared.markBoardReady()
+    }
+
+    // MARK: - Market (parsed natively)
+
+    Function("getMarketSnapshotSync") { () -> CachedMarketSnapshotRecord? in
+      guard let cached = VadeStore.shared.marketSnapshot() else {
+        return nil
+      }
+      return CachedMarketSnapshotRecord(snapshot: cached.snapshot, savedAt: cached.savedAt, etag: cached.etag)
+    }
+
+    // MARK: - Funds (indexed natively)
+
+    Function("getFundsSummarySync") { () -> CachedFundsSummaryRecord? in
+      return VadeStore.shared.fundsSummary().map { CachedFundsSummaryRecord($0) }
+    }
+
+    Function("getFundDetailSync") { (code: String) -> NativeFundDetailRecord? in
+      return VadeStore.shared.fundDetail(code: code).map { NativeFundDetailRecord($0) }
+    }
+
     // MARK: - Number separators
 
     // The region settings' decimal and grouping separators: exactly what expo-localization's
@@ -84,14 +119,26 @@ public final class VadeNativeModule: Module {
     // MARK: - Downloads (resolved off the JavaScript thread)
 
     AsyncFunction("fetchConditional") { (url: String, etag: String?, timeoutMs: Double, promise: Promise) in
-      VadeStore.shared.fetchConditional(url: url, etag: etag, timeoutMs: timeoutMs) { result in
-        promise.resolve(result as Any)
+      VadeStore.shared.fetchConditional(url: url, etag: etag, timeoutMs: timeoutMs) { outcome in
+        promise.resolve(MarketFetchResultRecord(outcome))
+      }
+    }
+
+    AsyncFunction("fetchMarket") {
+      (url: String, etag: String?, currentGeneratedAt: String?, timeoutMs: Double, promise: Promise) in
+      VadeStore.shared.fetchMarket(
+        url: url,
+        etag: etag,
+        currentGeneratedAt: currentGeneratedAt,
+        timeoutMs: timeoutMs
+      ) { outcome in
+        promise.resolve(MarketFetchResultRecord(outcome))
       }
     }
 
     AsyncFunction("consumeEarlyMarketFetch") { (url: String, timeoutMs: Double, promise: Promise) in
-      VadeStore.shared.consumeEarlyMarketFetch(url: url, timeoutMs: timeoutMs) { result in
-        promise.resolve(result as Any)
+      VadeStore.shared.consumeEarlyMarketFetch(url: url, timeoutMs: timeoutMs) { outcome, source in
+        promise.resolve(MarketFetchResultRecord(outcome, source: source))
       }
     }
 
@@ -102,8 +149,8 @@ public final class VadeNativeModule: Module {
         etag: etag,
         currentFetchedAt: currentFetchedAt,
         timeoutMs: timeoutMs
-      ) { result in
-        promise.resolve(result as Any)
+      ) { outcome in
+        promise.resolve(FundsIndexResultRecord(outcome))
       }
     }
 
@@ -151,6 +198,29 @@ public final class VadeNativeModule: Module {
       }
       Prop("spotLine") { (view: VadeChartView, value: [String: Any]?) in
         view.spotLine = ChartProps.spot(value)
+      }
+
+      // The packed drawing: flat number arrays, read without a dictionary per point.
+      Prop("segmentXY") { (view: VadeChartView, value: [Double]?) in
+        view.segmentXY = value ?? []
+      }
+      Prop("segmentCounts") { (view: VadeChartView, value: [Double]?) in
+        view.segmentCounts = ChartProps.counts(value)
+      }
+      Prop("dotXY") { (view: VadeChartView, value: [Double]?) in
+        view.dotXY = value ?? []
+      }
+      Prop("touchXY") { (view: VadeChartView, value: [Double]?) in
+        view.touchXY = value ?? []
+      }
+      Prop("touchKeys") { (view: VadeChartView, value: [String]?) in
+        view.touchKeys = value ?? []
+      }
+      Prop("a11yValues") { (view: VadeChartView, value: [String]?) in
+        view.a11yValues = value ?? []
+      }
+      Prop("resetKey") { (view: VadeChartView, value: String?) in
+        view.resetKey = value
       }
       Prop("selectedKey") { (view: VadeChartView, value: String?) in
         view.setSelectedKeyFromProps(value)
@@ -227,5 +297,100 @@ public final class VadeNativeModule: Module {
         view.commitProps()
       }
     }
+
+    View(VadeFundsListView.self) {
+      Events("onPressFund", "onRefresh", "onClearFilters", "onResultsChange")
+
+      Prop("dataRevision", 0.0) { (view: VadeFundsListView, value: Double) in
+        view.dataRevision = value.isFinite ? Int(max(min(value, 1e15), -1e15)) : 0
+      }
+      Prop("query") { (view: VadeFundsListView, value: String?) in
+        view.query = value ?? ""
+      }
+      Prop("horizon") { (view: VadeFundsListView, value: String?) in
+        view.horizon = value.map { VadeFundsText.horizonIndex($0) } ?? VadeFundsText.defaultHorizon
+      }
+      Prop("umbrella") { (view: VadeFundsListView, value: String?) in
+        view.umbrella = value
+      }
+      Prop("risks") { (view: VadeFundsListView, value: [Double]?) in
+        view.risks = value ?? []
+      }
+      Prop("pinnedCodes") { (view: VadeFundsListView, value: [String]?) in
+        view.pinnedCodes = value ?? []
+      }
+      Prop("refreshing", false) { (view: VadeFundsListView, value: Bool) in
+        view.refreshing = value
+      }
+      Prop("footerText") { (view: VadeFundsListView, value: String?) in
+        view.footerText = value ?? ""
+      }
+      Prop("fontScale", 1.0) { (view: VadeFundsListView, value: Double) in
+        view.fontScale = value
+      }
+      Prop("stacked", false) { (view: VadeFundsListView, value: Bool) in
+        view.stacked = value
+      }
+
+      Prop("textColor") { (view: VadeFundsListView, value: UIColor?) in
+        view.colors.text = value ?? FundsListColors().text
+      }
+      Prop("borderColor") { (view: VadeFundsListView, value: UIColor?) in
+        view.colors.border = value ?? FundsListColors().border
+      }
+      Prop("primaryColor") { (view: VadeFundsListView, value: UIColor?) in
+        view.colors.primary = value ?? FundsListColors().primary
+      }
+      Prop("positiveColor") { (view: VadeFundsListView, value: UIColor?) in
+        view.colors.positive = value ?? FundsListColors().positive
+      }
+      Prop("negativeColor") { (view: VadeFundsListView, value: UIColor?) in
+        view.colors.negative = value ?? FundsListColors().negative
+      }
+
+      Prop("decimalSeparator") { (view: VadeFundsListView, value: String?) in
+        view.decimalSeparator = value ?? "."
+      }
+      Prop("groupingSeparator") { (view: VadeFundsListView, value: String?) in
+        view.groupingSeparator = value ?? ","
+      }
+      Prop("headerHeight", 0.0) { (view: VadeFundsListView, value: Double) in
+        view.headerHeight = value.isFinite ? CGFloat(max(value, 0)) : 0
+      }
+      Prop("scrollToTopToken") { (view: VadeFundsListView, value: Double?) in
+        if let value {
+          view.scrollToTopToken = value
+        }
+      }
+
+      OnViewDidUpdateProps { (view: VadeFundsListView) in
+        view.commitProps()
+      }
+    }
+  }
+}
+
+/// `EdgeInsets`: safe-area insets in points.
+struct EdgeInsetsRecord: Record {
+  var insets = EdgeInsetsValue(top: 0, right: 0, bottom: 0, left: 0)
+
+  init() {}
+
+  init(_ insets: EdgeInsetsValue) {
+    self.insets = insets
+  }
+
+  @JavaScriptActor
+  func toObject(appContext: AppContext) throws -> JavaScriptObject {
+    let object = try appContext.runtime.createObject()
+    object.setProperty("top", value: insets.top)
+    object.setProperty("right", value: insets.right)
+    object.setProperty("bottom", value: insets.bottom)
+    object.setProperty("left", value: insets.left)
+    return object
+  }
+
+  func toDictionary(appContext: AppContext? = nil) -> Dict {
+    return ["top": insets.top, "right": insets.right, "bottom": insets.bottom, "left": insets.left]
   }
 }

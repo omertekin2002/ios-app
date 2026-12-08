@@ -15,12 +15,13 @@
  * and get HTTP 304 (nothing downloaded, parsed or saved) when it did not. An ETag always belongs to
  * a copy at most as new as the shown one, so a 304 can never keep an older copy on screen.
  *
- * While `enabled` is false nothing is read or fetched; the launch runs once it turns true (the funds
- * feed waits for the Funds tab or a fund link), in a layout effect, so a screen that turns it on
- * gets the saved snapshot before it first paints.
+ * While `enabled` is false nothing is read or fetched; the launch runs once it turns true. A cache
+ * not read while rendering is read in a layout effect, so a screen that turns the feed on gets the
+ * saved snapshot before it first paints. The first refresh always starts in a passive effect, after
+ * the first frame is painted, so starting it (and the state change it dispatches) never delays it.
  */
 
-import { useCallback, useLayoutEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from 'react';
 
 import { isSyncStoreAvailable } from '../data/sync-store';
 import { initialLoadStateFrom, type LoadReducer, type LoadState } from '../lib/load-state.ts';
@@ -85,7 +86,9 @@ export function useFeed<Snapshot, LoadError>(
   const hydratedRef = useRef(false);
   /** A refresh has answered, so its ETag wins over a cache entry's that lands later. */
   const networkAnsweredRef = useRef(false);
-  /** The launch (cache read and first refresh) has run. */
+  /** The cache read the launch needs has started (or wasn't needed). */
+  const cacheRequestedRef = useRef(false);
+  /** The first refresh has started. */
   const launchedRef = useRef(false);
   const inFlight = useRef<Promise<void> | null>(null);
 
@@ -143,32 +146,37 @@ export function useFeed<Snapshot, LoadError>(
     return run;
   }, [source]);
 
-  // The launch: the cache (if not read while rendering) and the network, together.
+  // A feed turned on after its first render (or whose cache couldn't be read while rendering): read
+  // the cache now, before paint. A cache read while rendering needs nothing here.
   useLayoutEffect(() => {
+    if (!enabled || cacheRequestedRef.current) return;
+    cacheRequestedRef.current = true;
+    if (hydratedRef.current) return;
+    const cached = readCacheSync(source);
+    if (cached !== undefined) {
+      adoptCache(cached);
+      dispatch({ type: 'cache-read', cached });
+      return;
+    }
+    void source.loadCached().then(
+      (entry) => {
+        adoptCache(entry);
+        dispatch({ type: 'cache-read', cached: entry });
+      },
+      () => {
+        adoptCache(null);
+        dispatch({ type: 'cache-read', cached: null });
+      },
+    );
+    // `adoptCache` only touches refs, and `source` is a module-level constant, so this runs once.
+  }, [source, enabled]);
+
+  // The first refresh, after the first frame is painted.
+  useEffect(() => {
     if (!enabled || launchedRef.current) return;
     launchedRef.current = true;
-    if (!hydratedRef.current) {
-      // A feed turned on after its first render (the funds feed): read the cache now, before paint.
-      const cached = readCacheSync(source);
-      if (cached !== undefined) {
-        adoptCache(cached);
-        dispatch({ type: 'cache-read', cached });
-      } else {
-        void source.loadCached().then(
-          (entry) => {
-            adoptCache(entry);
-            dispatch({ type: 'cache-read', cached: entry });
-          },
-          () => {
-            adoptCache(null);
-            dispatch({ type: 'cache-read', cached: null });
-          },
-        );
-      }
-    }
     void refresh();
-    // `adoptCache` only touches refs, and `source` is a module-level constant, so this runs once.
-  }, [source, refresh, enabled]);
+  }, [refresh, enabled]);
 
   return { state, refresh };
 }
