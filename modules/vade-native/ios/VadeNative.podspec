@@ -21,6 +21,9 @@ Pod::Spec.new do |s|
 
   s.dependency 'ExpoModulesCore'
 
+  # Local notifications for the alerts' "Notify me" switch (VadeNotifications.swift).
+  s.frameworks = 'UserNotifications'
+
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
     'SWIFT_COMPILATION_MODE' => 'wholemodule'

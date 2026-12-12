@@ -1,5 +1,5 @@
 // The `VadeNative` Expo module: the store's synchronous reads and writes, its downloads, the chart
-// view, the SF Symbol view and the Funds tab's list.
+// view, the SF Symbol view, the Funds tab's list and the alerts' local notifications.
 
 import ExpoModulesCore
 import os.log
@@ -151,6 +151,29 @@ public final class VadeNativeModule: Module {
         timeoutMs: timeoutMs
       ) { outcome in
         promise.resolve(FundsIndexResultRecord(outcome))
+      }
+    }
+
+    // MARK: - Local notifications (the alerts' "Notify me" switch)
+
+    // Never prompts: "granted", "denied" or "undetermined".
+    AsyncFunction("getNotificationPermission") { (promise: Promise) in
+      VadeNotifications.shared.permission { status in
+        promise.resolve(status)
+      }
+    }
+
+    // The system prompt the first time; the earlier answer afterwards.
+    AsyncFunction("requestNotificationPermission") { (promise: Promise) in
+      VadeNotifications.shared.requestPermission { status in
+        promise.resolve(status)
+      }
+    }
+
+    // Posts at once; the same id replaces an earlier notification. Resolves whether iOS accepted it.
+    AsyncFunction("postNotification") { (id: String, title: String, body: String, promise: Promise) in
+      VadeNotifications.shared.post(id: id, title: title, body: body) { posted in
+        promise.resolve(posted)
       }
     }
 

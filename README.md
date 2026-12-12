@@ -95,8 +95,8 @@ annual-yield alert per contract: an Above/Below control, a threshold field (the 
 device's decimal separator: `35,5` with a Turkish region, `35.5` with en-US; a grouping separator in the
 wrong place or anything else that isn't a number can't be saved, and the reason shows under the field)
 and explicit Save and Remove buttons. Alerts are saved on the device (`vade.alerts.v1`; a corrupt value
-reads as no alerts, a refused write keeps them for the session) and shown only in the app: no
-notification, background fetch or permission prompt. Every snapshot the board loads (the saved copy at
+reads as no alerts, a refused write keeps them for the session) and shown in the app, with a local
+notification only when the user turns on "Notify me" (below); there is no background fetch. Every snapshot the board loads (the saved copy at
 launch, a background refresh, pull to refresh, the return to the foreground) is checked, every market's
 alerts against the same `market.json`, so nothing extra is fetched. The published annual yield is
 compared as is, strictly: "above 35" means greater than 35, "below" less than, and a yield exactly at
@@ -130,6 +130,25 @@ the spot before its market's contracts, e.g. `USD/TRY spot · above 51.0000 · 5
 row opens the spot screen. A market that leaves the file keeps its spot alert, and its spot screen says
 "This market is no longer listed." with the alert and Remove. A build from before spot alerts reads an
 entry holding one as corrupt (no alerts).
+
+**Alert notifications.** At the end of the "Alert" section, on every contract and spot screen, one
+app-wide "Notify me" switch (saved on the device as `vade.alerts.notify.v1`, separate from the alerts;
+a missing or corrupt value reads as off, a refused write keeps the choice for the session) turns on
+local notifications. The app never asks for notification permission on its own: turning the switch on
+asks the first time (the iOS prompt). If permission is denied, or later turned off in Settings, the
+switch shows off with "Notifications are turned off for Vade in Settings."; allowing Vade again in
+Settings brings it back on. A fixed note says "Vade only notifies when it loads new data while it's
+running." With the switch on and permission granted, every snapshot Vade loads while running (the same
+ones the alerts are checked against) that moves an alert from not past to past posts one notification,
+e.g. "USDTRYZ2026 annual yield above 35.00%" with "35.44% in the 14:20 futuresyield data.", or "USD/TRY
+spot above 51.5000"; values are the published ones with the device's separators. An alert's first
+check, saving or replacing an alert, a move back to not past, or a file not newer than the last one
+checked never notifies. Each notification's id is the alert and the time it was first seen past, so the
+same crossing posted again replaces it rather than adding a second. Notifications show as banners in
+the foreground too; Vade posts nothing while it isn't running (no background fetch), and tapping one
+just opens the app. They go through `modules/vade-native` (`UNUserNotificationCenter`), not
+`expo-notifications`; the web build uses the browser's `Notification` API so the end-to-end tests can
+drive the switch.
 
 **Funds** lists every TEFAS fund in fund-returns' live `funds.json`
 (`https://omertekin2002.github.io/fund-returns/data/funds.json`, about 1.7 MB, updated on weekdays
@@ -248,7 +267,8 @@ also polite live regions (`aria-live="polite"` on the web build).
   or `market.json`; `useContractHistory.tsx`: each market's history archive, held once in
   `ContractHistoryProvider` so every contract of a market shares one download, loaded only when one of
   its contracts first opens; `useAlerts.tsx`: the contract and spot alerts, held once in `AlertsProvider`, which
-  checks every snapshot `MarketProvider` delivers and saves the state only when it changes; `useFeed`: the cache-then-refresh wiring both share; `useChartTouch`: the tap, scrub
+  checks every snapshot `MarketProvider` delivers, saves the state only when it changes and posts the
+  notifications for alerts that just went past (with the "Notify me" switch in `useAlertNotify.ts`); `useFeed`: the cache-then-refresh wiring both share; `useChartTouch`: the tap, scrub
   and scroll handling every chart's touch read-out shares (the board's curves, a fund's price chart and
   a contract's history chart), and the adjustable VoiceOver props
   (`chartAdjustableProps`) that step through the same selection; `useTextScale`: the device's text size and
@@ -264,7 +284,8 @@ also polite live regions (`aria-live="polite"` on the web build).
   `vade.contracts.pins.v1`, `{ market, symbol }` pairs, each once, oldest pin first; a corrupt or
   unreadable entry reads as no pins and a refused write keeps the pin for the session), the contract
   and spot alerts (`alerts.ts`, key `vade.alerts.v1`, one per market + symbol and one spot alert per
-  market, each with its direction, threshold and last seen state; edits before hydration are replayed and writes are serialized), and
+  market, each with its direction, threshold and last seen state; edits before hydration are replayed and writes are serialized), the
+  alerts' "Notify me" switch (`alert-notify.ts`, key `vade.alerts.notify.v1`, off unless saved on), and
   futuresyield's end-of-day history archive: the reader (`history.ts`, file schema version 1, each
   archived day read with `schema.ts`'s market reader; another file version is an
   `UnsupportedHistorySchemaError`, a malformed top level or another market's file an
@@ -307,7 +328,8 @@ also polite live regions (`aria-live="polite"` on the web build).
   fund detail screen's in `fund-detail.ts`, the wait before a screen reader announcement (one per
   settled change) in `announcer.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
   section's rows in `contract-pins.ts`, the contract and spot alerts' threshold parsing, strict check of each
-  snapshot, status lines, board rows and spot alert button in `alerts.ts`, the live-feed contract check in `feed-contract.ts`, and how
+  snapshot, status lines, board rows and spot alert button in `alerts.ts`, which alerts a snapshot just
+  moved past and their notifications' text and ids in `alert-notifications.ts`, the live-feed contract check in `feed-contract.ts`, and how
   layouts follow the text size (`fontScale` to stacked rows, chart label size and padding, read-out
   line height, whole-word caps) in `text-scale.ts`).
 - `scripts/check-feeds.ts`: `npm run check:feeds`, the live-feed check the Feeds workflow runs.

@@ -19,6 +19,7 @@ import type {
   VadeFundsListViewComponent,
   VadeFundsListViewProps,
   VadeNativeModule,
+  VadeNotifications,
   VadeSymbolViewComponent,
   VadeSymbolViewProps,
 } from './VadeNative.types.ts';
@@ -58,11 +59,13 @@ export type {
   NativeMarketSnapshot,
   NativeMarketSpot,
   NativeUmbrellaSummary,
+  NotificationPermissionStatus,
   VadeChartViewComponent,
   VadeChartViewProps,
   VadeFundsListViewComponent,
   VadeFundsListViewProps,
   VadeNativeModule,
+  VadeNotifications,
   VadeSymbolViewComponent,
   VadeSymbolViewProps,
 } from './VadeNative.types.ts';
@@ -210,4 +213,36 @@ export const nativeKeyValueStorage: NativeKeyValueStorage | null =
         getItem: async (key) => VadeNative.getStringSync(key),
         setItem: async (key, value) => VadeNative.setStringSync(key, value),
         removeItem: async (key) => VadeNative.removeSync(key),
+      };
+
+/**
+ * Local notifications through the native module (`UNUserNotificationCenter`), or `null` where the
+ * native module isn't there. Each call never rejects: a native error reads as not allowed, or not
+ * posted.
+ */
+export const vadeNotifications: VadeNotifications | null =
+  VadeNative === null
+    ? null
+    : {
+        getPermission: async () => {
+          try {
+            return await VadeNative.getNotificationPermission();
+          } catch {
+            return 'denied';
+          }
+        },
+        requestPermission: async () => {
+          try {
+            return await VadeNative.requestNotificationPermission();
+          } catch {
+            return 'denied';
+          }
+        },
+        post: async (id, title, body) => {
+          try {
+            return await VadeNative.postNotification(id, title, body);
+          } catch {
+            return false;
+          }
+        },
       };

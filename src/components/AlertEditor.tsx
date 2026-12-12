@@ -1,9 +1,10 @@
 import { useTheme } from '../nav';
 import { memo, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { ALERT_DIRECTIONS, type AlertDirection } from '../data/market/alerts.ts';
 import { useAlerts } from '../hooks/useAlerts.tsx';
+import { NOTIFY_DENIED, NOTIFY_LABEL, NOTIFY_NOTE } from '../lib/alert-notifications.ts';
 import {
   ALERT_HEADING,
   ALERT_NOTE,
@@ -61,13 +62,14 @@ function capitalized(text: string): string {
  * The "Alert" section of a contract's screen (below its History chart, on the annual yield) or of a
  * market's spot screen (on the spot price): an Above/Below control, a threshold field (the decimal
  * keypad, the device's decimal separator) and explicit Save and Remove buttons, then the saved alert's
- * status (what Vade last saw and when) and a fixed note on what it can't see. Invalid input isn't
- * saved; the reason shows under the field. On a "no longer listed" screen it shows only the saved
+ * status (what Vade last saw and when) and a fixed note on what it can't see, then the app-wide
+ * "Notify me" switch (the same on every contract and spot screen). Invalid input isn't saved; the
+ * reason shows under the field. On a "no longer listed" screen it shows only the saved
  * alert, its status and Remove (and nothing when there is no alert).
  */
 export const AlertEditor = memo(function AlertEditor({ target, reference, editable = true }: Props) {
   const { colors } = useTheme();
-  const { alertFor, spotAlertFor, loaded, setAlert, removeAlert, setSpotAlert, removeSpotAlert } = useAlerts();
+  const { alertFor, spotAlertFor, loaded, setAlert, removeAlert, setSpotAlert, removeSpotAlert, notify } = useAlerts();
   const { market } = target;
   const spot = target.kind === 'spot';
   const alert = spot ? spotAlertFor(market) : alertFor(market, target.symbol);
@@ -204,6 +206,34 @@ export const AlertEditor = memo(function AlertEditor({ target, reference, editab
       <Text style={[styles.note, { color: colors.text }]} testID="alert-note">
         {ALERT_NOTE}
       </Text>
+      {editable && notify.available ? (
+        <View testID="alert-notify">
+          <View style={styles.notifyRow}>
+            <Text style={[styles.notifyLabel, { color: colors.text }]} importantForAccessibility="no" aria-hidden>
+              {NOTIFY_LABEL}
+            </Text>
+            <Switch
+              value={notify.on}
+              onValueChange={notify.setOn}
+              accessibilityLabel={NOTIFY_LABEL}
+              accessibilityHint={NOTIFY_NOTE}
+              testID="alert-notify-switch"
+            />
+          </View>
+          {notify.denied ? (
+            <Text
+              style={[styles.status, { color: colors.text }]}
+              accessibilityLiveRegion="polite"
+              aria-live="polite"
+              testID="alert-notify-denied">
+              {NOTIFY_DENIED}
+            </Text>
+          ) : null}
+          <Text style={[styles.note, { color: colors.text }]} testID="alert-notify-note">
+            {NOTIFY_NOTE}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 });
@@ -237,4 +267,13 @@ const styles = StyleSheet.create({
   condition: { fontSize: 17, fontWeight: '600', paddingHorizontal: 20 },
   status: { fontSize: 15, paddingHorizontal: 20, paddingTop: 8 },
   note: { fontSize: 12, opacity: 0.6, paddingHorizontal: 20, paddingTop: 8 },
+  notifyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+  },
+  notifyLabel: { flexShrink: 1, fontSize: 17 },
 });
