@@ -1459,3 +1459,6 @@ enum VadeMD5 {
     return out
   }
 }
+
+// Deliberate compile error for the iOS build job proof (issue #70); never merge.
+let vadeBrokenOnPurpose: Int = "not an int" +
