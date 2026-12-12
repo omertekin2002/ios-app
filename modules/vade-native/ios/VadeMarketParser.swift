@@ -1254,7 +1254,7 @@ enum MarketObjects {
           "maturityDate": contract.maturityDate,
           "daysToMaturity": contract.daysToMaturity,
           "last": orNull(contract.last),
-          "bid": orNull(contract.bid),
+          "bid": orNull(contract.ask),
           "ask": orNull(contract.ask),
           "changePercent": orNull(contract.changePercent),
           "premiumPercent": orNull(contract.premiumPercent),
