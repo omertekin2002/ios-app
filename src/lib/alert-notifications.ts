@@ -20,6 +20,7 @@ import {
   marketOf,
   spotName,
 } from './alerts.ts';
+import { alertPathOf } from './alert-path.ts';
 import { numberSeparators, type NumberSeparators } from './separators.ts';
 
 /** One notification to post. */
@@ -33,6 +34,11 @@ export type AlertNotification = {
   title: string;
   /** e.g. "35.44% in the 14:20 futuresyield data." */
   body: string;
+  /**
+   * The alert's own screen, which tapping the notification opens: e.g. `/contract/USDTRY/USDTRYZ2026`
+   * or `/spot/USDTRY` (see `alert-path.ts`).
+   */
+  path: string;
 };
 
 /** The fixed note under the "Notify me" switch. */
@@ -78,7 +84,12 @@ export function alertNotificationOf(
     value = formatAlertValue(state.lastValue, alert.threshold, separators);
   }
   const at = formatAlertTime(state.sinceAt, snapshot.generatedAt);
-  return { id: `vade.alert:${targetOf(alert)}:${state.sinceAt}`, title, body: `${value} in the ${at} futuresyield data.` };
+  return {
+    id: `vade.alert:${targetOf(alert)}:${state.sinceAt}`,
+    title,
+    body: `${value} in the ${at} futuresyield data.`,
+    path: alertPathOf(alert),
+  };
 }
 
 /**

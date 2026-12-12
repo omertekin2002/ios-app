@@ -132,7 +132,7 @@ export function useAlertNotify(): UseAlertNotify {
         if (mounted.current) setPermission(status);
         if (status !== 'granted' || chosenRef.current !== true) return;
         for (const notification of notifications) {
-          await api.post(notification.id, notification.title, notification.body);
+          await api.post(notification.id, notification.title, notification.body, notification.path);
         }
       })().catch(() => undefined);
     },

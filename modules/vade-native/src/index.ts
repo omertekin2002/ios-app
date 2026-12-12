@@ -218,7 +218,8 @@ export const nativeKeyValueStorage: NativeKeyValueStorage | null =
 /**
  * Local notifications through the native module (`UNUserNotificationCenter`), or `null` where the
  * native module isn't there. Each call never rejects: a native error reads as not allowed, or not
- * posted.
+ * posted. A tapped notification's path waits in the engine until `onTap` takes it, and the engine's
+ * `onNotificationTap` event says when one is waiting, so a tap is neither lost nor opened twice.
  */
 export const vadeNotifications: VadeNotifications | null =
   VadeNative === null
@@ -238,11 +239,37 @@ export const vadeNotifications: VadeNotifications | null =
             return 'denied';
           }
         },
-        post: async (id, title, body) => {
+        post: async (id, title, body, path) => {
           try {
-            return await VadeNative.postNotification(id, title, body);
+            return await VadeNative.postNotification(id, title, body, path);
           } catch {
             return false;
           }
+        },
+        onTap: (listener) => {
+          let active = true;
+          // Takes the waiting tap, if any: the engine hands each one out once.
+          const take = () => {
+            if (!active) return;
+            let path: string | null = null;
+            try {
+              path = VadeNative.consumeNotificationPathSync?.() ?? null;
+            } catch {
+              path = null;
+            }
+            if (path !== null && path !== '') listener(path);
+          };
+          let subscription: { remove(): void } | null = null;
+          try {
+            subscription = VadeNative.addListener?.('onNotificationTap', take) ?? null;
+          } catch {
+            subscription = null;
+          }
+          // A tap that came in after the launch link was read but before this subscription.
+          take();
+          return () => {
+            active = false;
+            subscription?.remove();
+          };
         },
       };

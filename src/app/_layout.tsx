@@ -1,7 +1,10 @@
 import { getLocales } from 'expo-localization';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from '../nav';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from '../nav';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
+
+import { vadeNotifications } from '../../modules/vade-native/src/index';
 
 import { AlertsProvider } from '../hooks/useAlerts.tsx';
 import { ContractHistoryProvider } from '../hooks/useContractHistory.tsx';
@@ -9,6 +12,7 @@ import { FundsProvider } from '../hooks/useFunds.tsx';
 import { MarketProvider } from '../hooks/useMarket.tsx';
 import { ContractPinsProvider, PinsProvider } from '../hooks/usePins.tsx';
 import { TextScaleProvider } from '../hooks/useTextScale.ts';
+import { isAlertPath } from '../lib/alert-path.ts';
 import { separatorsFromLocales, setNumberSeparators } from '../lib/separators.ts';
 
 // Every number on screen uses the device's decimal and grouping separators (on iOS, the region
@@ -54,6 +58,23 @@ const FUND_OPTIONS = {
   fullScreenGestureEnabled: false,
 } as const;
 
+/**
+ * Opens the alert's screen when one of its notifications is clicked (the browser's `Notification`
+ * here; on iOS, `src/nav/index.native.tsx` does this). A path that isn't an alert's screen does
+ * nothing beyond the window coming forward.
+ */
+function NotificationTaps() {
+  const router = useRouter();
+  useEffect(
+    () =>
+      vadeNotifications?.onTap((path) => {
+        if (isAlertPath(path)) router.push(path as Parameters<typeof router.push>[0]);
+      }),
+    [router],
+  );
+  return null;
+}
+
 export default function RootLayout() {
   const scheme = useColorScheme();
   return (
@@ -72,6 +93,7 @@ export default function RootLayout() {
                 <AlertsProvider>
                   {/* Each market's history archive, loaded when one of its contracts first opens (never by the board). */}
                   <ContractHistoryProvider>
+                    <NotificationTaps />
                     <Stack>
                       <Stack.Screen name="(tabs)" options={TABS_OPTIONS} />
                       <Stack.Screen name="contract/[market]/[symbol]" options={CONTRACT_OPTIONS} />
