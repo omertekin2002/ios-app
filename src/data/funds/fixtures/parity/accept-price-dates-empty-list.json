@@ -1,0 +1,10 @@
+{
+  "fetchedAt": "2026-12-03T07:15:32Z",
+  "priceDates": [],
+  "funds": [
+    {"code": "Q01", "name": "Three prices", "prices": [1, 2, 3]},
+    {"code": "Q02", "name": "Two prices", "prices": [1, 2]},
+    {"code": "Q03", "name": "No prices"},
+    {"code": "Q04", "name": "Empty prices", "prices": []}
+  ]
+}

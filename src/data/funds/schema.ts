@@ -139,6 +139,16 @@ export function priceHistoryOf(prices: unknown, priceDates: readonly unknown[] |
   return seriesOf(prices, priceDates === null ? null : datesOf(priceDates));
 }
 
+/**
+ * The dates a parsed `funds.json`'s price series are dated by: its `priceDates` when that is a list
+ * of non-empty strings, else `null` (and then no fund has a series). What the iOS funds archive keeps
+ * as its `priceDates`, so the native parity check compares the two.
+ */
+export function seriesDatesOf(json: unknown): readonly string[] | null {
+  if (!isObject(json) || !Array.isArray(json.priceDates)) return null;
+  return datesOf(json.priceDates);
+}
+
 /** `priceDates` as strings, or `null` when any entry is not a non-empty string. */
 function datesOf(priceDates: readonly unknown[]): readonly string[] | null {
   for (const date of priceDates) if (nonEmptyString(date) === null) return null;
