@@ -14,6 +14,14 @@
  * first frame; elsewhere they are read from AsyncStorage after mounting, and edits made before the
  * read finishes are replayed on top of them. Writes run one at a time, each saving the latest alerts,
  * so the latest edit or removal wins.
+ *
+ * It also holds the app-wide "Notify me" switch (`useAlertNotify.ts`): after each delivered snapshot is
+ * checked, every alert it moved from not past to past (`lib/alert-notifications.ts`) gets one local
+ * notification, when the switch is on and the system allows it. Saving or replacing an alert never
+ * notifies, and posting never blocks or fails the check or the save. If the save fails after a
+ * notification was posted, a later session can see the same crossing again; the notification's id
+ * (the alert and the time it was first seen past) is the same, so it replaces the earlier one rather
+ * than adding a second.
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -37,7 +45,9 @@ import {
 } from '../data/market/alerts.ts';
 import type { MarketSnapshot } from '../data/market/schema.ts';
 import { getSyncString, isSyncStoreAvailable, syncAsyncStorageAdapter } from '../data/sync-store';
+import { newlyPastAlerts } from '../lib/alert-notifications.ts';
 import { evaluateAlerts } from '../lib/alerts.ts';
+import { useAlertNotify, type AlertNotify, type UseAlertNotify } from './useAlertNotify.ts';
 import { useMarket } from './useMarket.tsx';
 
 type Edit = (alerts: readonly Alert[]) => readonly Alert[];
@@ -59,9 +69,11 @@ export type UseAlerts = {
   setSpotAlert: (setting: SpotAlertSetting) => void;
   /** Removes the spot alert on `market`, if any. */
   removeSpotAlert: (market: string) => void;
+  /** The app-wide "Notify me" switch. */
+  notify: AlertNotify;
 };
 
-function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
+function useStoredAlerts(snapshot: MarketSnapshot | null, notifier: UseAlertNotify): UseAlerts {
   // Read while rendering where the store allows it; `null` when it must be read after mounting.
   const [initial] = useState<readonly Alert[] | null>(() =>
     isSyncStoreAvailable() ? parseAlertsEntry(getSyncString(ALERTS_KEY)) : null,
@@ -77,6 +89,9 @@ function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
   latest.current = snapshot;
   // One write at a time; each saves the alerts as they are when it runs, so the last one is the latest.
   const writes = useRef<Promise<unknown>>(Promise.resolve());
+  // The latest poster, so the snapshot effects don't re-run when the switch changes.
+  const postRef = useRef(notifier.post);
+  postRef.current = notifier.post;
 
   const show = useCallback((next: readonly Alert[]) => {
     current.current = next;
@@ -105,6 +120,8 @@ function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
       show(next);
       setLoaded(true);
       if (early.length > 0 || next !== edited) save();
+      const snap = latest.current;
+      if (snap !== null) postRef.current(newlyPastAlerts(edited, next, snap));
     });
     return () => {
       mounted = false;
@@ -114,10 +131,13 @@ function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
   // Every snapshot the market provider delivers is checked once the saved alerts are in.
   useEffect(() => {
     if (snapshot === null || pending.current !== null) return;
-    const next = evaluateAlerts(current.current, snapshot);
-    if (next === current.current) return;
+    const before = current.current;
+    const next = evaluateAlerts(before, snapshot);
+    if (next === before) return;
     show(next);
     save();
+    // After the state is shown and its save queued; posting runs in the background.
+    postRef.current(newlyPastAlerts(before, next, snapshot));
   }, [snapshot, save, show]);
 
   const edit = useCallback(
@@ -150,6 +170,9 @@ function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
     [alerts],
   );
 
+  const { available, on, denied, setOn } = notifier;
+  const notify = useMemo<AlertNotify>(() => ({ available, on, denied, setOn }), [available, on, denied, setOn]);
+
   return useMemo(
     () => ({
       alerts,
@@ -160,8 +183,9 @@ function useStoredAlerts(snapshot: MarketSnapshot | null): UseAlerts {
       spotAlertFor,
       setSpotAlert: setSpot,
       removeSpotAlert: removeSpot,
+      notify,
     }),
-    [alerts, loaded, alertFor, setAlert, removeAlert, spotAlertFor, setSpot, removeSpot],
+    [alerts, loaded, alertFor, setAlert, removeAlert, spotAlertFor, setSpot, removeSpot, notify],
   );
 }
 
@@ -171,7 +195,8 @@ const AlertsContext = createContext<UseAlerts | null>(null);
 export function AlertsProvider({ children }: { children: ReactNode }) {
   const { view } = useMarket();
   const snapshot = view.kind === 'board' ? view.snapshot : null;
-  const value = useStoredAlerts(snapshot);
+  const notifier = useAlertNotify();
+  const value = useStoredAlerts(snapshot, notifier);
   return <AlertsContext.Provider value={value}>{children}</AlertsContext.Provider>;
 }
 

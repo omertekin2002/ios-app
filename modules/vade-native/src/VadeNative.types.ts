@@ -348,7 +348,38 @@ export interface VadeNativeModule {
     currentFetchedAt: string | null,
     timeoutMs: number,
   ): Promise<NativeFundsIndexResult>;
+
+  /** Whether iOS lets Vade post notifications. Never prompts. Never rejects. */
+  getNotificationPermission(): Promise<NotificationPermissionStatus>;
+  /**
+   * Asks iOS for permission to post notifications (the system prompt, only the first time; after
+   * that it resolves the current answer without prompting). Never rejects.
+   */
+  requestNotificationPermission(): Promise<NotificationPermissionStatus>;
+  /**
+   * Posts a local notification at once (no trigger). A notification with the same `id` replaces the
+   * earlier one. Resolves whether iOS accepted it; never rejects.
+   */
+  postNotification(id: string, title: string, body: string): Promise<boolean>;
 }
+
+// MARK: - Notifications
+
+/** Whether the system lets Vade post notifications: `undetermined` until the user has been asked. */
+export type NotificationPermissionStatus = 'granted' | 'denied' | 'undetermined';
+
+/**
+ * Local notifications, the same on iOS (the native module) and on the web build (the browser's
+ * `Notification` API, used by the end-to-end tests). `null` where neither is there.
+ */
+export type VadeNotifications = {
+  /** Whether notifications are allowed. Never prompts. Never rejects. */
+  getPermission(): Promise<NotificationPermissionStatus>;
+  /** Asks for permission (a system prompt only if not asked before). Never rejects. */
+  requestPermission(): Promise<NotificationPermissionStatus>;
+  /** Posts a notification now; the same `id` replaces an earlier one. Resolves whether it was posted. Never rejects. */
+  post(id: string, title: string, body: string): Promise<boolean>;
+};
 
 /** The part of AsyncStorage the app's caches use, served by the native store. */
 export type NativeKeyValueStorage = {
