@@ -92,9 +92,16 @@ export function useAlertNotify(): UseAlertNotify {
     return () => subscription?.remove();
   }, [api]);
 
+  // Bumped by every toggle, so only the latest one applies: turning the switch off while the
+  // permission request is still open isn't undone when that request comes back granted.
+  const toggles = useRef(0);
+
   const setOn = useCallback(
     (on: boolean) => {
+      toggles.current += 1;
+      const toggle = toggles.current;
       if (!on || api === null) {
+        setAsking(false);
         setChosen(false);
         void saveAlertNotify(syncAsyncStorageAdapter, false);
         return;
@@ -104,8 +111,10 @@ export function useAlertNotify(): UseAlertNotify {
         let status = await api.getPermission();
         if (status === 'undetermined') status = await api.requestPermission();
         if (!mounted.current) return;
-        const granted = status === 'granted';
+        // What the system answered stands either way; the choice only if no later toggle replaced it.
         setPermission(status);
+        if (toggle !== toggles.current) return;
+        const granted = status === 'granted';
         setAsking(false);
         setChosen(granted);
         void saveAlertNotify(syncAsyncStorageAdapter, granted);

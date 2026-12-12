@@ -56,7 +56,12 @@ type Posted = { title: string; body: string | undefined; tag: string | undefined
 type Recorded = { requests: number; posted: Posted[] };
 
 /** What the stubbed `Notification` starts as, and what `requestPermission` answers. */
-type Stub = { permission: 'default' | 'granted' | 'denied'; answer: 'granted' | 'denied' };
+type Stub = {
+  permission: 'default' | 'granted' | 'denied';
+  answer: 'granted' | 'denied';
+  /** Keep the prompt open until the test calls `window.__notifications.release()`. */
+  held?: boolean;
+};
 
 async function stubNotifications(page: Page, stub: Stub) {
   await page.addInitScript((initial: Stub) => {
@@ -66,6 +71,7 @@ async function stubNotifications(page: Page, stub: Stub) {
       requests: 0,
       posted: [] as Posted[],
       permission: window.sessionStorage.getItem(KEY) ?? (initial.permission as string),
+      release: () => undefined as void,
     };
     (window as unknown as { __notifications: typeof record }).__notifications = record;
     class StubNotification {
@@ -74,6 +80,7 @@ async function stubNotifications(page: Page, stub: Stub) {
       }
       static async requestPermission() {
         record.requests += 1;
+        if (initial.held === true) await new Promise<void>((resolve) => (record.release = resolve));
         // A browser (and iOS) asks only once; afterwards it answers with the earlier choice.
         if (record.permission === 'default') {
           record.permission = initial.answer;
@@ -241,6 +248,25 @@ test('with the switch on but permission not granted, a crossing posts nothing an
   // The switch shows off until the user turns it on (and allows it).
   await page.goto('/contract/USDTRY/USDTRYF2027');
   await expect(notifySwitch(page)).not.toBeChecked();
+});
+
+test('turning the switch off while the permission prompt is open keeps it off once the prompt is answered', async ({ page }) => {
+  await stubNotifications(page, { permission: 'default', answer: 'granted', held: true });
+  await page.goto('/contract/USDTRY/USDTRYZ2026');
+  await notifySwitch(page).click();
+  await expect(notifySwitch(page)).toBeChecked();
+  await expect.poll(async () => (await recorded(page)).requests).toBe(1);
+  await notifySwitch(page).click();
+  await expect(notifySwitch(page)).not.toBeChecked();
+  // The user allows notifications in the still-open prompt: the later "off" stands.
+  await page.evaluate(() => (window as unknown as { __notifications: { release(): void } }).__notifications.release());
+  await page.waitForTimeout(300);
+  await expect(notifySwitch(page)).not.toBeChecked();
+  expect(await storedNotify(page)).toBe('{"notify":false}');
+  // Turning it on now doesn't ask again: the system already allowed it.
+  await notifySwitch(page).click();
+  await expect(notifySwitch(page)).toBeChecked();
+  expect((await recorded(page)).requests).toBe(1);
 });
 
 test('a denied permission leaves the switch off and points to Settings', async ({ page }) => {
