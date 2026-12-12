@@ -31,7 +31,7 @@ permissions:
 jobs:
   build:
     # Pinned image and Xcode, so the compiler only changes when this file does. Xcode 26.6 ships
-    # Swift 6.2, which modules/vade-native/ios/VadeNative.podspec was written for.
+    # Swift 6.3; VadeNative.podspec builds in Swift 5 language mode under any Xcode 26 compiler.
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -88,15 +88,17 @@ jobs:
             build 2>&1 | tee build/xcodebuild.log | xcbeautify --renderer github-actions
       - name: Check every VadeNative Swift file was compiled
         run: |
+          # Xcode's SwiftCompile lines for the VadeNative target, which name each source file's path.
+          grep -E "^SwiftCompile .*\(in target 'VadeNative' from project 'Pods'\)" build/xcodebuild.log > build/vadenative-compile.log || true
+          echo "SwiftCompile steps in target VadeNative: $(wc -l < build/vadenative-compile.log)"
           missing=0
           for file in modules/vade-native/ios/*.swift; do
             name=$(basename "$file")
-            if ! grep -qE "/modules/vade-native/ios/$name( |$)" build/xcodebuild.log; then
-              echo "::error file=$file::$name doesn't appear in the build log"
+            if ! grep -qE "/modules/vade-native/ios/$name( |$)" build/vadenative-compile.log; then
+              echo "::error file=$file::$name wasn't compiled in target VadeNative"
               missing=1
             fi
           done
-          echo "Build steps in target VadeNative: $(grep -c "(in target 'VadeNative' from project 'Pods')" build/xcodebuild.log)"
           exit $missing
       - name: Keep the end of the build log
         if: failure()
