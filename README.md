@@ -342,8 +342,11 @@ also polite live regions (`aria-live="polite"` on the web build).
 - `scripts/check-feeds.ts`: `npm run check:feeds`, the live-feed check the Feeds workflow runs.
 - `scripts/check-native-parity.ts`: `npm run check:parity`, the check that the Swift market parser and
   `parseMarketSnapshot` agree on `fixtures/market.v4.json` and the edge cases in
-  `src/data/market/fixtures/parity/` (comparison in `src/data/market/parity.ts`, Swift harness in
-  `modules/vade-native/parity/`). It needs Swift: the Native parity workflow runs it on macOS.
+  `src/data/market/fixtures/parity/` (comparison in `src/data/market/parity.ts`), and that the Swift
+  funds archive and `parseFundsSnapshot` with `sortFundsBy` agree on `fixtures/funds.trimmed.json`
+  and the edge cases in `src/data/funds/fixtures/parity/` (comparison in `src/data/funds/parity.ts`).
+  The Swift harness is in `modules/vade-native/parity/`. It needs Swift: the Native parity workflow
+  runs it on macOS.
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
   with `market.json`, `funds.json` and the history archive answered from the committed fixtures, the browser clock fixed and other network
   requests blocked (`fixture.ts`); `serve.ts` serves `dist/` on 127.0.0.1 for it. The browser locale
@@ -422,10 +425,14 @@ lines of the build log when it fails. It doesn't run the app: a Limrun build is 
 seen running on a simulator.
 
 The Native parity workflow (`.github/workflows/parity.yml`) runs `npm run check:parity` on the same
-runner image and Xcode: it compiles `modules/vade-native/parity/main.swift` with
-`modules/vade-native/ios/VadeMarketParser.swift` (no copy) and checks that the Swift parser and
-`parseMarketSnapshot` return the same snapshot for each fixture, or that Swift declines (hands the
-file to JavaScript) where the TypeScript reader rejects it, and that Swift reads or declines each
-fixture as `src/data/market/fixtures/parity/cases.json` records. It runs on pull requests that touch
-`modules/`, `src/data/market/`, the script, `package.json` or the workflow, on pushes to `main` and
+runner image and Xcode: it compiles the harness in `modules/vade-native/parity/` with
+`modules/vade-native/ios/VadeMarketParser.swift` and `VadeFundsArchive.swift` (no copies). For the
+market feed it checks that the Swift parser and `parseMarketSnapshot` return the same snapshot for
+each fixture; for the funds feed, that the archive `VadeFundsBuilder` writes reads back (through
+`VadeFundsArchive`'s accessors) the same funds, fields, price series and lookups as
+`parseFundsSnapshot`, and the same seven horizon orders as `sortFundsBy` plus the order by code.
+On both, Swift must decline (hand the file to JavaScript) or call invalid a file the TypeScript
+reader rejects, and read, decline or call invalid each fixture as its folder's `cases.json` records.
+It runs on pull requests that touch `modules/`, `src/data/market/`, `src/data/funds/`,
+`src/lib/funds.ts`, the script, `package.json` or the workflow, on pushes to `main` and
 `agent/improvements`, and on manual dispatch. See AGENTS.md for what a failure means.

@@ -1,21 +1,9 @@
-// The Swift side of the market parser parity check (`scripts/check-native-parity.ts`).
-//
-// Built together with `../ios/VadeMarketParser.swift`, the app's own source and never a copy:
-//
-//   swiftc -swift-version 5 -O ../ios/VadeMarketParser.swift main.swift -o vade-market-parity
-//
-// For each file named on the command line it prints one line: the snapshot `VadeMarketParser.parse`
-// reads from the file's bytes, mapped by `MarketObjects.snapshotDictionary` (the fields JavaScript
-// receives) and written as JSON with sorted keys, or `DECLINED` when the parser hands the file to
-// JavaScript. Numbers are written as Swift's shortest round-trip form, which the Node side parses
-// back to the same `Double` before comparing. A file it can't read prints `ERROR <reason>`.
-//
-// This folder is outside `ios/`, so neither CocoaPods (`VadeNative.podspec`) nor the app build sees it.
+// JSON text for the parity harness's output (`main.swift`).
 
 import Foundation
 
-/// JSON text for the values `snapshotDictionary` builds: strings, `Double`s, `NSNull`, arrays and
-/// string-keyed dictionaries. Anything else is a bug in the mapping and stops the program.
+/// JSON text for the values the harness builds: strings, `Double`s, `NSNull`, arrays and
+/// string-keyed dictionaries. Anything else is a bug in the harness and stops the program.
 func writeJSON(_ value: Any, to out: inout String) {
   switch value {
   case is NSNull:
@@ -23,7 +11,7 @@ func writeJSON(_ value: Any, to out: inout String) {
   case let string as String:
     writeString(string, to: &out)
   case let number as Double:
-    precondition(number.isFinite, "a non-finite number in the snapshot")
+    precondition(number.isFinite, "a non-finite number in the output")
     out += number.description
   case let array as [Any]:
     out += "["
@@ -48,7 +36,7 @@ func writeJSON(_ value: Any, to out: inout String) {
     }
     out += "}"
   default:
-    fatalError("unexpected value in the snapshot: \(type(of: value))")
+    fatalError("unexpected value in the output: \(type(of: value))")
   }
 }
 
@@ -78,21 +66,7 @@ func writeString(_ string: String, to out: inout String) {
   out += "\""
 }
 
-let paths = CommandLine.arguments.dropFirst()
-if paths.isEmpty {
-  FileHandle.standardError.write(Data("usage: vade-market-parity <market.json>...\n".utf8))
-  exit(2)
-}
-for path in paths {
-  guard let data = FileManager.default.contents(atPath: path) else {
-    print("ERROR cannot read \(path)")
-    continue
-  }
-  guard let snapshot = VadeMarketParser.parse(data) else {
-    print("DECLINED")
-    continue
-  }
-  var line = ""
-  writeJSON(MarketObjects.snapshotDictionary(snapshot), to: &line)
-  print(line)
+/// `value` as a JSON value, or `NSNull` when it is `nil`.
+func orNull<Value>(_ value: Value?) -> Any {
+  return value.map { $0 as Any } ?? NSNull()
 }

@@ -1,0 +1,6 @@
+{
+  "fetchedAt": "2026-12-03T07:15:32Z",
+  "funds": [
+    {"code": "M01", "name": "Prices without dates", "prices": [1, 2, 3]}
+  ]
+}

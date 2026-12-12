@@ -1,0 +1,13 @@
+{
+  "fetchedAt": "2026-12-03T07:15:32Z",
+  "funds": [
+    {"code": "TRK", "name": "ATA PORTFÖY PARA PİYASASI (TL) FONU", "umbrella": "Kıymetli Madenler Şemsiye Fonu"},
+    {"code": "ESC", "name": "\u0130\u015e \u00c7\u011e\u00d6\u015e\u00dc \u0131\u015f\u0131k", "umbrella": "Para Piyasas\u0131 \u015eemsiye Fonu"},
+    {"code": "Q\"T", "name": "Quote \" backslash \\ slash \/ controls \b\f\n\r\t \u0001 \u001f", "umbrella": "Line\u2028and\u2029paragraph"},
+    {"code": "EMJ", "name": "Escaped pair \ud83d\udcc8 and raw 📉", "umbrella": "Kıymetli Madenler Şemsiye Fonu"},
+    {"code": "NFD", "name": "Decomposed I\u0307 and precomposed \u0130", "umbrella": "Kiymetli Madenler \u015eemsiye Fonu"},
+    {"code": "UMB", "name": "Umbrella empty", "umbrella": ""},
+    {"code": "UMN", "name": "Umbrella a number", "umbrella": 3},
+    {"code": "UMX", "name": "Umbrella null", "umbrella": null}
+  ]
+}

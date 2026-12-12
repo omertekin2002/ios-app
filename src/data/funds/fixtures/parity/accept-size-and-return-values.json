@@ -1,0 +1,15 @@
+{
+  "fetchedAt": "2026-12-03T07:15:32Z",
+  "funds": [
+    {"code": "S01", "name": "Numbers", "size": 1097694261.28, "returns": {"1m": -4.0736, "3m": 0, "6m": -0, "ytd": 5e-324, "1y": 1.7976931348623157e308, "3y": 0.30000000000000004, "5y": 1e21}},
+    {"code": "S02", "name": "Strings", "size": "1000", "returns": {"1m": "1.5", "3m": "", "6m": "NaN", "ytd": "0", "1y": "-2", "3y": "x", "5y": "1e3"}},
+    {"code": "S03", "name": "Nulls", "size": null, "returns": {"1m": null, "3m": null, "6m": null, "ytd": null, "1y": null, "3y": null, "5y": null}},
+    {"code": "S04", "name": "Missing"},
+    {"code": "S05", "name": "Overflow", "size": 1e400, "returns": {"1m": 1e400, "3m": -1e400, "6m": 2.5}},
+    {"code": "S06", "name": "Unknown and escaped keys", "size": -0, "returns": {"2y": 9, "1Y": 8, "\u0079td": 7.25, "1\u006d": -1, "10y": 3}},
+    {"code": "S07", "name": "Returns as a list", "returns": [1, 2, 3, 4, 5, 6, 7]},
+    {"code": "S08", "name": "Returns as a string", "returns": "1m"},
+    {"code": "S09", "name": "Returns null", "returns": null, "size": true},
+    {"code": "S10", "name": "Nested values", "size": [1], "returns": {"1m": [1], "3m": {"v": 1}, "6m": true, "1y": false}}
+  ]
+}

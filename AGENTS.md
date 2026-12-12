@@ -16,31 +16,49 @@ On a failure, read the job's annotations, or the `ios-build-log` artifact (the l
 `xcodebuild` output). The job only compiles: to see a change running on iOS, use Limrun as below.
 A new Xcode means changing `DEVELOPER_DIR` in the workflow, and a new runner image `runs-on`.
 
-## The Swift and TypeScript market readers must agree
+## The Swift and TypeScript readers must agree
 
 On iOS, `market.json` is first read by the Swift parser in
 `modules/vade-native/ios/VadeMarketParser.swift`; the app's TypeScript reader (`parseMarketSnapshot`
-in `src/data/market/schema.ts`) only sees files the Swift parser declines. Everything on Linux runs
-the TypeScript reader, so `npm run check:parity` (`scripts/check-native-parity.ts`, run by
-`.github/workflows/parity.yml` on macOS) compares the two:
+in `src/data/market/schema.ts`) only sees files the Swift parser declines. `funds.json` is never read
+by `parseFundsSnapshot` on iOS unless Swift declines it: `VadeFundsBuilder.build`
+(`modules/vade-native/ios/VadeFundsArchive.swift`) reads it and writes `funds_native.bin`, which the
+Funds list and the fund screen read directly. Everything on Linux runs the TypeScript readers, so
+`npm run check:parity` (`scripts/check-native-parity.ts`, run by `.github/workflows/parity.yml` on
+macOS) compares the two for both feeds:
 
-- It compiles `modules/vade-native/parity/main.swift` with the parser from where it is (never a
-  copy). For each input the harness prints the snapshot as `MarketObjects.snapshotDictionary` maps
-  it, or `DECLINED`. The Node side runs `parseMarketSnapshot` on the same bytes, decoded as `fetch`
+- It compiles the harness in `modules/vade-native/parity/` (`main.swift` and the files next to it)
+  with `VadeMarketParser.swift` and `VadeFundsArchive.swift` from where they are (never copies), and
+  runs it as `vade-parity market <files>` and `vade-parity funds <files>`.
+- **Market.** For each input the harness prints the snapshot as `MarketObjects.snapshotDictionary`
+  maps it, or `DECLINED`. The Node side runs `parseMarketSnapshot` on the same bytes, decoded as `fetch`
   decodes them, and both are compared in one canonical form (`src/data/market/parity.ts`: sorted
   keys, numbers as JavaScript prints them, `-0` kept).
-- Inputs: `src/data/market/fixtures/market.v4.json` and every file in
-  `src/data/market/fixtures/parity/`. Each edge case's name starts with `accept-` or `reject-` (what
-  the TypeScript reader does with it) and has an entry in `cases.json` saying what it covers; an
-  `accept-` case also records `"swift": "same"` or `"decline"`, what the Swift parser does with it.
-  `src/data/market/parity.test.ts` checks the names and entries on Linux. To add one, write the
-  file, add its `cases.json` line, and run `npm test` and
-  `npm run check:parity -- --typescript-only`.
+- **Funds.** For each input the harness runs `VadeFundsBuilder.build`, opens the archive with
+  `VadeFundsArchive` as the app does, and prints, through the archive's own accessors, `fetchedAt`,
+  `skipped`, `priceDates`, every fund's fields in file order (code, name, umbrella, risk, size, the
+  seven returns, the latest price, the price series and the position `index(ofCode:)` finds), and
+  the eight order tables as `<code>@<position>` lists; or `DECLINED` (`.unsupported`: the app reads
+  the file in JavaScript) or `INVALID` (`.invalidJSON`: the app reports the file as not JSON). The
+  Node side builds the same shape from `parseFundsSnapshot`, `sortFundsBy` for each horizon,
+  `fundByCode`, and UTF-8 code order (`src/data/funds/parity.ts`). A missing value is `null` on
+  both sides, never `0`.
+- Inputs: each feed's sample (`src/data/market/fixtures/market.v4.json`,
+  `src/data/funds/fixtures/funds.trimmed.json`) and every file in its `fixtures/parity/` folder.
+  Each edge case's name starts with `accept-` or `reject-` (what the TypeScript reader does with
+  it) and has an entry in that folder's `cases.json` saying what it covers and what Swift does with
+  it: `"swift": "same"` or `"decline"` for an `accept-` case; for the funds feed a `reject-` case
+  also records `"decline"` or `"invalid"` (a market `reject-` case has none). The feed's
+  `parity.test.ts` checks the names and entries on Linux. To add one, write the file, add its
+  `cases.json` line, and run `npm test` and `npm run check:parity -- --typescript-only`. Pass
+  `--feed market` or `--feed funds` to check one feed, as you must when naming files.
 - **A failure means the iPhone would show something the app's own reader wouldn't**: either the
-  snapshots differ (the output names the first differing field, e.g.
-  `markets.USDTRY.contracts[0].bid`, with both values), or Swift accepts a file the TypeScript
-  reader rejects, or Swift's outcome on a fixture isn't the one `cases.json` records (and
-  `market.v4.json` must always be `same`). Fix the Swift parser; the TypeScript reader is the
+  two read different values (the output names the first differing field, e.g.
+  `markets.USDTRY.contracts[0].bid`, or `funds[3] (AAL).returns."1y"` and `orders."1y"[5]` with the
+  fund's code, with both values), or Swift accepts a file the TypeScript reader rejects, or Swift's
+  funds builder calls a file the TypeScript reader accepts invalid JSON (the app would show an error
+  instead of the funds), or Swift's outcome on a fixture isn't the one `cases.json` records (and
+  each feed's sample must always be `same`). Fix the Swift side; the TypeScript reader is the
   reference. Declining is allowed in the app, which then reads the file in JavaScript (slower but
   correct), so a new decline is a choice to record in `cases.json`, not a failure to hide: a parser
   change that starts declining the files that test its accept path would otherwise test nothing.
@@ -52,14 +70,17 @@ the TypeScript reader, so `npm run check:parity` (`scripts/check-native-parity.t
     -w /src swift:6.2-noble node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-native-parity.ts
   ```
 - The comparison runs on Node's V8, but the app's JavaScript runs on Hermes. `accept-impossible-date`
-  shows where they can differ: Node's `Date.parse` rolls 30 February over, Swift declines it.
-- The harness checks the dictionaries, not the JavaScript objects the app builds
+  (and the funds feed's `accept-fetched-at-impossible-date`) shows where they can differ: Node's
+  `Date.parse` rolls 30 February over, Swift declines it.
+- The market harness checks the dictionaries, not the JavaScript objects the app builds
   (`MarketObjects.snapshot`, which needs ExpoModulesCore). `src/data/market/native-mapping.test.ts`
   reads the Swift source on Linux and checks, for the snapshot, market, spot and contract objects,
   that both builders set the same fields from the same values, each from the parsed value of the same
   name, and that they name exactly the fields `parseMarketSnapshot` returns on that object. Keep both builders' `"field": value` and
   `setProperty("field", value: …)` shapes, or update that test with them.
-- `VadeFundsArchive.swift` (the funds archive reader) isn't covered yet.
+- The funds check covers what the archive stores and its orders, not the text rules ported to Swift
+  (`VadeFundsText`: search folding, percent and count text, VoiceOver labels, whole-word caps) or
+  `VadeFundsListModel`'s filtering and Pinned rows.
 
 ## Testing on an iOS simulator with Limrun
 

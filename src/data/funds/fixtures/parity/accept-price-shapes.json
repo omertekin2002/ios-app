@@ -1,0 +1,19 @@
+{
+  "fetchedAt": "2026-12-03T07:15:32Z",
+  "priceDates": ["2026-12-01", "2026-12-02", "2026-12-03"],
+  "funds": [
+    {"code": "P01", "name": "Three prices", "prices": [1.25, 1.5, 1.75]},
+    {"code": "P02", "name": "Gaps", "prices": [null, "2", 1e400]},
+    {"code": "P03", "name": "Last a gap", "prices": [1, 2, null]},
+    {"code": "P04", "name": "Last a string", "prices": [1, 2, "3"]},
+    {"code": "P05", "name": "Too short", "prices": [1, 2]},
+    {"code": "P06", "name": "Too long", "prices": [1, 2, 3, 4]},
+    {"code": "P07", "name": "Empty", "prices": []},
+    {"code": "P08", "name": "Not a list", "prices": {"2026-12-03": 1}},
+    {"code": "P09", "name": "A string", "prices": "1,2,3"},
+    {"code": "P10", "name": "Null", "prices": null},
+    {"code": "P11", "name": "Missing"},
+    {"code": "P12", "name": "Zeros and nested", "prices": [-0, [1], 0]},
+    {"code": "P13", "name": "Edge numbers", "prices": [5e-324, 1.7976931348623157e308, 3.803447]}
+  ]
+}
