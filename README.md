@@ -336,7 +336,7 @@ also polite live regions (`aria-live="polite"` on the web build).
 - `scripts/check-native-parity.ts`: `npm run check:parity`, the check that the Swift market parser and
   `parseMarketSnapshot` agree on `fixtures/market.v4.json` and the edge cases in
   `src/data/market/fixtures/parity/` (comparison in `src/data/market/parity.ts`, Swift harness in
-  `modules/vade-native/parity/`). It needs Swift, so the Native parity workflow runs it on macOS.
+  `modules/vade-native/parity/`). It needs Swift: the Native parity workflow runs it on macOS.
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
   with `market.json`, `funds.json` and the history archive answered from the committed fixtures, the browser clock fixed and other network
   requests blocked (`fixture.ts`); `serve.ts` serves `dist/` on 127.0.0.1 for it. The browser locale
@@ -357,7 +357,7 @@ npm run export      # expo export -p ios -p web: iOS Hermes bundle and static we
 npx playwright install chromium   # once
 npm run e2e         # Playwright on the web build in dist/ (run `npm run export` first)
 npm run check:feeds # download the live market.json, funds.json and history archives and check they still fit the readers
-npm run check:parity -- --typescript-only  # the TypeScript side of the Swift parity check (the comparison needs swiftc: macOS)
+npm run check:parity -- --typescript-only  # the TypeScript side of the Swift parity check (the comparison needs swiftc; see AGENTS.md)
 npm start           # dev server (expo start)
 ```
 
@@ -418,6 +418,7 @@ The Native parity workflow (`.github/workflows/parity.yml`) runs `npm run check:
 runner image and Xcode: it compiles `modules/vade-native/parity/main.swift` with
 `modules/vade-native/ios/VadeMarketParser.swift` (no copy) and checks that the Swift parser and
 `parseMarketSnapshot` return the same snapshot for each fixture, or that Swift declines (hands the
-file to JavaScript) where the TypeScript reader rejects it. It runs on pull requests that touch
-`modules/`, `src/data/market/`, the script or the workflow, on pushes to `main` and
+file to JavaScript) where the TypeScript reader rejects it, and that Swift reads or declines each
+fixture as `src/data/market/fixtures/parity/cases.json` records. It runs on pull requests that touch
+`modules/`, `src/data/market/`, the script, `package.json` or the workflow, on pushes to `main` and
 `agent/improvements`, and on manual dispatch. See AGENTS.md for what a failure means.

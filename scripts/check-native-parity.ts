@@ -7,8 +7,10 @@
  * It builds the Swift harness (`modules/vade-native/parity/main.swift`, compiled with the parser
  * from where it is) with `swiftc`, runs both readers on each file, and prints one line per file.
  * It exits 1 when the readers return different snapshots (naming the first differing field), when
- * Swift accepts a file the TypeScript reader rejects, or when the harness fails. A file only Swift
- * declines is listed but allowed: the app then reads it in JavaScript.
+ * Swift accepts a file the TypeScript reader rejects, when Swift's outcome on a fixture isn't the one
+ * `cases.json` records (`same` or `decline`; `market.v4.json` must be `same`), or when the harness
+ * fails. A file only Swift declines is allowed in the app, which then reads it in JavaScript, so
+ * those are listed and recorded rather than forbidden.
  *
  * Options:
  *   --swift-bin <path>   use an already built harness instead of building one
@@ -16,8 +18,8 @@
  *                        (runs anywhere; Swift is needed only for the comparison)
  *   <file>...            check these files instead of the fixtures
  *
- * Swift isn't installed on the agents' Linux machine; `.github/workflows/parity.yml` runs this on
- * a macOS runner.
+ * `.github/workflows/parity.yml` runs this on a macOS runner. On Linux, run it inside a Swift
+ * Docker image (see AGENTS.md); that compares against Linux Foundation, so CI on macOS is the gate.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -26,12 +28,35 @@ import { tmpdir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { compareOutcomes, isFailure, swiftOutcome, typeScriptOutcome, type ParityResult } from '../src/data/market/parity.ts';
+import {
+  compareOutcomes,
+  failureOf,
+  swiftOutcome,
+  typeScriptOutcome,
+  type ParityResult,
+  type SwiftExpectation,
+} from '../src/data/market/parity.ts';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
 const fixtures = join(root, 'src/data/market/fixtures');
 const parserSource = join(root, 'modules/vade-native/ios/VadeMarketParser.swift');
 const harnessSource = join(root, 'modules/vade-native/parity/main.swift');
+
+type Case = { typescript: 'accept' | 'reject'; swift?: SwiftExpectation; about: string };
+
+/**
+ * What Swift is expected to do with each file: `same` for `market.v4.json`, and `cases.json`'s
+ * `swift` for the edge cases. Files given on the command line have no expectation.
+ */
+function expectations(): Map<string, SwiftExpectation> {
+  const parityFolder = join(fixtures, 'parity');
+  const cases = JSON.parse(readFileSync(join(parityFolder, 'cases.json'), 'utf8')) as Record<string, Case>;
+  const expected = new Map<string, SwiftExpectation>([[join(fixtures, 'market.v4.json'), 'same']]);
+  for (const [name, entry] of Object.entries(cases)) {
+    if (entry.swift !== undefined) expected.set(join(parityFolder, name), entry.swift);
+  }
+  return expected;
+}
 
 function defaultInputs(): string[] {
   const parityFolder = join(fixtures, 'parity');
@@ -78,8 +103,8 @@ function buildHarness(): { binary: string; folder: string } {
     const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
     throw new Error(
       missing
-        ? 'swiftc was not found. The comparison runs on macOS (CI: .github/workflows/parity.yml); ' +
-            'use --typescript-only to print the TypeScript side alone.'
+        ? 'swiftc was not found. CI runs the comparison on macOS (.github/workflows/parity.yml); on Linux, ' +
+            'run it in a Swift Docker image (AGENTS.md), or use --typescript-only for the TypeScript side alone.'
         : 'The Swift harness did not compile.',
     );
   }
@@ -102,7 +127,7 @@ function describe(result: ParityResult): string {
     case 'both-declined':
       return `both decline (${short(result.reason)})`;
     case 'swift-only-decline':
-      return 'Swift declines, TypeScript accepts (allowed: the app falls back to JavaScript)';
+      return 'Swift declines, TypeScript accepts';
     case 'swift-accepts-rejected':
       return `Swift ACCEPTS a file the TypeScript reader rejects (${short(result.reason)})`;
     case 'mismatch':
@@ -136,15 +161,22 @@ function main(): number {
       throw new Error(`The Swift harness printed ${lines.length} lines for ${files.length} files`);
     }
 
-    const results = files.map((file, index) => ({ file, result: compareOutcomes(typescript[index]!, swiftOutcome(lines[index]!)) }));
-    for (const { file, result } of results) {
-      console.log(`${isFailure(result) ? 'FAIL' : 'ok  '} ${label(file)}: ${describe(result)}`);
+    const expected = expectations();
+    const results = files.map((file, index) => {
+      const result = compareOutcomes(typescript[index]!, swiftOutcome(lines[index]!));
+      return { file, result, failure: failureOf(result, expected.get(file)) };
+    });
+    for (const { file, result, failure } of results) {
+      let detail = '';
+      if (failure !== null && result.kind !== 'mismatch' && result.kind !== 'swift-accepts-rejected') detail = ` — ${failure}`;
+      else if (failure === null && result.kind === 'swift-only-decline') detail = ' (allowed: the app falls back to JavaScript)';
+      console.log(`${failure !== null ? 'FAIL' : 'ok  '} ${label(file)}: ${describe(result)}${detail}`);
     }
 
-    const failures = results.filter(({ result }) => isFailure(result));
+    const failures = results.filter(({ failure }) => failure !== null);
     const swiftOnly = results.filter(({ result }) => result.kind === 'swift-only-decline');
     console.log(
-      `\n${files.length} files: ${files.length - failures.length} agree, ${failures.length} differ.` +
+      `\n${files.length} files: ${files.length - failures.length} pass, ${failures.length} fail.` +
         (swiftOnly.length > 0 ? ` Swift-only declines: ${swiftOnly.map(({ file }) => basename(file)).join(', ')}.` : ''),
     );
     return failures.length > 0 ? 1 : 0;

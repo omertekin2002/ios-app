@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   canonicalize,
   compareOutcomes,
+  failureOf,
   firstDifference,
   isFailure,
   swiftOutcome,
@@ -60,6 +61,18 @@ test('compareOutcomes fails only on a mismatch or a Swift accept of a rejected f
   assert.equal(isFailure(compareOutcomes(accepted, { kind: 'accepted', canonical: '{"a":2}' })), true);
 });
 
+test('a Swift outcome other than the recorded one fails', () => {
+  const accepted = { kind: 'accepted', canonical: '{"a":1}' } as const;
+  const declined = { kind: 'declined', reason: 'no' } as const;
+  const swiftOnlyDecline = compareOutcomes(accepted, declined);
+  const same = compareOutcomes(accepted, accepted);
+  assert.equal(isFailure(swiftOnlyDecline, 'decline'), false);
+  assert.match(failureOf(swiftOnlyDecline, 'same') ?? '', /expected to read/);
+  assert.equal(isFailure(same, 'same'), false);
+  assert.match(failureOf(same, 'decline') ?? '', /set "swift": "same"/);
+  assert.match(failureOf(compareOutcomes(declined, accepted), 'decline') ?? '', /rejects/);
+});
+
 test('typeScriptOutcome decodes bytes as fetch does', () => {
   const text = '{"schema_version":3}';
   const withBom = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(text)]);
@@ -76,7 +89,7 @@ test('the bundled fixture is accepted', () => {
 test('every parity fixture is described in cases.json, with the TypeScript outcome it has', () => {
   const cases = JSON.parse(readFileSync(new URL('cases.json', parityFolder), 'utf8')) as Record<
     string,
-    { typescript: 'accept' | 'reject'; about: string }
+    { typescript: 'accept' | 'reject'; swift?: 'same' | 'decline'; about: string }
   >;
   const files = readdirSync(parityFolder).filter((name) => name.endsWith('.json') && name !== 'cases.json').sort();
   assert.deepEqual(Object.keys(cases).sort(), files);
@@ -84,6 +97,11 @@ test('every parity fixture is described in cases.json, with the TypeScript outco
     const expected = cases[file]!;
     assert.ok(expected.about.length > 0, `${file} needs an "about"`);
     assert.ok(file.startsWith(`${expected.typescript}-`), `${file} should start with "${expected.typescript}-"`);
+    if (expected.typescript === 'accept') {
+      assert.ok(expected.swift === 'same' || expected.swift === 'decline', `${file} needs "swift": "same" or "decline"`);
+    } else {
+      assert.equal(expected.swift, undefined, `${file}: Swift must always decline a rejected file, so it takes no "swift"`);
+    }
     const outcome = typeScriptOutcome(fixtureBytes(new URL(file, parityFolder)));
     assert.equal(outcome.kind, expected.typescript === 'accept' ? 'accepted' : 'declined', `${file}: ${JSON.stringify(outcome).slice(0, 300)}`);
   }

@@ -42,12 +42,14 @@ export function canonicalize(value: unknown): string {
  * `parseMarketSnapshot`. Any throw is a decline.
  */
 export function typeScriptOutcome(bytes: Uint8Array): ReaderOutcome {
+  let snapshot: unknown;
   try {
-    const text = new TextDecoder('utf-8').decode(bytes);
-    return { kind: 'accepted', canonical: canonicalize(parseMarketSnapshot(JSON.parse(text))) };
+    snapshot = parseMarketSnapshot(JSON.parse(new TextDecoder('utf-8').decode(bytes)));
   } catch (error) {
     return { kind: 'declined', reason: error instanceof Error ? `${error.name}: ${error.message}` : String(error) };
   }
+  // Outside the `try`: a snapshot the canonical form can't write is a bug here, not a decline.
+  return { kind: 'accepted', canonical: canonicalize(snapshot) };
 }
 
 /**
@@ -143,7 +145,31 @@ export function compareOutcomes(typescript: ReaderOutcome, swift: ReaderOutcome)
   return difference ? { kind: 'mismatch', difference } : { kind: 'same' };
 }
 
+/**
+ * What Swift is expected to do with a file the TypeScript reader accepts (`cases.json`'s `swift`):
+ * return the same snapshot, or decline it.
+ */
+export type SwiftExpectation = 'same' | 'decline';
+
+/**
+ * Why a result fails the check, or `null` when it passes. A Swift-only decline is allowed in the
+ * app, but a file recorded as `same` must stay `same`, so a parser change that starts declining
+ * the files that test its accept path fails instead of silently testing nothing; a recorded
+ * decline that Swift now reads fails too, until `cases.json` says so.
+ */
+export function failureOf(result: ParityResult, expected?: SwiftExpectation): string | null {
+  if (result.kind === 'swift-accepts-rejected') return 'Swift accepts a file the TypeScript reader rejects';
+  if (result.kind === 'mismatch') return `the snapshots differ at ${result.difference.path}`;
+  if (expected === 'same' && result.kind === 'swift-only-decline') {
+    return 'Swift declines a file it is expected to read (cases.json says "swift": "same")';
+  }
+  if (expected === 'decline' && result.kind === 'same') {
+    return 'Swift now reads a file recorded as a decline: set "swift": "same" in cases.json';
+  }
+  return null;
+}
+
 /** Whether a result fails the check. */
-export function isFailure(result: ParityResult): boolean {
-  return result.kind === 'swift-accepts-rejected' || result.kind === 'mismatch';
+export function isFailure(result: ParityResult, expected?: SwiftExpectation): boolean {
+  return failureOf(result, expected) !== null;
 }
