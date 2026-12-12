@@ -4,6 +4,18 @@
 (`npm run typecheck`, `npm test`, `npm run export`, `npm run e2e`). This file adds what those checks
 don't cover.
 
+## The iOS build in CI
+
+`.github/workflows/ios.yml` runs `expo prebuild`, `pod install` and a Release simulator
+`xcodebuild` on a macOS runner (image `macos-26`, Xcode 26.6), so a pull request that touches
+`modules/`, `plugins/`, `package.json`, `package-lock.json`, `app.json`, `index.native.js` or
+`metro*.js` fails when the Swift in `modules/vade-native/ios` doesn't compile, when
+`plugins/withFastLaunch.js` can't find its anchors in Expo's template, or when native code imports a
+pod that autolinking leaves out. Pull requests that touch only `src/`, tests or docs don't run it.
+On a failure, read the job's annotations, or the `ios-build-log` artifact (the last 2,000 lines of the
+`xcodebuild` output). The job only compiles: to see a change running on iOS, use Limrun as below.
+A new Xcode means changing `DEVELOPER_DIR` in the workflow, and a new runner image `runs-on`.
+
 ## Testing on an iOS simulator with Limrun
 
 The Playwright suite drives the web build, which renders through React Native Web, so text layout,
