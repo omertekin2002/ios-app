@@ -1,0 +1,111 @@
+name: iOS build
+
+# Compiles the native iOS layer, which the Ubuntu CI (ci.yml) never builds: `expo prebuild` with the
+# config plugins (plugins/withFastLaunch.js), `pod install`, then a Release simulator build of the
+# app with code signing off, which compiles every Swift file in modules/vade-native/ios and bundles
+# the JavaScript through Hermes. It doesn't run the app; a Limrun build (AGENTS.md) is still how a
+# change is seen running on a simulator.
+
+on:
+  pull_request:
+    paths:
+      - 'modules/**'
+      - 'plugins/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'app.json'
+      - 'index.native.js'
+      - 'metro*.js'
+      - '.github/workflows/ios.yml'
+  push:
+    branches: [main, agent/improvements]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Pinned image and Xcode, so the compiler only changes when this file does. Xcode 26.6 ships
+    # Swift 6.2, which modules/vade-native/ios/VadeNative.podspec was written for.
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Show the toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          pod --version
+      - run: npm ci
+      - name: Generate the iOS project (expo prebuild)
+        run: npx expo prebuild -p ios --clean --no-install
+      - name: Check withFastLaunch's generated blocks
+        run: |
+          missing=0
+          check() {
+            for marker in "@generated begin $2" "@generated end $2"; do
+              if ! grep -qF "$marker" "ios/$1"; then
+                echo "::error file=plugins/withFastLaunch.js::ios/$1 has no '$marker'"
+                missing=1
+              fi
+            done
+          }
+          check Vade/AppDelegate.swift vade-fast-launch-did-finish
+          check Vade/AppDelegate.swift vade-fast-launch-prewarm
+          check Vade/SceneDelegate.swift vade-fast-launch-import
+          check Vade/SceneDelegate.swift vade-fast-launch-scene
+          check Podfile vade-fast-launch-env
+          check Podfile vade-fast-launch-post-integrate
+          exit $missing
+      - name: Install pods
+        working-directory: ios
+        run: pod install
+      - name: Build the app (Release, iOS Simulator, unsigned)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          # The runner is Apple silicon, so only the arm64 simulator slice is built.
+          xcodebuild \
+            -workspace ios/Vade.xcworkspace \
+            -scheme Vade \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee build/xcodebuild.log | xcbeautify --renderer github-actions
+      - name: Check every VadeNative Swift file was compiled
+        run: |
+          missing=0
+          for file in modules/vade-native/ios/*.swift; do
+            name=$(basename "$file")
+            if ! grep -qE "/modules/vade-native/ios/$name( |$)" build/xcodebuild.log; then
+              echo "::error file=$file::$name doesn't appear in the build log"
+              missing=1
+            fi
+          done
+          echo "Build steps in target VadeNative: $(grep -c "(in target 'VadeNative' from project 'Pods')" build/xcodebuild.log)"
+          exit $missing
+      - name: Keep the end of the build log
+        if: failure()
+        run: tail -n 2000 build/xcodebuild.log > build/xcodebuild-tail.log 2>/dev/null || true
+      - name: Upload the build log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-build-log
+          path: build/xcodebuild-tail.log
+          if-no-files-found: ignore
+          retention-days: 5

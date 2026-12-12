@@ -393,3 +393,18 @@ behaviour in `app.json`.
 - **Limrun, from Linux:** with your `LIM_API_KEY` set in the environment, run
   `npx -y lim xcode build . --configuration Release`.
 - **On a Mac with Xcode:** `npx expo run:ios`.
+
+The iOS build workflow (`.github/workflows/ios.yml`) compiles the native layer, which the Ubuntu
+checks above never build. On a macOS runner (image `macos-26`, Xcode 26.6 selected through
+`DEVELOPER_DIR`) it runs `npx expo prebuild -p ios --clean --no-install`, checks that
+`plugins/withFastLaunch.js` left its `@generated begin`/`end` blocks in `AppDelegate.swift`,
+`SceneDelegate.swift` and the `Podfile`, runs `pod install`, then a Release `xcodebuild` of the
+`Vade` scheme for the iOS Simulator (arm64, code signing off), which bundles the JavaScript through
+Hermes and compiles `VadeNative`; a last step checks that every Swift file in
+`modules/vade-native/ios` shows up in the build log. It catches a Swift error, a plugin anchor Expo
+moved, or a pod left out of autolinking that native code still imports. It runs on pull requests
+that touch `modules/`, `plugins/`, `package.json`, `package-lock.json`, `app.json`,
+`index.native.js`, `metro*.js` or the workflow (not on TypeScript-, test- or docs-only changes), on
+pushes to `main` and `agent/improvements`, and on manual dispatch, and it uploads the last 2,000
+lines of the build log when it fails. It doesn't run the app: a Limrun build is how a change is
+seen running on a simulator.
