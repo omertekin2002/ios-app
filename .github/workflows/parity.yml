@@ -1,0 +1,46 @@
+name: Native parity
+
+# Checks that the iOS app's Swift market parser (modules/vade-native/ios/VadeMarketParser.swift)
+# and the app's TypeScript reader (parseMarketSnapshot in src/data/market/schema.ts) agree on every
+# fixture: `npm run check:parity` compiles the Swift harness (modules/vade-native/parity) with the
+# parser from where it is, runs both readers on market.v4.json and src/data/market/fixtures/parity,
+# and fails when their snapshots differ or Swift accepts a file the TypeScript reader rejects.
+# Swift isn't on the Ubuntu runner (ci.yml), so it runs on macOS.
+
+on:
+  pull_request:
+    paths:
+      - 'modules/**'
+      - 'src/data/market/**'
+      - 'scripts/check-native-parity.ts'
+      - '.github/workflows/parity.yml'
+  push:
+    branches: [main, agent/improvements]
+  workflow_dispatch:
+
+concurrency:
+  group: parity-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    # The same image and Xcode as the iOS build (ios.yml), so both compile with the same Swift.
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      # The check needs only Node (it runs schema.ts with Node's type stripping), not npm ci.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Show the toolchain
+        run: |
+          swiftc --version
+          node --version
+      - name: Compare the Swift and TypeScript market readers
+        run: npm run check:parity
