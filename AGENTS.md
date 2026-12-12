@@ -16,6 +16,39 @@ On a failure, read the job's annotations, or the `ios-build-log` artifact (the l
 `xcodebuild` output). The job only compiles: to see a change running on iOS, use Limrun as below.
 A new Xcode means changing `DEVELOPER_DIR` in the workflow, and a new runner image `runs-on`.
 
+## The Swift and TypeScript market readers must agree
+
+On iOS, `market.json` is first read by the Swift parser in
+`modules/vade-native/ios/VadeMarketParser.swift`; the app's TypeScript reader (`parseMarketSnapshot`
+in `src/data/market/schema.ts`) only sees files the Swift parser declines. Everything on Linux runs
+the TypeScript reader, so `npm run check:parity` (`scripts/check-native-parity.ts`, run by
+`.github/workflows/parity.yml` on macOS) compares the two:
+
+- It compiles `modules/vade-native/parity/main.swift` with the parser from where it is (never a
+  copy). For each input the harness prints the snapshot as `MarketObjects.snapshotDictionary` maps
+  it, or `DECLINED`. The Node side runs `parseMarketSnapshot` on the same bytes, decoded as `fetch`
+  decodes them, and both are compared in one canonical form (`src/data/market/parity.ts`: sorted
+  keys, numbers as JavaScript prints them, `-0` kept).
+- Inputs: `src/data/market/fixtures/market.v4.json` and every file in
+  `src/data/market/fixtures/parity/`. Each edge case's name starts with `accept-` or `reject-` (what
+  the TypeScript reader does with it) and has an entry in `cases.json` saying what it covers;
+  `src/data/market/parity.test.ts` checks both on Linux. To add one, write the file, add its
+  `cases.json` line, and run `npm test` and `npm run check:parity -- --typescript-only`.
+- **A failure means the iPhone would show something the app's own reader wouldn't**: either the
+  snapshots differ (the output names the first differing field, e.g.
+  `markets.USDTRY.contracts[0].bid`, with both values), or Swift accepts a file the TypeScript
+  reader rejects. Fix the Swift parser; the TypeScript reader is the reference. A file only Swift
+  declines is listed but passes: the app then reads it in JavaScript, which is slower but correct.
+- The comparison runs on Node's V8, but the app's JavaScript runs on Hermes. `accept-impossible-date`
+  shows where they can differ: Node's `Date.parse` rolls 30 February over, Swift declines it.
+- The harness checks the dictionaries, not the JavaScript objects the app builds
+  (`MarketObjects.snapshot`, which needs ExpoModulesCore). `src/data/market/native-mapping.test.ts`
+  reads the Swift source on Linux and checks that both builders set the same fields from the same
+  values, each from the parsed value of the same name, and that they name exactly the fields
+  `parseMarketSnapshot` returns. Keep both builders' `"field": value` and
+  `setProperty("field", value: …)` shapes, or update that test with them.
+- `VadeFundsArchive.swift` (the funds archive reader) isn't covered yet.
+
 ## Testing on an iOS simulator with Limrun
 
 The Playwright suite drives the web build, which renders through React Native Web, so text layout,
