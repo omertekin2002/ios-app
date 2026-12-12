@@ -825,6 +825,8 @@ enum VadeFundsBuilder {
       }
       orders.append(order)
     }
+    // THROWAWAY FAULT (do not merge): the YTD and 1-year orders swapped.
+    orders.swapAt(3, 4)
     orders.append(
       (0..<fundCount).sorted { a, b in
         let codeA = funds[a].code ?? []
