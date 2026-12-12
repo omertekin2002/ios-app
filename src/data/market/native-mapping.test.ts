@@ -1,0 +1,118 @@
+/**
+ * The iOS app hands `parseMarketSnapshot`'s fields to JavaScript from Swift twice over in
+ * `modules/vade-native/ios/VadeMarketParser.swift`: as JavaScript objects (`MarketObjects.snapshot`,
+ * the path the app takes) and as dictionaries (`MarketObjects.snapshotDictionary`, which the macOS
+ * parity check runs against `parseMarketSnapshot`). Swift can't run here, so this test reads the
+ * source and checks, for each object (snapshot, market, spot, contract), that both builders set the
+ * same fields from the same values, each from the parsed value of the same name, and that they name
+ * exactly the fields the TypeScript reader returns on that object.
+ */
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { parseMarketSnapshot } from './schema.ts';
+
+const source = readFileSync(new URL('../../../modules/vade-native/ios/VadeMarketParser.swift', import.meta.url), 'utf8');
+
+/** The source after `start` and before the next `end`. */
+function between(start: string, end: string): string {
+  const from = source.indexOf(start);
+  assert.notEqual(from, -1, `VadeMarketParser.swift has no ${start}`);
+  const to = source.indexOf(end, from + start.length);
+  assert.notEqual(to, -1, `VadeMarketParser.swift has no ${end} after ${start}`);
+  return source.slice(from + start.length, to);
+}
+
+const VALUE = String.raw`((?:snapshot|market|contract|VadeMarketParser)(?:\.\w+)+)`;
+
+type Builder = {
+  /** Every field name set. */
+  keys: string[];
+  /** `field=value` for each field set from a parsed value. */
+  leaves: string[];
+};
+
+function sorted(values: Iterable<string>): string[] {
+  return [...new Set(values)].sort();
+}
+
+/** A dictionary literal's fields: `"field": value,` or `"field": orNull(value),`. */
+function dictionary(text: string, extraKeys: string[] = []): Builder {
+  return {
+    keys: sorted([...[...text.matchAll(/^\s*"(\w+)":/gm)].map((match) => match[1]!), ...extraKeys]),
+    leaves: sorted(
+      [...text.matchAll(new RegExp(String.raw`^\s*"(\w+)": (?:orNull\()?${VALUE}\)?,`, 'gm'))].map(
+        (match) => `${match[1]}=${match[2]}`,
+      ),
+    ),
+  };
+}
+
+/** A JavaScript object's fields: `<receiver>.setProperty("field", …)`. */
+function javaScriptObject(text: string, receiver: string): Builder {
+  return {
+    keys: sorted([...text.matchAll(new RegExp(String.raw`\b${receiver}\.setProperty\("(\w+)"`, 'g'))].map((match) => match[1]!)),
+    leaves: sorted(
+      [...text.matchAll(new RegExp(String.raw`\b${receiver}\.setProperty\("(\w+)", value: ${VALUE}\)`, 'g'))].map(
+        (match) => `${match[1]}=${match[2]}`,
+      ),
+    ),
+  };
+}
+
+// The dictionaries: the market literal holds the spot literal and the contracts' `map`.
+between('"contracts": market.contracts.map', '#if canImport(ExpoModulesCore)');
+const dictionaries = {
+  snapshot: dictionary(between('static func snapshotDictionary(', 'static func marketDictionary(')),
+  market: dictionary(between('static func marketDictionary(', '"last": market.spot.last'), ['contracts']),
+  spot: dictionary(between('"spot": [', '] as [String: Any]')),
+  contract: dictionary(between('"contracts": market.contracts.map', '#if canImport(ExpoModulesCore)')),
+};
+
+const SNAPSHOT_OBJECT = 'static func snapshot(_ snapshot: NativeMarketSnapshotValue, in runtime';
+const MARKET_OBJECT = 'private static func market(_ market: NativeMarketValue, in runtime';
+const CONTRACT_OBJECT = 'private static func contract(_ contract: NativeMarketContractValue, in runtime';
+const marketBuilder = between(MARKET_OBJECT, CONTRACT_OBJECT);
+const objects = {
+  snapshot: javaScriptObject(between(SNAPSHOT_OBJECT, MARKET_OBJECT), 'object'),
+  market: javaScriptObject(marketBuilder, 'object'),
+  spot: javaScriptObject(marketBuilder, 'spot'),
+  contract: javaScriptObject(between(CONTRACT_OBJECT, '/// `CachedMarketSnapshot`'), 'object'),
+};
+
+const snapshot = parseMarketSnapshot(JSON.parse(readFileSync(new URL('./fixtures/market.v4.json', import.meta.url), 'utf8')));
+const market = Object.values(snapshot.markets)[0]!;
+const typescript = {
+  snapshot: sorted(Object.keys(snapshot)),
+  market: sorted(Object.keys(market)),
+  spot: sorted(Object.keys(market.spot)),
+  contract: sorted(Object.keys(market.contracts[0]!)),
+};
+
+const names = ['snapshot', 'market', 'spot', 'contract'] as const;
+
+test('each JavaScript object and its dictionary set the same fields from the same values', () => {
+  for (const name of names) {
+    assert.ok(dictionaries[name].leaves.length >= 3, `found only ${dictionaries[name].leaves.length} ${name} dictionary fields`);
+    assert.deepEqual(objects[name].leaves, dictionaries[name].leaves, `${name}: field values`);
+    assert.deepEqual(objects[name].keys, dictionaries[name].keys, `${name}: field names`);
+  }
+});
+
+test('each field comes from the parsed value of the same name', () => {
+  for (const name of names) {
+    for (const leaf of dictionaries[name].leaves) {
+      const [key, value] = leaf.split('=') as [string, string];
+      const parsed = value.split('.').pop();
+      assert.equal(parsed, key === 'schemaVersion' ? 'supportedSchemaVersion' : key, `${name}.${key} is set from ${value}`);
+    }
+  }
+});
+
+test('the Swift builders name exactly the fields parseMarketSnapshot returns on each object', () => {
+  for (const name of names) {
+    assert.deepEqual(dictionaries[name].keys, typescript[name], `${name}: fields`);
+  }
+});

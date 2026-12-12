@@ -1,0 +1,92 @@
+{
+  "schema_version": 4.0,
+  "generated_at": "2026-12-02T07:42:47+03:00",
+  "market_date": "2026-12-01",
+  "timezone": "Europe/Istanbul",
+  "refresh_interval_minutes": 60.0,
+  "default_market": "USDTRY",
+  "market_order": [
+    "USDTRY",
+    "EURTRY"
+  ],
+  "markets": {
+    "USDTRY": {
+      "key": "USDTRY",
+      "pair": "USD/TRY",
+      "price_digits": 4,
+      "spot": {
+        "last": 50.83667,
+        "change_percent": 0.1023931040607325,
+        "updated_at": "2026-12-01T18:00:00+03:00"
+      },
+      "contracts": [
+        {
+          "symbol": "USDTRYZ2026",
+          "label": "Dec 2026",
+          "maturity_date": "2026-12-31",
+          "days_to_maturity": 30,
+          "last": 0.30000000000000004,
+          "change_percent": -0,
+          "bid": 9007199254740993,
+          "ask": 1.7976931348623157e308,
+          "premium_percent": 5e-324,
+          "annualized_premium_percent": 2.4703282292062328e-324,
+          "daily_yield_percent": 1e-400,
+          "monthly_yield_percent": 3.14159265358979323846264338327950288419716939937510,
+          "annualized_yield_percent": 2.4703282292062327e-324,
+          "updated_at": "2026-12-01T18:09:00+03:00",
+          "status": "available",
+          "source": "TradingView via borsapy"
+        },
+        {
+          "symbol": "USDTRYF2027",
+          "label": "Jan 2027",
+          "maturity_date": "2027-01-29",
+          "days_to_maturity": 59,
+          "last": 1E+2,
+          "change_percent": -0.0,
+          "bid": 1e21,
+          "ask": 123456789012345678901234567890e-10,
+          "premium_percent": 0.1e1,
+          "annualized_premium_percent": 4.9406564584124654e-324,
+          "daily_yield_percent": 100000000000000000000000,
+          "monthly_yield_percent": 0.000000000000000000000000000001234567890123456789,
+          "annualized_yield_percent": 2.2250738585072011e-308,
+          "updated_at": "2026-12-01T18:09:00+03:00",
+          "status": "available",
+          "source": "TradingView via borsapy"
+        }
+      ]
+    },
+    "EURTRY": {
+      "key": "EURTRY",
+      "pair": "EUR/TRY",
+      "price_digits": -0,
+      "spot": {
+        "last": 59.0812,
+        "change_percent": null,
+        "updated_at": null
+      },
+      "contracts": [
+        {
+          "symbol": "EURTRYZ2026",
+          "label": "Dec 2026",
+          "maturity_date": "2026-12-31",
+          "days_to_maturity": 1e2,
+          "last": 52.119999999999997,
+          "change_percent": -1e-7,
+          "bid": 52.12000000000000099,
+          "ask": 8.98846567431158e307,
+          "premium_percent": 123456789012345.6,
+          "annualized_premium_percent": 1e23,
+          "daily_yield_percent": 0.1,
+          "monthly_yield_percent": -9.5e-5,
+          "annualized_yield_percent": 1e22,
+          "updated_at": "2026-12-01T18:09:00+03:00",
+          "status": "available",
+          "source": "TradingView via borsapy"
+        }
+      ]
+    }
+  }
+}
