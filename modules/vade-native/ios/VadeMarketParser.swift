@@ -1204,10 +1204,77 @@ enum VadeMarketParser {
 
 // MARK: - JavaScript records
 
+/**
+ A market snapshot as the values JavaScript receives, field for field as `parseMarketSnapshot`
+ returns them. The dictionaries are Foundation only, so the parity check
+ (`scripts/check-native-parity.ts`) compares them with `parseMarketSnapshot`'s output off-device;
+ the JavaScript objects below build the same fields, and `src/data/market/native-mapping.test.ts`
+ checks that both name the same fields.
+ */
+enum MarketObjects {
+  // MARK: Dictionaries (Expo's fallback conversion; the JavaScript objects below are the path taken)
+
+  static func orNull(_ value: Any?) -> Any {
+    return value ?? NSNull()
+  }
+
+  static func snapshotDictionary(_ snapshot: NativeMarketSnapshotValue) -> [String: Any] {
+    var markets: [String: Any] = [:]
+    for key in snapshot.marketKeys {
+      if let market = snapshot.markets[key] {
+        markets[key] = marketDictionary(market)
+      }
+    }
+    return [
+      "schemaVersion": VadeMarketParser.supportedSchemaVersion,
+      "generatedAt": snapshot.generatedAt,
+      "marketDate": snapshot.marketDate,
+      "timezone": snapshot.timezone,
+      "refreshIntervalMinutes": orNull(snapshot.refreshIntervalMinutes),
+      "defaultMarket": snapshot.defaultMarket,
+      "marketOrder": snapshot.marketOrder,
+      "markets": markets,
+    ]
+  }
+
+  private static func marketDictionary(_ market: NativeMarketValue) -> [String: Any] {
+    return [
+      "key": market.key,
+      "pair": market.pair,
+      "priceDigits": market.priceDigits,
+      "spot": [
+        "last": market.spot.last,
+        "changePercent": orNull(market.spot.changePercent),
+        "updatedAt": orNull(market.spot.updatedAt),
+      ] as [String: Any],
+      "contracts": market.contracts.map { contract -> [String: Any] in
+        return [
+          "symbol": contract.symbol,
+          "label": contract.label,
+          "maturityDate": contract.maturityDate,
+          "daysToMaturity": contract.daysToMaturity,
+          "last": orNull(contract.last),
+          "bid": orNull(contract.bid),
+          "ask": orNull(contract.ask),
+          "changePercent": orNull(contract.changePercent),
+          "premiumPercent": orNull(contract.premiumPercent),
+          "annualizedYieldPercent": orNull(contract.annualizedYieldPercent),
+          "updatedAt": orNull(contract.updatedAt),
+          "status": contract.status,
+          "annualizedPremiumPercent": orNull(contract.annualizedPremiumPercent),
+          "dailyYieldPercent": orNull(contract.dailyYieldPercent),
+          "monthlyYieldPercent": orNull(contract.monthlyYieldPercent),
+          "source": orNull(contract.source),
+        ]
+      },
+    ]
+  }
+}
+
 #if canImport(ExpoModulesCore)
 
-/// Builds the JavaScript objects of a market snapshot, field for field as `parseMarketSnapshot` does.
-enum MarketObjects {
+/// Builds the JavaScript objects of a market snapshot, the same fields as the dictionaries above.
+extension MarketObjects {
   @JavaScriptActor
   static func snapshot(_ snapshot: NativeMarketSnapshotValue, in runtime: JavaScriptRuntime) -> JavaScriptObject {
     let object = runtime.createObject()
@@ -1267,64 +1334,6 @@ enum MarketObjects {
     object.setProperty("monthlyYieldPercent", value: contract.monthlyYieldPercent)
     object.setProperty("source", value: contract.source)
     return object
-  }
-
-  // MARK: Dictionaries (Expo's fallback conversion; the objects above are the path taken)
-
-  static func orNull(_ value: Any?) -> Any {
-    return value ?? NSNull()
-  }
-
-  static func snapshotDictionary(_ snapshot: NativeMarketSnapshotValue) -> [String: Any] {
-    var markets: [String: Any] = [:]
-    for key in snapshot.marketKeys {
-      if let market = snapshot.markets[key] {
-        markets[key] = marketDictionary(market)
-      }
-    }
-    return [
-      "schemaVersion": VadeMarketParser.supportedSchemaVersion,
-      "generatedAt": snapshot.generatedAt,
-      "marketDate": snapshot.marketDate,
-      "timezone": snapshot.timezone,
-      "refreshIntervalMinutes": orNull(snapshot.refreshIntervalMinutes),
-      "defaultMarket": snapshot.defaultMarket,
-      "marketOrder": snapshot.marketOrder,
-      "markets": markets,
-    ]
-  }
-
-  private static func marketDictionary(_ market: NativeMarketValue) -> [String: Any] {
-    return [
-      "key": market.key,
-      "pair": market.pair,
-      "priceDigits": market.priceDigits,
-      "spot": [
-        "last": market.spot.last,
-        "changePercent": orNull(market.spot.changePercent),
-        "updatedAt": orNull(market.spot.updatedAt),
-      ] as [String: Any],
-      "contracts": market.contracts.map { contract -> [String: Any] in
-        return [
-          "symbol": contract.symbol,
-          "label": contract.label,
-          "maturityDate": contract.maturityDate,
-          "daysToMaturity": contract.daysToMaturity,
-          "last": orNull(contract.last),
-          "bid": orNull(contract.bid),
-          "ask": orNull(contract.ask),
-          "changePercent": orNull(contract.changePercent),
-          "premiumPercent": orNull(contract.premiumPercent),
-          "annualizedYieldPercent": orNull(contract.annualizedYieldPercent),
-          "updatedAt": orNull(contract.updatedAt),
-          "status": contract.status,
-          "annualizedPremiumPercent": orNull(contract.annualizedPremiumPercent),
-          "dailyYieldPercent": orNull(contract.dailyYieldPercent),
-          "monthlyYieldPercent": orNull(contract.monthlyYieldPercent),
-          "source": orNull(contract.source),
-        ]
-      },
-    ]
   }
 }
 
