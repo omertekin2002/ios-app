@@ -14,7 +14,8 @@
  * - a native screen per pushed detail, with the native navigation bar (Liquid Glass from iOS 26),
  *   its back button titled by the screen's `headerBackTitle`, and the screen's `headerRight`.
  *   Swiping back pops it natively, and the stack here follows (`onDismissed`).
- * `vade://` links open the matching screen, at launch and while the app runs.
+ * `vade://` links open the matching screen, at launch and while the app runs, and so does a tapped
+ * alert notification (its alert's contract or spot screen).
  *
  * Re-renders are kept to what changed: the selected tab lives in a small store only the tabs read,
  * so a tab tap never re-renders the stack; whether a screen is focused reaches `useFocusEffect`
@@ -63,7 +64,8 @@ import { ScreenStackHeaderRightView } from 'react-native-screens/src/components/
 import ScreenStackItem from 'react-native-screens/src/components/ScreenStackItem';
 import type { ScreenStackHeaderConfigProps } from 'react-native-screens/src/types';
 
-import { VadeNative } from '../../modules/vade-native/src/index';
+import { VadeNative, vadeNotifications } from '../../modules/vade-native/src/index';
+import { isAlertPath } from '../lib/alert-path.ts';
 
 // MARK: - Theme
 
@@ -647,9 +649,16 @@ export function NativeAppShell({ tabs, routes }: { tabs: readonly TabRoute[]; ro
     // The engine gave no launch link (or isn't there): ask React Native for one.
     if (!launchRead) Linking.getInitialURL().then(open, () => {});
     const subscription = Linking.addEventListener('url', ({ url }) => open(url));
+    // An alert notification tapped while the app runs opens its screen like a link. (A tap that
+    // launched the app arrived as the launch link.) The engine checked the path; check it again.
+    const stopTaps =
+      vadeNotifications?.onTap((path) => {
+        if (mounted && isAlertPath(path)) go(path, 'link');
+      }) ?? NOOP;
     return () => {
       mounted = false;
       subscription.remove();
+      stopTaps();
     };
   }, [go, launchRead]);
 

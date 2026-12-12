@@ -145,8 +145,15 @@ spot above 51.5000"; values are the published ones with the device's separators.
 check, saving or replacing an alert, a move back to not past, or a file not newer than the last one
 checked never notifies. Each notification's id is the alert and the time it was first seen past, so the
 same crossing posted again replaces it rather than adding a second. Notifications show as banners in
-the foreground too; Vade posts nothing while it isn't running (no background fetch), and tapping one
-just opens the app. They go through `modules/vade-native` (`UNUserNotificationCenter`), not
+the foreground too; Vade posts nothing while it isn't running (no background fetch). Tapping one opens
+Vade on that alert's own screen (the contract's, or the market's spot screen), whose Alert section says
+what Vade saw and when, even if a later refresh has moved the value back; a contract or market the file
+no longer lists opens its "no longer listed" screen with the alert and Remove. A tap that launches Vade
+opens that screen on the first frame, over the Futures tab, and a tap while Vade runs pushes it over the
+open screen. Each notification carries the screen's path (`/contract/<MARKET>/<SYMBOL>` or
+`/spot/<MARKET>`); a tap opens it only if it has exactly that shape with plain segments (letters,
+digits, `.`, `_`, `-`, up to 32 each), and a notification without one, such as one posted by an older
+build, just opens the app. They go through `modules/vade-native` (`UNUserNotificationCenter`), not
 `expo-notifications`; the web build uses the browser's `Notification` API so the end-to-end tests can
 drive the switch.
 
@@ -329,7 +336,7 @@ also polite live regions (`aria-live="polite"` on the web build).
   settled change) in `announcer.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
   section's rows in `contract-pins.ts`, the contract and spot alerts' threshold parsing, strict check of each
   snapshot, status lines, board rows and spot alert button in `alerts.ts`, which alerts a snapshot just
-  moved past and their notifications' text and ids in `alert-notifications.ts`, the live-feed contract check in `feed-contract.ts`, and how
+  moved past and their notifications' text, ids and paths in `alert-notifications.ts`, the path a tapped notification may open in `alert-path.ts`, the live-feed contract check in `feed-contract.ts`, and how
   layouts follow the text size (`fontScale` to stacked rows, chart label size and padding, read-out
   line height, whole-word caps) in `text-scale.ts`).
 - `scripts/check-feeds.ts`: `npm run check:feeds`, the live-feed check the Feeds workflow runs.

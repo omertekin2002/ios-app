@@ -8,8 +8,34 @@ import UIKit
 private let vadePerfLog = OSLog(subsystem: "io.github.omertekin2002.vade", category: "perf")
 
 public final class VadeNativeModule: Module {
+  /// Forwards `VadeNotifications.didTapAlert` as `onNotificationTap` while JavaScript listens.
+  private var notificationTapObserver: NSObjectProtocol?
+
   public func definition() -> ModuleDefinition {
     Name("VadeNative")
+
+    // A tapped notification left a path for `consumeNotificationPathSync`.
+    Events("onNotificationTap")
+
+    OnStartObserving {
+      guard self.notificationTapObserver == nil else {
+        return
+      }
+      self.notificationTapObserver = NotificationCenter.default.addObserver(
+        forName: VadeNotifications.didTapAlert,
+        object: nil,
+        queue: nil
+      ) { [weak self] _ in
+        self?.sendEvent("onNotificationTap", [:])
+      }
+    }
+
+    OnStopObserving {
+      if let observer = self.notificationTapObserver {
+        NotificationCenter.default.removeObserver(observer)
+        self.notificationTapObserver = nil
+      }
+    }
 
     Constant("marketURL") {
       return VadeStore.marketURL
@@ -170,11 +196,17 @@ public final class VadeNativeModule: Module {
       }
     }
 
-    // Posts at once; the same id replaces an earlier notification. Resolves whether iOS accepted it.
-    AsyncFunction("postNotification") { (id: String, title: String, body: String, promise: Promise) in
-      VadeNotifications.shared.post(id: id, title: title, body: body) { posted in
+    // Posts at once; the same id replaces an earlier notification. `path` (the alert's screen) goes in
+    // its `userInfo` for a tap to open. Resolves whether iOS accepted it.
+    AsyncFunction("postNotification") { (id: String, title: String, body: String, path: String?, promise: Promise) in
+      VadeNotifications.shared.post(id: id, title: title, body: body, path: path) { posted in
         promise.resolve(posted)
       }
+    }
+
+    // The screen path of a notification tapped while the app runs, once: the second call gets `null`.
+    Function("consumeNotificationPathSync") { () -> String? in
+      return VadeStore.shared.consumeNotificationPath()
     }
 
     // MARK: - Views

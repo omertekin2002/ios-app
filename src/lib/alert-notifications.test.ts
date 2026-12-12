@@ -89,6 +89,7 @@ test('a contract alert going from not past to past notifies, with its yield and 
       id: `vade.alert:contract:USDTRY:USDTRYZ2026:${T2}`,
       title: 'USDTRYZ2026 annual yield above 35.00%',
       body: '35.44% in the 14:20 futuresyield data.',
+      path: '/contract/USDTRY/USDTRYZ2026',
     },
   ]);
 });
@@ -99,6 +100,7 @@ test('a spot alert going from not past to past notifies, in the market\'s price 
       id: `vade.alert:spot:USDTRY:${T2}`,
       title: 'USD/TRY spot above 51.5000',
       body: '51.5123 in the 14:20 futuresyield data.',
+      path: '/spot/USDTRY',
     },
   ]);
 });
@@ -242,6 +244,17 @@ test('a crossing published on an earlier date writes the date with the time', ()
   const before = [contractAlert({ state: stateAt('notPast', 34.9, '2026-12-01T17:00:00+03:00', '2026-12-01T17:05:00+03:00') })];
   const snapshot = snapshotWith(G2, { USDTRYZ2026: { annualizedYieldPercent: 35.44, updatedAt: yesterday } });
   assert.deepEqual(notified(before, snapshot).map((n) => n.body), ['35.44% in the 1 Dec 2026 18:09 futuresyield data.']);
+});
+
+test('each notification carries its alert\'s screen; a symbol that needs encoding is encoded', () => {
+  const past = stateAt('past', 35.44, T2, G2);
+  assert.equal(alertNotificationOf(contractAlert({ state: past }), YIELD_PAST, EN)?.path, '/contract/USDTRY/USDTRYZ2026');
+  assert.equal(alertNotificationOf(spotAlert({ state: past }), SPOT_PAST, EN)?.path, '/spot/USDTRY');
+  const odd = alertNotificationOf(contractAlert({ symbol: 'USD/TRY Z26', state: past }), YIELD_PAST, EN);
+  assert.equal(odd?.path, '/contract/USDTRY/USD%2FTRY%20Z26');
+  // The path is added; id, title and body read as before.
+  assert.equal(odd?.id, `vade.alert:contract:USDTRY:USD/TRY Z26:${T2}`);
+  assert.equal(odd?.title, 'USD/TRY Z26 annual yield above 35.00%');
 });
 
 test('alertNotificationOf gives nothing for an alert that is not past', () => {

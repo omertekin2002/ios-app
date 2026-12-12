@@ -358,9 +358,20 @@ export interface VadeNativeModule {
   requestNotificationPermission(): Promise<NotificationPermissionStatus>;
   /**
    * Posts a local notification at once (no trigger). A notification with the same `id` replaces the
-   * earlier one. Resolves whether iOS accepted it; never rejects.
+   * earlier one. `path` (the alert's screen) goes in its `userInfo` as `vade.path`, for a tap to open.
+   * Resolves whether iOS accepted it; never rejects.
    */
-  postNotification(id: string, title: string, body: string): Promise<boolean>;
+  postNotification(id: string, title: string, body: string, path: string | null): Promise<boolean>;
+  /**
+   * The screen path of a notification tapped while the app runs, once (`null` after that, or with
+   * none). A tap that launches the app becomes the launch URL ({@link consumeInitialURLSync}) instead.
+   */
+  consumeNotificationPathSync?(): string | null;
+  /**
+   * Subscribes to `onNotificationTap`, sent when a tapped notification left a path for
+   * {@link consumeNotificationPathSync}. Every Expo module object is an event emitter.
+   */
+  addListener?(eventName: 'onNotificationTap', listener: () => void): { remove(): void };
 }
 
 // MARK: - Notifications
@@ -377,8 +388,17 @@ export type VadeNotifications = {
   getPermission(): Promise<NotificationPermissionStatus>;
   /** Asks for permission (a system prompt only if not asked before). Never rejects. */
   requestPermission(): Promise<NotificationPermissionStatus>;
-  /** Posts a notification now; the same `id` replaces an earlier one. Resolves whether it was posted. Never rejects. */
-  post(id: string, title: string, body: string): Promise<boolean>;
+  /**
+   * Posts a notification now; the same `id` replaces an earlier one. Tapping it opens `path` (the
+   * alert's screen). Resolves whether it was posted. Never rejects.
+   */
+  post(id: string, title: string, body: string, path: string): Promise<boolean>;
+  /**
+   * Calls `listener` with the path of each notification the user taps from now on, and of one tapped
+   * since the app's launch link was read that no listener took yet. Each tap reaches one listener
+   * once. The path is unchecked: pass it through `isAlertPath` first. Returns the unsubscribe.
+   */
+  onTap(listener: (path: string) => void): () => void;
 };
 
 /** The part of AsyncStorage the app's caches use, served by the native store. */
