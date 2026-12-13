@@ -128,8 +128,25 @@ it with Remove.
 board's spot price a "Spot alert" button (with a bell; "Alert: above 51.0000" once one is set, and for
 VoiceOver "Spot alert for USD/TRY" or "Spot alert for USD/TRY, above 51.0000") opens the market's spot
 screen (`/spot/USDTRY`, titled "USD/TRY spot"): the spot price, its change and its published update time,
-then the same "Alert" section as a contract, whose field asks for a price ("Enter a spot price, e.g.
-51.5."). The spot header itself stays a VoiceOver heading, not a button. Spot alerts are saved with the
+then a "History" section, then the same "Alert" section as a contract, whose field asks for a price
+("Enter a spot price, e.g. 51.5."). The History section charts the spot futuresyield published with each
+archived session of the market (`spot.last` of each readable day in the same history archive as the
+contract screens, late-captured closes included, a non-finite value a gap, never 0), in the archive's
+latest `price_digits` with the device's separators, labelled with the lowest and highest price and the
+first and last session date. Its caption says what the values are, e.g. "futuresyield's spot reference
+at each end-of-day close, latest 1 Dec 2026.": the archived spot can be aligned to the futures' last
+trade, so it isn't an independent daily close, and the live spot and its update time stay in the header.
+It reads like a contract's History chart: a tap selects the nearest close with a published value
+("1 Dec 2026 · 50.8367", "Tap the chart to read a close" before one), a horizontal drag scrubs, tapping it
+again clears it, a mostly vertical drag still scrolls and pulls to refresh, and VoiceOver reads it as one
+adjustable element ("Spot at 8 closes from 10 Nov to 1 Dec 2026, lowest 50.1823, highest 50.8367", then
+"Spot on 1 Dec 2026: 50.8367" for the selected close) stepped with swipes up and down. There is no
+Yield/Price switch. Opening the spot screen loads the archive through `ContractHistoryProvider`, so it
+shares the cache and the download with the market's contract screens (the board still downloads none),
+and its pull to refresh refreshes the archive too. The section has the same loading, "History
+unavailable." with "Try again", saved copy and "Not enough archived closes yet." states as a contract's,
+and the spot header and Alert section never wait for them. Like the contract and fund screens, the
+spot screen goes back by the left-edge swipe only. The spot header itself stays a VoiceOver heading, not a button. Spot alerts are saved with the
 contract alerts in `vade.alerts.v1` and checked by the same rules on every loaded snapshot: strict
 comparison, the spot's `updated_at` (or the file's `generated_at` when that is null), and a market the
 file doesn't list or a file not newer than the last one checked changes nothing. Prices are written in
@@ -244,7 +261,7 @@ jump between: on the board the spot price, the chart's title and the contract li
 "Pinned" and "All contracts"); on the Funds tab the list ("Funds", or "Pinned" and "All funds", while
 no search or filter narrows it); on a fund the name (read with its umbrella and risk as one element),
 "Price history", "Returns" and "Details"; and on a contract "History", "Alert", "Prices", "Yield and maturity" and
-"Data"; on a spot screen the spot price and "Alert" (and on the board "Alerts" while an alert is past its threshold). The headings use the section header style and wrap at large text sizes. Each filter chip
+"Data"; on a spot screen the spot price, "History" and "Alert" (and on the board "Alerts" while an alert is past its threshold). The headings use the section header style and wrap at large text sizes. Each filter chip
 says its group: "Risk class 3", "Fund type: Para Piyasası Şemsiye Fonu, 2 funds" (the visible chip
 still says "3" or "Para Piyasası"). When the query, a chip or the horizon changes, VoiceOver
 announces the result once the list settles (about 0.75 s after the last change, so a typed word
@@ -257,9 +274,9 @@ also polite live regions (`aria-live="polite"` on the web build).
 - `src/app/`: Expo Router screens: `_layout.tsx` sets the device's number separators, is the root Stack and mounts `MarketProvider`,
   `FundsProvider`, `PinsProvider`, `ContractPinsProvider`, `AlertsProvider` and `ContractHistoryProvider`; `(tabs)/_layout.tsx` holds the two tabs, `(tabs)/index.tsx` the futures board (at
   `/`) and `(tabs)/funds.tsx` the fund list (at `/funds`); `spot/[market].tsx` is a market's spot screen
-  with its spot alert (at `/spot/USDTRY`); `contract/[market]/[symbol].tsx` is a
-  contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`), both on the root Stack,
-  both with the pin star in their header and both going back by the left-edge swipe only
+  with its history chart and spot alert (at `/spot/USDTRY`); `contract/[market]/[symbol].tsx` is a
+  contract's detail screen and `fund/[code].tsx` a fund's (at `/fund/AAL`), both on the root Stack and
+  both with the pin star in their header. All three go back by the left-edge swipe only
   (`fullScreenGestureEnabled: false`), so a sideways drag along their charts reads them.
 - `src/components/`: React Native components for the screens (`MarketSwitcher`, `SegmentedControl` (the
   segments `CurveSwitcher` and the alert's Above/Below share), `AlertEditor` (the "Alert" section of a
@@ -272,7 +289,10 @@ also polite live regions (`aria-live="polite"` on the web build).
   `PinnedContracts` (the board's), `PinnedSection` (the headers and the "No longer listed" row both
   share), `SectionHeader` (the section heading style the Pinned sections, the tabs' list headings and
   the detail screens' groups share), `ContractHistory` (a contract's "History" section, its Yield/Price
-  switch and its states, with the same touch read-out and adjustable chart as `PriceChart`), `LineChartSvg` (the dated line chart `PriceChart` and `ContractHistory` both draw), `PinButton` (the detail screens' star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
+  switch and its states) and `SpotHistory` (a spot screen's "History" section), both drawing
+  `HistoryChart` (the chart, its read-out line and caption, with the same touch read-out and adjustable
+  chart as `PriceChart`; `HistoryChart.native.tsx` on iOS) and `HistoryStatus` (the loading and
+  unavailable states), `LineChartSvg` (the dated line chart `PriceChart` and `HistoryChart` both draw), `PinButton` (the detail screens' star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
   tab's fund type and risk chips), `TabIcons`, and `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
@@ -282,8 +302,8 @@ also polite live regions (`aria-live="polite"` on the web build).
   pinned funds and contracts, held once in `PinsProvider` and `ContractPinsProvider` so a star toggled
   on a detail screen shows on its tab after Back, each reading only its own key and never `funds.json`
   or `market.json`; `useContractHistory.tsx`: each market's history archive, held once in
-  `ContractHistoryProvider` so every contract of a market shares one download, loaded only when one of
-  its contracts first opens; `useAlerts.tsx`: the contract and spot alerts, held once in `AlertsProvider`, which
+  `ContractHistoryProvider` so every contract of a market and its spot screen share one download, loaded
+  only when one of its contracts or its spot screen first opens; `useAlerts.tsx`: the contract and spot alerts, held once in `AlertsProvider`, which
   checks every snapshot `MarketProvider` delivers, saves the state only when it changes and posts the
   notifications for alerts that just went past (with the "Notify me" switch in `useAlertNotify.ts`); `useFeed`: the cache-then-refresh wiring both share; `useChartTouch`: the tap, scrub
   and scroll handling every chart's touch read-out shares (the board's curves, a fund's price chart and
@@ -342,7 +362,7 @@ also polite live regions (`aria-live="polite"` on the web build).
   text in `price-curve.ts`, a fund's price
   chart layout (a line that breaks at missing prices), spoken summary and read-out text in `price-chart.ts`, a
   contract's history (the yield and price series from the archive, the measure each view labels and reads
-  with, its chart layout, spoken summary, read-out text, selectable closes, caption and per-market load
+  with, and the spot screen's spot series, measure and caption, its chart layout, spoken summary, read-out text, selectable closes, caption and per-market load
   state) in `contract-history.ts`, the
   contract detail screen's lookup and rows (in their headed groups) in `contract-detail.ts`, and the
   fund detail screen's in `fund-detail.ts`, the wait before a screen reader announcement (one per

@@ -1,13 +1,13 @@
 /**
  * A contract's history on its detail screen, in two views a Yield/Price switch picks between: the
- * series of its published annual yield, or of its published last price, at each archived close; the
- * chart's layout and labels, the spoken summary, the touch and VoiceOver read-out of one close, and
- * the caption under it.
+ * series of its published annual yield, or of its published last price, at each archived close; a
+ * market's published spot price at each archived close on its spot screen; the chart's layout and
+ * labels, the spoken summary, the touch and VoiceOver read-out of one close, and the caption under it.
  *
  * Pure module: no React Native imports, so `node --test` can run it directly.
  * Values are read as published, never recalculated: each point is the archived day's own
- * `annualized_yield_percent` or `last` for this exact symbol, and the lowest and highest labels are
- * picked from them.
+ * `annualized_yield_percent` or `last` for this exact symbol (or its market's `spot.last`), and the
+ * lowest and highest labels are picked from them.
  */
 
 import type { CurveKind } from '../data/market/curve-preference.ts';
@@ -96,6 +96,19 @@ export function historyPriceDigits(history: MarketHistory): number {
   return history.days.at(-1)?.market.priceDigits ?? 2;
 }
 
+/**
+ * The spot screen's series: one point per readable archived day, with the spot price futuresyield
+ * published with that session (`market.spot.last`). As in the contract's price view, days captured
+ * after midnight (`date` ≠ `market_date`) are kept, since the price is what was published for that
+ * session. A non-finite value is a gap, never 0.
+ */
+export function spotHistorySeries(history: MarketHistory): ContractHistorySeries {
+  return {
+    points: history.days.map((day) => ({ date: day.date, value: publishedValue(day.market.spot.last) })),
+    leftOut: 0,
+  };
+}
+
 /** What one view of the history chart plots, and how it names and writes its values. */
 export type HistoryMeasure = {
   curve: CurveKind;
@@ -118,6 +131,19 @@ export const YIELD_MEASURE: HistoryMeasure = {
 /** The price view: the published last price in the market's `price_digits`, e.g. "52.1200". */
 export function priceMeasure(priceDigits: number): HistoryMeasure {
   return { curve: 'price', name: 'Last price', shortName: 'price', format: (value) => formatPrice(value, priceDigits) };
+}
+
+/**
+ * The spot chart's measure: the published spot price in the market's `price_digits`, read out as
+ * "Spot on 4 Dec 2026: 51.2062".
+ */
+export function spotMeasure(priceDigits: number): HistoryMeasure {
+  return { curve: 'price', name: 'Spot', shortName: 'spot', format: (value) => formatPrice(value, priceDigits) };
+}
+
+/** The series and measure the spot screen's "History" section charts. */
+export function spotHistoryOf(history: MarketHistory): { series: ContractHistorySeries; measure: HistoryMeasure } {
+  return { series: spotHistorySeries(history), measure: spotMeasure(historyPriceDigits(history)) };
 }
 
 /** The series and measure `curve` shows for `symbol`. */
@@ -253,6 +279,19 @@ export function historyCaption(
         : `${series.leftOut} closes captured after midnight aren't shown.`,
     );
   }
+  if (savedCopy) lines.push(HISTORY_SAVED_COPY);
+  return lines;
+}
+
+/**
+ * The caption under the spot screen's chart: what the values are (futuresyield's spot reference,
+ * which can be aligned to the futures' last trade, so not an independent daily close) and the
+ * archive's latest day, then a line when the archive is a saved copy.
+ */
+export function spotHistoryCaption(history: MarketHistory, savedCopy: boolean): string[] {
+  const latestDate = latestHistoryDate(history);
+  const latest = latestDate === null ? '' : `, latest ${formatChartDate(latestDate)}`;
+  const lines = [`futuresyield's spot reference at each end-of-day close${latest}.`];
   if (savedCopy) lines.push(HISTORY_SAVED_COPY);
   return lines;
 }

@@ -6,6 +6,8 @@ import { AlertEditor, type AlertTarget } from '../../components/AlertEditor.tsx'
 import { MarketFreshnessBanner } from '../../components/FreshnessBanner.tsx';
 import { MarketError, MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
 import { SpotHeader } from '../../components/SpotHeader.tsx';
+import { SpotHistory } from '../../components/SpotHistory.tsx';
+import { useRefreshContractHistory } from '../../hooks/useContractHistory.tsx';
 import { useMarket } from '../../hooks/useMarket.tsx';
 import { marketOf, spotName } from '../../lib/alerts.ts';
 import { spotUpdatedText } from '../../lib/board.ts';
@@ -19,24 +21,27 @@ function param(value: string | string[] | undefined): string {
 
 /**
  * A market's spot screen, opened from the board's spot alert button or a spot row in its Alerts
- * section: the spot price, its change and its published update time, then the "Alert" section that
- * sets one alert on the published spot price. A market the current file doesn't list shows "This
- * market is no longer listed." with its saved alert, which can be removed.
+ * section: the spot price, its change and its published update time, then the "History" section (the
+ * spot futuresyield published at each archived close), then the "Alert" section that sets one alert
+ * on the published spot price. A market the current file doesn't list shows "This market is no longer
+ * listed." with its saved alert, which can be removed, and no chart.
  */
 export default function SpotDetailScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ market: string }>();
   const { view, refresh } = useMarket();
+  const refreshHistory = useRefreshContractHistory();
   const [pulling, setPulling] = useState(false);
 
   const snapshot = view.kind === 'board' ? view.snapshot : null;
   const marketKey = param(params.market);
 
+  // Pull to refresh also refreshes the market's history archive (its section has already loaded it).
   const onPull = useCallback(() => {
     setPulling(true);
-    void refresh().then(() => setPulling(false));
-  }, [refresh]);
+    void Promise.all([refresh(), refreshHistory(marketKey)]).then(() => setPulling(false));
+  }, [refresh, refreshHistory, marketKey]);
 
   const retry = useCallback(() => void refresh(), [refresh]);
 
@@ -112,6 +117,8 @@ export default function SpotDetailScreen() {
       <Text style={[styles.updated, { color: colors.text }]} testID="spot-updated">
         {spotUpdatedText(market)}
       </Text>
+      <SpotHistory market={market.key} />
+      {/* Below the History chart, outside its touch area. */}
       {alertTarget === null ? null : <AlertEditor target={alertTarget} reference={view.snapshot.generatedAt} />}
       <Text style={[styles.caption, { color: colors.text }]} testID="data-caption">
         Data from futuresyield, generated {formatTimestamp(view.snapshot.generatedAt)}.

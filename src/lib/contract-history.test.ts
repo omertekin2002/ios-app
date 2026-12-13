@@ -25,6 +25,10 @@ import {
   NOT_ENOUGH_CLOSES,
   priceMeasure,
   selectableCloses,
+  spotHistoryCaption,
+  spotHistoryOf,
+  spotHistorySeries,
+  spotMeasure,
   widestHistoryLabel,
   YIELD_MEASURE,
   type ContractHistorySeries,
@@ -443,6 +447,141 @@ test('contractHistoryOf picks the series and measure for each view; the yield vi
   const priceView = contractHistoryOf(h, 'USDTRYZ2026', 'price');
   assert.equal(priceView.measure.curve, 'price');
   assert.deepEqual(priceView.series, contractPriceSeries(h, 'USDTRYZ2026'));
+});
+
+// --- spot ---
+
+const SPOT = spotMeasure(4);
+
+test('the spot series has one point per readable archived day with its published spot.last, late-captured closes included', () => {
+  const series = spotHistorySeries(history());
+  assert.deepEqual(series.points, [
+    // 10 and 11 Nov were captured after midnight (date ≠ market_date): kept, as in the price view.
+    { date: '2026-11-10', value: 50.18234 },
+    { date: '2026-11-11', value: 50.21106 },
+    { date: '2026-11-12', value: 50.251960000000004 },
+    { date: '2026-11-13', value: 50.36395 },
+    { date: '2026-11-16', value: 50.381550000000004 },
+    { date: '2026-11-17', value: 50.41443 },
+    { date: '2026-11-18', value: 50.42352 },
+    // The day's own `spot.last`, not its `spot.latest.last` (50.83203).
+    { date: '2026-12-01', value: 50.83667 },
+  ]);
+  assert.equal(series.leftOut, 0);
+  assert.equal(hasEnoughCloses(series), true);
+  assert.deepEqual(spotHistoryOf(history()).series, series);
+});
+
+test('a skipped malformed day is not a spot point, and a non-finite spot is a gap, never 0', () => {
+  const raw = rawFixture();
+  raw.days[3].market.spot.last = 'x'; // 13 Nov: the whole day can't be read
+  assert.ok(!spotHistorySeries(parseMarketHistory(raw, 'USDTRY')).points.some((point) => point.date === '2026-11-13'));
+
+  const h = history();
+  h.days[3]!.market.spot.last = Number.NaN; // 13 Nov
+  h.days[5]!.market.spot.last = Number.POSITIVE_INFINITY; // 17 Nov
+  const series = spotHistorySeries(h);
+  assert.equal(series.points.length, 8);
+  assert.deepEqual(series.points[3], { date: '2026-11-13', value: null });
+  assert.deepEqual(series.points[5], { date: '2026-11-17', value: null });
+  const layout = historyLayout(series, SPOT, BOX);
+  assert.equal(layout.points.length, 6);
+  // 16 Nov sits between the two gaps: an isolated point, drawn as its own dot.
+  assert.deepEqual(commands(layout.path), ['M', 'L', 'L', 'M', 'M', 'L']);
+  assert.deepEqual(layout.isolated.map((point) => point.date), ['2026-11-16']);
+  const keys = selectableCloses(layout);
+  assert.ok(!keys.includes('2026-11-13') && !keys.includes('2026-11-17'));
+  // VoiceOver steps across both gaps.
+  assert.equal(keyAfterAction('increment', keys, '2026-11-12'), '2026-11-16');
+  assert.equal(keyAfterAction('increment', keys, '2026-11-16'), '2026-11-18');
+  assert.equal(keyAfterAction('decrement', keys, '2026-11-18'), '2026-11-16');
+  assert.equal(
+    historyAccessibilityLabel(series, SPOT),
+    'Spot at 6 closes (2 more without a published spot) from 10 Nov to 1 Dec 2026, lowest 50.1823, highest 50.8367',
+  );
+
+  // Fewer than two published values is not enough to draw.
+  const one = history();
+  for (const day of one.days.slice(1)) day.market.spot.last = Number.NaN;
+  assert.equal(hasEnoughCloses(spotHistorySeries(one)), false);
+  assert.equal(hasEnoughCloses(spotHistorySeries({ market: 'USDTRY', days: [], skipped: 0 })), false);
+});
+
+test('the spot chart is labelled with the lowest and highest published spot in the archive’s price_digits', () => {
+  const { series, measure } = spotHistoryOf(history());
+  assert.equal(measure.name, 'Spot');
+  assert.equal(measure.curve, 'price');
+  const layout = historyLayout(series, measure, BOX);
+  assert.deepEqual(commands(layout.path), ['M', 'L', 'L', 'L', 'L', 'L', 'L', 'L']);
+  assert.deepEqual(
+    layout.yLabels.map((label) => label.text),
+    ['50.8367', '50.1823'],
+  );
+  assert.deepEqual(
+    layout.xLabels.map((label) => label.text),
+    ['10 Nov 2026', '1 Dec 2026'],
+  );
+  assert.equal(widestHistoryLabel(series, measure), '50.8367'.length);
+
+  // The latest day's price_digits, e.g. 2 for gold.
+  const raw = rawFixture();
+  raw.days[7].market.price_digits = 2;
+  assert.equal(spotHistoryOf(parseMarketHistory(raw, 'USDTRY')).measure.format(50.83667), '50.84');
+  assert.equal(spotMeasure(2).format(4123.456), '4,123.46');
+  setNumberSeparators(TR);
+  try {
+    assert.equal(spotMeasure(2).format(4123.456), '4.123,46');
+    assert.equal(
+      historyAccessibilityLabel(series, measure),
+      'Spot at 8 closes from 10 Nov to 1 Dec 2026, lowest 50,1823, highest 50,8367',
+    );
+    assert.equal(historyReadoutOf({ date: '2026-12-04', price: 51.2062 }, measure).text, '4 Dec 2026 · 51,2062');
+  } finally {
+    setNumberSeparators(DEFAULT_SEPARATORS);
+  }
+});
+
+test('the spot spoken summary and read-out name the spot', () => {
+  const { series, measure } = spotHistoryOf(history());
+  assert.equal(
+    historyAccessibilityLabel(series, measure),
+    'Spot at 8 closes from 10 Nov to 1 Dec 2026, lowest 50.1823, highest 50.8367',
+  );
+  const readout = historyReadoutOf({ date: '2026-12-04', price: 51.2062 }, SPOT);
+  assert.equal(readout.text, '4 Dec 2026 · 51.2062');
+  assert.equal(readout.accessibilityLabel, 'Spot on 4 Dec 2026: 51.2062');
+  const layout = historyLayout(series, measure, BOX);
+  assert.deepEqual(
+    layout.points.map((point) => historyReadoutOf(point, measure).text),
+    [
+      '10 Nov 2026 · 50.1823',
+      '11 Nov 2026 · 50.2111',
+      '12 Nov 2026 · 50.2520',
+      '13 Nov 2026 · 50.3640',
+      '16 Nov 2026 · 50.3816',
+      '17 Nov 2026 · 50.4144',
+      '18 Nov 2026 · 50.4235',
+      '1 Dec 2026 · 50.8367',
+    ],
+  );
+  const keys = selectableCloses(layout);
+  assert.equal(keyAfterAction('increment', keys, null), '2026-11-10');
+  assert.equal(keyAfterAction('decrement', keys, null), '2026-12-01');
+  assert.equal(keyAfterAction('increment', keys, '2026-12-01'), '2026-12-01');
+});
+
+test('the spot caption calls the values futuresyield’s spot reference and names the latest session, then a saved copy', () => {
+  const h = history();
+  assert.deepEqual(spotHistoryCaption(h, false), [
+    "futuresyield's spot reference at each end-of-day close, latest 1 Dec 2026.",
+  ]);
+  assert.deepEqual(spotHistoryCaption(h, true), [
+    "futuresyield's spot reference at each end-of-day close, latest 1 Dec 2026.",
+    HISTORY_SAVED_COPY,
+  ]);
+  assert.deepEqual(spotHistoryCaption({ market: 'USDTRY', days: [], skipped: 0 }, false), [
+    "futuresyield's spot reference at each end-of-day close.",
+  ]);
 });
 
 // --- load state ---

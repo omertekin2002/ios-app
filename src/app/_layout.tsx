@@ -30,8 +30,8 @@ try {
 const TABS_OPTIONS = { headerShown: false, title: 'Vade' } as const;
 
 /**
- * Back by swiping from the left edge only, here and on a fund: on iOS 26 a sideways drag anywhere
- * would also go back, and a drag along the history chart reads it instead.
+ * Back by swiping from the left edge only, here, on a spot screen and on a fund: on iOS 26 a sideways
+ * drag anywhere would also go back, and a drag along the history chart reads it instead.
  */
 const CONTRACT_OPTIONS = {
   title: 'Contract',
@@ -40,11 +40,15 @@ const CONTRACT_OPTIONS = {
   fullScreenGestureEnabled: false,
 } as const;
 
-/** A market's spot price and its spot alert, opened from the board. */
+/**
+ * A market's spot price, its history chart and its spot alert, opened from the board. Back by swiping
+ * from the left edge only, so a sideways drag along the history chart reads it.
+ */
 const SPOT_OPTIONS = {
   title: 'Spot',
   headerLargeTitle: false,
   headerBackTitle: 'Board',
+  fullScreenGestureEnabled: false,
 } as const;
 
 /**
@@ -91,7 +95,7 @@ export default function RootLayout() {
               <ContractPinsProvider>
                 {/* The contract and spot alerts, checked against every snapshot MarketProvider delivers; they fetch nothing. */}
                 <AlertsProvider>
-                  {/* Each market's history archive, loaded when one of its contracts first opens (never by the board). */}
+                  {/* Each market's history archive, loaded when one of its contracts or its spot screen first opens (never by the board). */}
                   <ContractHistoryProvider>
                     <NotificationTaps />
                     <Stack>
