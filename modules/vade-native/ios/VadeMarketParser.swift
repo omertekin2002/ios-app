@@ -1148,9 +1148,9 @@ enum VadeMarketParser {
   /// `readSpotPaceWindow`: `nil` when a field it shows has the wrong shape.
   private static func spotPaceWindow(_ window: VadeJSONObject) -> NativeMarketSpotPaceWindowValue? {
     guard case .number(let lookbackDays)? = window["lookback_days"], isInteger(lookbackDays), lookbackDays > 0,
-      let startDate = nonEmptyString(window["start_date"]),
+      let startDate = calendarDate(window["start_date"]),
       let startSpot = finiteNumber(window["start_spot"]),
-      let endDate = nonEmptyString(window["end_date"]),
+      let endDate = calendarDate(window["end_date"]),
       let endSpot = finiteNumber(window["end_spot"]),
       let annualizedPercent = finiteNumber(window["annualized_percent"])
     else {
@@ -1231,6 +1231,15 @@ enum VadeMarketParser {
   /// `string`: a non-empty string.
   private static func nonEmptyString(_ value: VadeJSONValue?) -> String? {
     guard case .string(let string)? = value, !string.isEmpty else {
+      return nil
+    }
+    return string
+  }
+
+  /// `isCalendarDate`: a `YYYY-MM-DD` date that exists (`VadeTime.epochMs` reads exactly those when
+  /// the text is ten bytes long, and rejects 30 February).
+  private static func calendarDate(_ value: VadeJSONValue?) -> String? {
+    guard case .string(let string)? = value, string.utf8.count == 10, VadeTime.epochMs(string) != nil else {
       return nil
     }
     return string

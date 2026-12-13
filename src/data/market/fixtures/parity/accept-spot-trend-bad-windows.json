@@ -31,6 +31,18 @@
         "annualized_percent": 22.17994923529769,
         "selection": "highest_daily_factor",
         "windows": [
+          {"lookback_days": 1e300, "start_date": "2026-06-04", "start_spot": 46.0546, "end_date": "2026-12-01", "end_spot": 50.83667, "annualized_percent": -0},
+          {"lookback_days": 30, "start_date": "2026-02-30", "start_spot": 50.0921, "end_date": "2026-12-01", "end_spot": 50.83667, "days": 30, "daily_factor": 1.0005, "annualized_percent": 19.663650419369084},
+          {"lookback_days": 30, "start_date": "2025-02-29", "start_spot": 50.0921, "end_date": "2026-12-01", "end_spot": 50.83667, "days": 30, "daily_factor": 1.0005, "annualized_percent": 19.663650419369084},
+          {"lookback_days": 30, "start_date": "2026-13-01", "start_spot": 50.0921, "end_date": "2026-12-01", "end_spot": 50.83667, "days": 30, "daily_factor": 1.0005, "annualized_percent": 19.663650419369084},
+          {"lookback_days": 30, "start_date": "2026-00-10", "start_spot": 50.0921, "end_date": "2026-12-01", "end_spot": 50.83667, "days": 30, "daily_factor": 1.0005, "annualized_percent": 19.663650419369084},
+          {"lookback_days": 30, "start_date": "2026-12-1", "start_spot": 50.0921, "end_date": "2026-12-01", "end_spot": 50.83667, "days": 30, "daily_factor": 1.0005, "annualized_percent": 19.663650419369084},
+          {"lookback_days": 30, "start_date": "2026-11-01T00:00:00Z", "start_spot": 50.0921, "end_date": "2026-12-01", "end_spot": 50.83667, "days": 30, "daily_factor": 1.0005, "annualized_percent": 19.663650419369084},
+          {"lookback_days": 30, "start_date": "2026-11-01", "start_spot": 50.0921, "end_date": "2026-04-31", "end_spot": 50.83667, "days": 30, "daily_factor": 1.0005, "annualized_percent": 19.663650419369084},
+          {"lookback_days": 30, "start_date": "２０２６-11-01", "start_spot": 50.0921, "end_date": "2026-12-01", "end_spot": 50.83667, "days": 30, "daily_factor": 1.0005, "annualized_percent": 19.663650419369084},
+          {"lookback_days": 30, "start_date": "2024-02-29", "start_spot": 50.0921, "end_date": "2026-12-01", "end_spot": 50.83667, "days": 30, "daily_factor": 1.0005, "annualized_percent": 19.663650419369084},
+          {"lookback_days": 30, "start_date": "2000-02-29", "start_spot": 50.0921, "end_date": "2026-12-01", "end_spot": 50.83667, "days": 30, "daily_factor": 1.0005, "annualized_percent": 19.663650419369084},
+          {"lookback_days": 30, "start_date": "1900-02-29", "start_spot": 50.0921, "end_date": "2026-12-01", "end_spot": 50.83667, "days": 30, "daily_factor": 1.0005, "annualized_percent": 19.663650419369084},
           {
             "lookback_days": 365,
             "start_date": "2025-12-01",

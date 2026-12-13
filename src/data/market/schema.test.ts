@@ -281,10 +281,16 @@ test('skips a malformed spot pace window and keeps the others in published order
   windows.push({ ...windows[2], annualized_percent: 1e400 }, { ...windows[2], lookback_days: 7.5 });
   // futuresyield's placeholder for a window it couldn't measure.
   windows.push({ lookback_days: 90, daily_factor: null });
+  // Dates that aren't YYYY-MM-DD dates that exist.
+  for (const date of ['2026-02-30', '2025-02-29', '2026-13-01', '2026-00-10', '2026-12-1', '2026-12-01T00:00:00Z', '1 Dec 2026']) {
+    windows.push({ ...windows[0], start_date: date }, { ...windows[2], end_date: date });
+  }
+  // 29 February in a leap year exists.
+  windows.push({ ...windows[2], start_date: '2024-02-29' });
   const trend = parseMarketSnapshot(raw).markets.USDTRY.spotTrend;
   assert.deepEqual(
     trend?.windows.map((window) => window.lookbackDays),
-    [365, 30],
+    [365, 30, 30],
   );
 });
 
@@ -303,6 +309,7 @@ test('a missing, null or malformed spot_trend reads as null and leaves the rest 
     ['a fractional lookback', (trend) => ({ ...trend, lookback_days: 30.5 })],
     ['a numeric start date', (trend) => ({ ...trend, start_date: 20260604 })],
     ['an empty end date', (trend) => ({ ...trend, end_date: '' })],
+    ['an impossible start date', (trend) => ({ ...trend, start_date: '2026-06-31' })],
     ['a string spot', (trend) => ({ ...trend, end_spot: '50.83667' })],
     ['a null pace', (trend) => ({ ...trend, annualized_percent: null })],
     ['a numeric selection', (trend) => ({ ...trend, selection: 1 })],

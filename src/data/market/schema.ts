@@ -231,12 +231,28 @@ function readSpot(value: unknown, path: string): Spot {
   };
 }
 
+const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Whether `value` is a `YYYY-MM-DD` date that exists (no 30 February), read from the text alone. */
+function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const match = CALENDAR_DATE.exec(value);
+  if (match === null) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = month === 2 ? (leap ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31;
+  return day <= days;
+}
+
 /**
  * A spot pace window, or `null` when any field it shows has the wrong shape: `lookback_days` an
- * integer > 0, both dates non-empty strings, both spots and `annualized_percent` finite numbers.
- * Never throws.
+ * integer > 0, both dates `YYYY-MM-DD` dates that exist, both spots and `annualized_percent` finite
+ * numbers. Never throws.
  */
-function readSpotPaceWindow(value: unknown): SpotPaceWindow | null {
+export function readSpotPaceWindow(value: unknown): SpotPaceWindow | null {
   if (!isObject(value)) return null;
   const lookbackDays = value.lookback_days;
   const startDate = value.start_date;
@@ -247,11 +263,9 @@ function readSpotPaceWindow(value: unknown): SpotPaceWindow | null {
   if (
     !Number.isInteger(lookbackDays) ||
     (lookbackDays as number) <= 0 ||
-    typeof startDate !== 'string' ||
-    startDate === '' ||
+    !isCalendarDate(startDate) ||
     !isFiniteNumber(startSpot) ||
-    typeof endDate !== 'string' ||
-    endDate === '' ||
+    !isCalendarDate(endDate) ||
     !isFiniteNumber(endSpot) ||
     !isFiniteNumber(annualizedPercent)
   ) {

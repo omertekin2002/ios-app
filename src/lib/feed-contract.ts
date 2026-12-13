@@ -36,6 +36,7 @@ import {
 import {
   InvalidMarketDataError,
   parseMarketSnapshot,
+  readSpotPaceWindow,
   UnsupportedSchemaError,
   type MarketSnapshot,
 } from '../data/market/schema.ts';
@@ -211,13 +212,16 @@ function spotTrendChecks(json: unknown, snapshot: MarketSnapshot): string[] {
       );
       continue;
     }
+    // Each window on its own, so a kept placeholder can't hide a measured window the reader skips.
     const listed = isObject(published) && Array.isArray(published.windows) ? published.windows : [];
-    const measured = listed.filter((window) => !isUnmeasuredWindow(window)).length;
-    if (market.spotTrend.windows.length < measured) {
+    listed.forEach((window, index) => {
+      if (isUnmeasuredWindow(window) || readSpotPaceWindow(window) !== null) return;
+      const lookback = isObject(window) ? window.lookback_days : undefined;
       problems.push(
-        `market ${key}: the app reads ${market.spotTrend.windows.length} of the ${measured} measured spot_trend windows`,
+        `market ${key}: the app can't read measured spot_trend window ${index}` +
+          (typeof lookback === 'number' ? ` (${lookback}-day lookback)` : ''),
       );
-    }
+    });
   }
   return problems;
 }

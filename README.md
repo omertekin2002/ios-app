@@ -162,7 +162,7 @@ lookback, not a duration: futuresyield starts a window at the last close on or b
 back, so a weekend or holiday stretches the span (the dates show by how much). A window futuresyield
 couldn't measure (published as `{"lookback_days": 365, "daily_factor": null}`) is left out. Values are shown as published: nothing is recomputed or subtracted from a yield,
 and there is no carry or expected spot. The trend is read leniently (`readSpotTrend` in `schema.ts`, and
-the same rules in Swift): a missing, `null` or malformed trend reads as none and a malformed window is
+the same rules in Swift; dates must be `YYYY-MM-DD` dates that exist): a missing, `null` or malformed trend reads as none and a malformed window is
 skipped, so it never turns the board into an error. Like the contract and fund screens, the
 spot screen goes back by the left-edge swipe only. The spot header itself stays a VoiceOver heading, not a button. Spot alerts are saved with the
 contract alerts in `vade.alerts.v1` and checked by the same rules on every loaded snapshot: strict

@@ -97,7 +97,7 @@ test("market: USD/TRY's spot pace must stay readable, though the app reads it le
   const window = marketFixture();
   window.markets.USDTRY.spot_trend.windows[1].start_spot = null;
   assert.deepEqual(checkMarketFeed(window, NOW).problems, [
-    'market USDTRY: the app reads 2 of the 3 measured spot_trend windows',
+    "market USDTRY: the app can't read measured spot_trend window 1 (180-day lookback)",
   ]);
 
   // A window futuresyield couldn't measure is listed as a placeholder; the app skipping it is fine.
@@ -106,7 +106,15 @@ test("market: USD/TRY's spot pace must stay readable, though the app reads it le
   assert.deepEqual(checkMarketFeed(unmeasured, NOW).problems, []);
   unmeasured.markets.USDTRY.spot_trend.windows[1].end_spot = 'n/a';
   assert.deepEqual(checkMarketFeed(unmeasured, NOW).problems, [
-    'market USDTRY: the app reads 1 of the 2 measured spot_trend windows',
+    "market USDTRY: the app can't read measured spot_trend window 1 (180-day lookback)",
+  ]);
+
+  // A placeholder the reader keeps can't hide a measured window it skips.
+  const masked = marketFixture();
+  masked.markets.USDTRY.spot_trend.windows[0].daily_factor = null;
+  masked.markets.USDTRY.spot_trend.windows[2].start_date = '2026-02-30';
+  assert.deepEqual(checkMarketFeed(masked, NOW).problems, [
+    "market USDTRY: the app can't read measured spot_trend window 2 (30-day lookback)",
   ]);
 
   // An older trend without windows still fits.

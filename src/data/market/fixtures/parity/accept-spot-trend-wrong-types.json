@@ -5,6 +5,7 @@
   "timezone": "Europe/Istanbul",
   "default_market": "USDTRY",
   "market_order": [
+    "PLNTRY",
     "USDTRY",
     "EURTRY",
     "XAUTRY",
@@ -17,6 +18,55 @@
     "NOKTRY"
   ],
   "markets": {
+    "PLNTRY": {
+      "key": "PLNTRY",
+      "pair": "PLN/TRY",
+      "price_digits": 4,
+      "spot": {
+        "last": 12.5,
+        "change_percent": null,
+        "updated_at": null
+      },
+      "spot_trend": {
+        "lookback_days": 180,
+        "start_date": "2026-06-31",
+        "start_spot": 50.0921,
+        "end_date": "2026-12-01",
+        "end_spot": 50.83667,
+        "days": 180,
+        "daily_factor": 1.0005,
+        "annualized_percent": 19.663650419369084,
+        "windows": [
+          {
+            "lookback_days": 30,
+            "start_date": "2026-11-01",
+            "start_spot": 50.0921,
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 30,
+            "daily_factor": 1.0005,
+            "annualized_percent": 19.663650419369084
+          }
+        ],
+        "source": "x"
+      },
+      "contracts": [
+        {
+          "symbol": "PLNTRYZ2026",
+          "label": "Dec 2026",
+          "maturity_date": "2026-12-31",
+          "days_to_maturity": 30,
+          "last": 12.6,
+          "change_percent": null,
+          "bid": null,
+          "ask": null,
+          "premium_percent": null,
+          "annualized_yield_percent": null,
+          "updated_at": null,
+          "status": "available"
+        }
+      ]
+    },
     "USDTRY": {
       "key": "USDTRY",
       "pair": "USD/TRY",
