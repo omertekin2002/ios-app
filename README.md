@@ -15,7 +15,13 @@ futuresyield should be publishing, weekdays 09:20–23:20 Istanbul time) or mark
 Each contract row shows its last price with the contract's published daily change next to it, written
 and coloured as the spot header's change (green up, red down, "—" when the file publishes none, never
 computed from the prices); VoiceOver reads it as "price change" between the last price and the annual
-yield.
+yield. When a row's annual yield reads differently from the one the board showed before this visit (a
+visit starts at launch and on each return to the foreground), the row also shows the earlier published
+yield under it, "was 35.12% / yr", in the list and in Pinned, and VoiceOver adds ", was 35.12%" after
+the annual yield. Only published values are shown, never a difference. The yields each market showed are
+saved on the device (`vade.board.seen.v1`) as the board shows them; the first time a market shows in a
+visit, the saved ones become that visit's baseline, so a newer file later in the same visit is compared
+against the same baseline and a relaunch with the same file marks nothing.
 Under the spot price, a chart draws the chosen market's implied annual yield curve: one point per
 available contract with a published annual yield, by days to maturity, labelled with the lowest and
 highest yield and the first and last maturity. Tapping the curve selects the nearest contract (a touch
@@ -270,7 +276,7 @@ also polite live regions (`aria-live="polite"` on the web build).
   tab's fund type and risk chips), `TabIcons`, and `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
-  refresh; `useMarketPreference`: the remembered market; `useCurvePreference`: a remembered Yield/Price choice, the board's or the history chart's; `useFunds.tsx`: the fund data, held once in
+  refresh; `useMarketPreference`: the remembered market; `useCurvePreference`: a remembered Yield/Price choice, the board's or the history chart's; `useSeenYields`: the board's per-visit baseline of the yields last shown, latched per market and saved as each snapshot shows, only while the board is focused and the app is in the foreground; `useFunds.tsx`: the fund data, held once in
   `FundsProvider` for the Funds tab and the fund detail screen, loaded only when one of them
   first opens, and refreshed on return to the foreground (AppState) only after that; `usePins.tsx`: the
   pinned funds and contracts, held once in `PinsProvider` and `ContractPinsProvider` so a star toggled
@@ -294,6 +300,9 @@ also polite live regions (`aria-live="polite"` on the web build).
   `vade.board.curve.v1` and `vade.history.curve.v1`, `yield` or `price`; anything else reads as `yield`) and the pinned contracts (`contract-pins.ts`, key
   `vade.contracts.pins.v1`, `{ market, symbol }` pairs, each once, oldest pin first; a corrupt or
   unreadable entry reads as no pins and a refused write keeps the pin for the session), the contract
+  and the contracts' annual yields as the board last showed them (`seen-yields.ts`, key
+  `vade.board.seen.v1`, one `{ generatedAt, yields }` entry per market key; a corrupt or wrong-shaped
+  value reads as nothing seen and a refused write returns `false`), the contract
   and spot alerts (`alerts.ts`, key `vade.alerts.v1`, one per market + symbol and one spot alert per
   market, each with its direction, threshold and last seen state; edits before hydration are replayed and writes are serialized), the
   alerts' "Notify me" switch (`alert-notify.ts`, key `vade.alerts.notify.v1`, off unless saved on), and
@@ -337,7 +346,8 @@ also polite live regions (`aria-live="polite"` on the web build).
   state) in `contract-history.ts`, the
   contract detail screen's lookup and rows (in their headed groups) in `contract-detail.ts`, and the
   fund detail screen's in `fund-detail.ts`, the wait before a screen reader announcement (one per
-  settled change) in `announcer.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
+  settled change) in `announcer.ts`, which board rows show an earlier published yield ("was …% / yr", by
+  formatted text, never a difference) in `seen-yields.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
   section's rows in `contract-pins.ts`, the contract and spot alerts' threshold parsing, strict check of each
   snapshot, status lines, board rows and spot alert button in `alerts.ts`, which alerts a snapshot just
   moved past and their notifications' text, ids and paths in `alert-notifications.ts`, the path a tapped notification may open in `alert-path.ts`, the live-feed contract check in `feed-contract.ts`, and how

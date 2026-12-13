@@ -15,6 +15,7 @@ export {
   Stack,
   ThemeProvider,
   useFocusEffect,
+  useIsFocused,
   useLocalSearchParams,
   useRouter,
   useTheme,

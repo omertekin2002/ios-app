@@ -21,15 +21,19 @@ import { useCurvePreference } from '../../hooks/useCurvePreference.ts';
 import { useMarket } from '../../hooks/useMarket.tsx';
 import { useMarketPreference } from '../../hooks/useMarketPreference.ts';
 import { useContractPins } from '../../hooks/usePins.tsx';
+import { useSeenYields } from '../../hooks/useSeenYields.ts';
 import { spotAlertButtonOf, triggeredAlertRowsOf } from '../../lib/alerts.ts';
 import { CONTRACTS_HEADER, pinnedContractRowsOf } from '../../lib/contract-pins.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { marketTabsOf, selectedMarketOf } from '../../lib/market-select.ts';
+import { earlierYieldsOf } from '../../lib/seen-yields.ts';
 
 type BoardContractRowProps = {
   marketKey: string;
   contract: Contract;
   priceDigits: number;
+  /** The contract's earlier published yield to show, or `null` (see `lib/seen-yields.ts`). */
+  earlierYield: number | null;
   onOpen: (marketKey: string, symbol: string) => void;
 };
 
@@ -41,11 +45,12 @@ const BoardContractRow = memo(function BoardContractRow({
   marketKey,
   contract,
   priceDigits,
+  earlierYield,
   onOpen,
 }: BoardContractRowProps) {
   const { symbol } = contract;
   const onPress = useCallback(() => onOpen(marketKey, symbol), [onOpen, marketKey, symbol]);
-  return <ContractRow contract={contract} priceDigits={priceDigits} onPress={onPress} />;
+  return <ContractRow contract={contract} priceDigits={priceDigits} earlierYield={earlierYield} onPress={onPress} />;
 });
 
 /** Whether `board_ready` has been logged in this process: it measures the launch, so only once. */
@@ -92,11 +97,19 @@ type BoardContractsProps = {
   marketKey: string;
   contracts: readonly Contract[];
   priceDigits: number;
+  /** Each contract's earlier published yield to show, by symbol; absent when it shows none. */
+  earlierYields: ReadonlyMap<string, number>;
   onOpen: (marketKey: string, symbol: string) => void;
 };
 
 /** The board's full contract list: every contract of the market, rendered at once (3 to 16 rows). */
-const BoardContracts = memo(function BoardContracts({ marketKey, contracts, priceDigits, onOpen }: BoardContractsProps) {
+const BoardContracts = memo(function BoardContracts({
+  marketKey,
+  contracts,
+  priceDigits,
+  earlierYields,
+  onOpen,
+}: BoardContractsProps) {
   return (
     <>
       {contracts.map((contract) => (
@@ -105,6 +118,7 @@ const BoardContracts = memo(function BoardContracts({ marketKey, contracts, pric
           marketKey={marketKey}
           contract={contract}
           priceDigits={priceDigits}
+          earlierYield={earlierYields.get(contract.symbol) ?? null}
           onOpen={onOpen}
         />
       ))}
@@ -156,6 +170,12 @@ export default function FuturesBoardScreen() {
   const marketTabs = useMemo(
     () => (snapshot === null ? [] : marketTabsOf(snapshot, preferredKey)),
     [snapshot, preferredKey],
+  );
+  // The yields as the board last showed them before this visit; saved again as each snapshot shows.
+  const seenBaseline = useSeenYields(market, snapshot?.generatedAt ?? null);
+  const earlierYields = useMemo(
+    () => earlierYieldsOf(seenBaseline, market?.contracts ?? []),
+    [seenBaseline, market],
   );
   const pinnedRows = useMemo(
     () => (market === null ? [] : pinnedContractRowsOf(market, pinnedContracts)),
@@ -217,7 +237,7 @@ export default function FuturesBoardScreen() {
       )}
       {/* With pins, the Pinned section ends with the list's "All contracts" heading. */}
       {pinnedRows.length > 0 ? (
-        <PinnedContracts market={market} rows={pinnedRows} onPress={openContract} />
+        <PinnedContracts market={market} rows={pinnedRows} earlierYields={earlierYields} onPress={openContract} />
       ) : (
         <SectionHeader title={CONTRACTS_HEADER} testID="contracts-header" />
       )}
@@ -225,6 +245,7 @@ export default function FuturesBoardScreen() {
         marketKey={market.key}
         contracts={market.contracts}
         priceDigits={market.priceDigits}
+        earlierYields={earlierYields}
         onOpen={openContract}
       />
       <DataCaption generatedAt={snapshot.generatedAt} color={colors.text} />

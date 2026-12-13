@@ -6,12 +6,18 @@ import type { Contract } from '../data/market/schema.ts';
 import { useTextScale } from '../hooks/useTextScale.ts';
 import { contractAccessibilityLabel, isAvailable } from '../lib/board.ts';
 import { formatDays, formatPercent, formatPrice, formatSignedPercent } from '../lib/format.ts';
+import { earlierYieldText } from '../lib/seen-yields.ts';
 import { changeColor } from './colors.ts';
 
 type Props = {
   contract: Contract;
   priceDigits: number;
   onPress: () => void;
+  /**
+   * The contract's earlier published annual yield, when the one shown now reads differently from
+   * the one the user last saw (`lib/seen-yields.ts`); shown as "was 35.12% / yr" under the yield.
+   */
+  earlierYield?: number | null;
   /** `contract-row` in the full list; the Pinned section passes its own. */
   testID?: string;
 };
@@ -19,16 +25,19 @@ type Props = {
 /**
  * One contract on the board (the full list or the Pinned section); pressing it opens the contract's
  * detail screen. The price line shows the last price and the contract's published change (coloured as
- * the spot header's, "—" when none is published). At the accessibility text sizes the price and yield
- * go under the label, full width, and the change wraps under the price rather than truncating it.
+ * the spot header's, "—" when none is published). Under the annual yield, a row whose yield moved since
+ * the user last looked shows the earlier published one ("was 35.12% / yr"). At the accessibility
+ * text sizes the price and yields go under the label, full width, and the change wraps under the
+ * price rather than truncating it.
  *
- * Memoized: a row re-renders only when its contract, digits, handler or test ID change, so a
+ * Memoized: a row re-renders only when its contract, digits, earlier yield, handler or test ID change, so a
  * refresh that keeps a contract's object, or a re-render of the board above it, skips it.
  */
 export const ContractRow = memo(function ContractRow({
   contract,
   priceDigits,
   onPress,
+  earlierYield = null,
   testID = 'contract-row',
 }: Props) {
   const { colors } = useTheme();
@@ -44,7 +53,7 @@ export const ContractRow = memo(function ContractRow({
         pressed && { backgroundColor: colors.border },
       ]}
       accessibilityRole="button"
-      accessibilityLabel={contractAccessibilityLabel(contract, priceDigits)}
+      accessibilityLabel={contractAccessibilityLabel(contract, priceDigits, earlierYield)}
       accessibilityHint="Shows contract details"
       testID={testID}>
       <View style={styles.left}>
@@ -80,6 +89,11 @@ export const ContractRow = memo(function ContractRow({
         <Text style={[styles.secondary, { color: colors.text }]}>
           {formatPercent(contract.annualizedYieldPercent)} / yr
         </Text>
+        {earlierYield === null ? null : (
+          <Text style={[styles.secondary, { color: colors.text }]} testID="contract-earlier-yield">
+            {earlierYieldText(earlierYield)}
+          </Text>
+        )}
       </View>
     </Pressable>
   );
