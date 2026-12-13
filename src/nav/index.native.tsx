@@ -384,6 +384,16 @@ export function useFocusEffect(effect: () => void | (() => void)): void {
   }, [focus, effect]);
 }
 
+/**
+ * Whether the screen is focused (the selected tab with nothing pushed over it, or the top pushed
+ * screen), as React Navigation's `useIsFocused` says it. Unlike {@link useFocusEffect}, it re-renders
+ * the screen when focus changes.
+ */
+export function useIsFocused(): boolean {
+  const focus = useContext(FocusContext);
+  return useSyncExternalStore(focus.subscribe, focus.isFocused, focus.isFocused);
+}
+
 /** Whether every option `next` sets already has that value in `current`. */
 function setsNothingNew(current: ScreenOptions, next: ScreenOptions): boolean {
   for (const key of Object.keys(next) as (keyof ScreenOptions)[]) {

@@ -9,7 +9,9 @@
  * market shown in the same visit (a background refresh, a pull to refresh) is compared against the
  * same baseline and saved as it is shown. So the cached snapshot that shows first matches what was
  * saved last time and marks nothing, a newer file marks only the yields that moved, and a relaunch
- * or return never replays an old difference. Only markets shown on the board are latched or saved.
+ * or return never replays an old difference. Only markets shown on the board are latched or saved,
+ * and only while the board is focused: a refresh that lands while a detail screen is pushed over it
+ * (the board stays mounted underneath) is saved only once the user is back on the board.
  *
  * Where the store is synchronous (`data/sync-store.ts`: the native store on iOS, `localStorage` on
  * the web) the baseline is latched while the first render with the market is built, so a marked row
@@ -21,6 +23,8 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
+
+import { useIsFocused } from '../nav';
 
 import type { Market } from '../data/market/schema.ts';
 import {
@@ -87,11 +91,11 @@ function latch(key: string, entry: SeenMarket | null): void {
 }
 
 /**
- * `key`'s baseline for this visit, latching it from the synchronous store if it isn't yet.
- * `undefined` while it must still be read asynchronously.
+ * `key`'s baseline for this visit, latching it from the synchronous store if it isn't yet and
+ * `latchNow` allows it. `undefined` while it isn't latched.
  */
-function baselineOf(key: string): SeenMarket | null | undefined {
-  if (!baselines.has(key) && isSyncStoreAvailable()) {
+function baselineOf(key: string, latchNow = true): SeenMarket | null | undefined {
+  if (latchNow && !baselines.has(key) && isSyncStoreAvailable()) {
     latch(key, parseSeenYields(getSyncString(SEEN_YIELDS_KEY))[key] ?? null);
   }
   return baselines.get(key);
@@ -99,16 +103,19 @@ function baselineOf(key: string): SeenMarket | null | undefined {
 
 /**
  * The visit's baseline for `market` (the board's shown market, `null` while none is), or `null`
- * when there is none yet: nothing was stored for it, or it is still being read. Saves the market's
- * yields each time a new snapshot of it (`generatedAt`) is shown.
+ * when there is none yet: nothing was stored for it, it is still being read, or the board hasn't
+ * been focused with the market since the visit started. Saves the market's yields each time a new
+ * snapshot of it (`generatedAt`) is shown while the board is focused.
  */
 export function useSeenYields(market: Market | null, generatedAt: string | null): SeenMarket | null {
   const visit = useSyncExternalStore(subscribe, getVersion, getVersion);
+  // Under a pushed screen the board still renders, but the user doesn't see it.
+  const focused = useIsFocused();
   const key = market?.key ?? null;
-  const baseline = key === null ? null : baselineOf(key);
+  const baseline = key === null ? null : baselineOf(key, focused);
 
   useEffect(() => {
-    if (market === null || generatedAt === null) return;
+    if (!focused || market === null || generatedAt === null) return;
     const { key: marketKey } = market;
     const entry = seenMarketOf(market, generatedAt);
     queue = queue.then(async () => {
@@ -121,7 +128,7 @@ export function useSeenYields(market: Market | null, generatedAt: string | null)
       await saveSeenMarket(syncAsyncStorageAdapter, marketKey, entry);
     });
     // `visit` restarts the save after a return, so the new visit's latch comes first.
-  }, [market, generatedAt, visit]);
+  }, [focused, market, generatedAt, visit]);
 
   return baseline ?? null;
 }

@@ -200,6 +200,50 @@ test.describe('a refresh during the visit', () => {
   });
 });
 
+test('a refresh that lands while a contract screen covers the board is saved only once the board shows it', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.getByTestId('contract-row').first()).toContainText('35.44% / yr');
+  await expect.poll(() => storedSeen(page)).toEqual({ USDTRY: fixtureSeen });
+
+  // A newer file, five minutes later, with the first contract's yield moved.
+  const raw = JSON.parse(
+    readFileSync(path.join(__dirname, '..', 'src', 'data', 'market', 'fixtures', 'market.v4.json'), 'utf8'),
+  ) as { generated_at: string; markets: Record<string, { contracts: Array<Record<string, unknown>> }> };
+  raw.generated_at = new Date(GENERATED_AT_MS + 5 * MINUTE_MS).toISOString();
+  const newerFirst = raw.markets['USDTRY']?.contracts[0];
+  if (newerFirst === undefined) throw new Error('The fixture has no USD/TRY contracts');
+  newerFirst['annualized_yield_percent'] = 36;
+  const newerBody = JSON.stringify(raw);
+  await page.route(MARKET_URL, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: newerBody }),
+  );
+
+  // On the contract's screen, the app goes to the background and comes back: the file refreshes.
+  await page.getByTestId('contract-row').first().click();
+  await expect(page).toHaveURL(new RegExp(`/contract/USDTRY/${first.symbol}$`));
+  for (const state of ['hidden', 'visible']) {
+    await page.evaluate((visibility) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  }
+  await expect(page.getByText('36.00%', { exact: true }).first()).toBeVisible();
+  // The board underneath hasn't been seen with it, so nothing is saved yet.
+  await page.waitForTimeout(300);
+  expect(await storedSeen(page)).toEqual({ USDTRY: fixtureSeen });
+
+  // Back on the board: the yield it last showed is the baseline, and the newer one is saved.
+  await page.goBack();
+  const row = page.getByTestId('contract-row').first();
+  await expect(row).toContainText('36.00% / yr');
+  await expect(row.getByTestId('contract-earlier-yield')).toHaveText('was 35.44% / yr');
+  await expect
+    .poll(async () => ((await storedSeen(page)) as Record<string, SeenMarket>)['USDTRY']?.yields[first.symbol])
+    .toBe(36);
+});
+
 test.describe('in Turkish', () => {
   test.use({ locale: 'tr-TR' });
 
