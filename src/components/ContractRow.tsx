@@ -5,7 +5,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Contract } from '../data/market/schema.ts';
 import { useTextScale } from '../hooks/useTextScale.ts';
 import { contractAccessibilityLabel, isAvailable } from '../lib/board.ts';
-import { formatDays, formatPercent, formatPrice } from '../lib/format.ts';
+import { formatDays, formatPercent, formatPrice, formatSignedPercent } from '../lib/format.ts';
+import { changeColor } from './colors.ts';
 
 type Props = {
   contract: Contract;
@@ -17,7 +18,9 @@ type Props = {
 
 /**
  * One contract on the board (the full list or the Pinned section); pressing it opens the contract's
- * detail screen. At the accessibility text sizes the price and yield go under the label, full width.
+ * detail screen. The price line shows the last price and the contract's published change (coloured as
+ * the spot header's, "—" when none is published). At the accessibility text sizes the price and yield
+ * go under the label, full width, and the change wraps under the price rather than truncating it.
  *
  * Memoized: a row re-renders only when its contract, digits, handler or test ID change, so a
  * refresh that keeps a contract's object, or a re-render of the board above it, skips it.
@@ -60,9 +63,16 @@ export const ContractRow = memo(function ContractRow({
         </Text>
       </View>
       <View style={stacked ? styles.under : styles.right}>
-        <Text style={[styles.price, { color: colors.text }, !available && styles.muted]}>
-          {formatPrice(contract.last, priceDigits)}
-        </Text>
+        <View style={[styles.priceLine, stacked ? styles.wrap : styles.priceLineEnd]}>
+          <Text style={[styles.price, { color: colors.text }, !available && styles.muted]}>
+            {formatPrice(contract.last, priceDigits)}
+          </Text>
+          <Text
+            style={[styles.change, { color: changeColor(contract.changePercent, colors.text) }, !available && styles.muted]}
+            testID="contract-change">
+            {formatSignedPercent(contract.changePercent)}
+          </Text>
+        </View>
         <Text style={[styles.secondary, { color: colors.text }]}>
           {formatPercent(contract.annualizedYieldPercent)} / yr
         </Text>
@@ -88,7 +98,11 @@ const styles = StyleSheet.create({
   wrap: { flexWrap: 'wrap' },
   labelLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   label: { fontSize: 17, fontWeight: '600' },
+  // The price and its published change on one line, on the change's baseline.
+  priceLine: { flexDirection: 'row', alignItems: 'baseline', columnGap: 8 },
+  priceLineEnd: { justifyContent: 'flex-end' },
   price: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  change: { fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
   secondary: { fontSize: 13, opacity: 0.6, fontVariant: ['tabular-nums'] },
   muted: { opacity: 0.4 },
   tag: {

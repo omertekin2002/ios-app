@@ -11,6 +11,7 @@ import { FUNDS_URL } from '../src/data/funds/fetch.ts';
 import type { Fund } from '../src/data/funds/schema.ts';
 import { contractAccessibilityLabel, spotAccessibilityLabel } from '../src/lib/board.ts';
 import { curveAccessibilityLabel, curvePointsOf } from '../src/lib/curve.ts';
+import { formatSignedPercent } from '../src/lib/format.ts';
 import { findFund, fundDetailRows } from '../src/lib/fund-detail.ts';
 import { fundRowsOf } from '../src/lib/funds.ts';
 import { priceChartAccessibilityLabel } from '../src/lib/price-chart.ts';
@@ -40,6 +41,14 @@ test('the board writes prices, yields and changes with Turkish separators', asyn
   const rows = page.getByTestId('contract-row');
   await expect(rows).toHaveCount(usd.contracts.length);
   await expect(rows.first()).toContainText('35,44% / yr');
+  // Each row's published change, as the spot header writes its change.
+  await expect(rows.first().getByTestId('contract-change')).toHaveText('-0,07%');
+  await expect(rows.getByTestId('contract-change')).toHaveText(
+    inTurkish(() => usd.contracts.map((contract) => formatSignedPercent(contract.changePercent))),
+  );
+  expect(inTurkish(() => usd.contracts.map((contract) => formatSignedPercent(contract.changePercent)))).toContain(
+    '+0,29%',
+  );
   for (const [index, contract] of usd.contracts.slice(0, 3).entries()) {
     await expect(rows.nth(index)).toHaveAttribute(
       'aria-label',
