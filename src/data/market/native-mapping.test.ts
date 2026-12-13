@@ -3,7 +3,8 @@
  * `modules/vade-native/ios/VadeMarketParser.swift`: as JavaScript objects (`MarketObjects.snapshot`,
  * the path the app takes) and as dictionaries (`MarketObjects.snapshotDictionary`, which the macOS
  * parity check runs against `parseMarketSnapshot`). Swift can't run here, so this test reads the
- * source and checks, for each object (snapshot, market, spot, contract), that both builders set the
+ * source and checks, for each object (snapshot, market, spot, spot trend, spot pace window, contract),
+ * that both builders set the
  * same fields from the same values, each from the parsed value of the same name, and that they name
  * exactly the fields the TypeScript reader returns on that object.
  */
@@ -25,7 +26,7 @@ function between(start: string, end: string): string {
   return source.slice(from + start.length, to);
 }
 
-const VALUE = String.raw`((?:snapshot|market|contract|VadeMarketParser)(?:\.\w+)+)`;
+const VALUE = String.raw`((?:snapshot|market|contract|trend|window|VadeMarketParser)(?:\.\w+)+)`;
 
 type Builder = {
   /** Every field name set. */
@@ -62,36 +63,48 @@ function javaScriptObject(text: string, receiver: string): Builder {
   };
 }
 
-// The dictionaries: the market literal holds the spot literal and the contracts' `map`.
-between('"contracts": market.contracts.map', '#if canImport(ExpoModulesCore)');
+// The dictionaries: the market literal holds the spot trend's, the spot literal and the contracts'
+// `map`; the spot trend and its windows have their own functions after it.
+const TREND_DICTIONARY = 'private static func spotTrendDictionary(';
+const WINDOW_DICTIONARY = 'private static func spotPaceWindowDictionary(';
 const dictionaries = {
   snapshot: dictionary(between('static func snapshotDictionary(', 'static func marketDictionary(')),
   market: dictionary(between('static func marketDictionary(', '"last": market.spot.last'), ['contracts']),
   spot: dictionary(between('"spot": [', '] as [String: Any]')),
-  contract: dictionary(between('"contracts": market.contracts.map', '#if canImport(ExpoModulesCore)')),
+  contract: dictionary(between('"contracts": market.contracts.map', TREND_DICTIONARY)),
+  spotTrend: dictionary(between(TREND_DICTIONARY, WINDOW_DICTIONARY)),
+  spotPaceWindow: dictionary(between(WINDOW_DICTIONARY, '#if canImport(ExpoModulesCore)')),
 };
 
 const SNAPSHOT_OBJECT = 'static func snapshot(_ snapshot: NativeMarketSnapshotValue, in runtime';
 const MARKET_OBJECT = 'private static func market(_ market: NativeMarketValue, in runtime';
 const CONTRACT_OBJECT = 'private static func contract(_ contract: NativeMarketContractValue, in runtime';
+const TREND_OBJECT = 'private static func spotTrend(_ trend: NativeMarketSpotTrendValue, in runtime';
+const WINDOW_OBJECT = 'private static func spotPaceWindow(_ window: NativeMarketSpotPaceWindowValue, in runtime';
 const marketBuilder = between(MARKET_OBJECT, CONTRACT_OBJECT);
 const objects = {
   snapshot: javaScriptObject(between(SNAPSHOT_OBJECT, MARKET_OBJECT), 'object'),
   market: javaScriptObject(marketBuilder, 'object'),
   spot: javaScriptObject(marketBuilder, 'spot'),
-  contract: javaScriptObject(between(CONTRACT_OBJECT, '/// `CachedMarketSnapshot`'), 'object'),
+  contract: javaScriptObject(between(CONTRACT_OBJECT, TREND_OBJECT), 'object'),
+  spotTrend: javaScriptObject(between(TREND_OBJECT, WINDOW_OBJECT), 'object'),
+  spotPaceWindow: javaScriptObject(between(WINDOW_OBJECT, '/// `CachedMarketSnapshot`'), 'object'),
 };
 
 const snapshot = parseMarketSnapshot(JSON.parse(readFileSync(new URL('./fixtures/market.v4.json', import.meta.url), 'utf8')));
 const market = Object.values(snapshot.markets)[0]!;
+const trend = market.spotTrend;
+assert.ok(trend !== null && trend.windows.length > 0, `the fixture's first market (${market.key}) publishes a spot trend with windows`);
 const typescript = {
   snapshot: sorted(Object.keys(snapshot)),
   market: sorted(Object.keys(market)),
   spot: sorted(Object.keys(market.spot)),
   contract: sorted(Object.keys(market.contracts[0]!)),
+  spotTrend: sorted(Object.keys(trend)),
+  spotPaceWindow: sorted(Object.keys(trend.windows[0]!)),
 };
 
-const names = ['snapshot', 'market', 'spot', 'contract'] as const;
+const names = ['snapshot', 'market', 'spot', 'contract', 'spotTrend', 'spotPaceWindow'] as const;
 
 test('each JavaScript object and its dictionary set the same fields from the same values', () => {
   for (const name of names) {

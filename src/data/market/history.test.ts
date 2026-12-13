@@ -303,3 +303,18 @@ test('saveHistoryIfNotOlder with knownLatestDate skips reading the cache and blo
   assert.equal(reads, 0);
   assert.equal(parseCachedHistoryEntry(items.get(historyCacheKey('USDTRY'))!, 'USDTRY')?.etag, '"v2"');
 });
+
+test("reads an archived day's spot_trend as the live file's, leniently: a broken one reads as null", () => {
+  const raw = fixture();
+  const first = parseMarketHistory(raw, 'USDTRY').days[0]!;
+  assert.equal(first.market.spotTrend?.lookbackDays, raw.days[0].market.spot_trend.lookback_days);
+  assert.deepEqual(first.market.spotTrend?.windows, []);
+
+  raw.days[0].market.spot_trend = { lookback_days: 'thirty' };
+  raw.days[1].market.spot_trend = null;
+  const days = parseMarketHistory(raw, 'USDTRY').days;
+  assert.equal(days.length, raw.days.length);
+  assert.equal(days[0]!.market.spotTrend, null);
+  assert.equal(days[1]!.market.spotTrend, null);
+  assert.deepEqual(days[0]!.market.contracts, first.market.contracts);
+});

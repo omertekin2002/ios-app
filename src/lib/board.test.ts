@@ -93,6 +93,7 @@ test('reads the spot header', () => {
     pair: 'XAU/TRY',
     priceDigits: 2,
     spot: { last: 5890.61268744239, changePercent: -0.1415280514809493, updatedAt: null },
+    spotTrend: null,
     contracts: [contract],
   };
   assert.equal(spotAccessibilityLabel(market), 'XAU/TRY spot 5,890.61, change -0.14%.');

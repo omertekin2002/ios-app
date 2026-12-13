@@ -1,0 +1,272 @@
+{
+  "schema_version": 4,
+  "generated_at": "2026-12-02T07:42:47+03:00",
+  "market_date": "2026-12-01",
+  "timezone": "Europe/Istanbul",
+  "default_market": "USDTRY",
+  "market_order": [
+    "USDTRY",
+    "EURTRY"
+  ],
+  "markets": {
+    "USDTRY": {
+      "key": "USDTRY",
+      "pair": "USD/TRY",
+      "price_digits": 4,
+      "spot": {
+        "last": 50.83667,
+        "change_percent": 0.1023931040607325,
+        "updated_at": "2026-12-01T18:00:00+03:00"
+      },
+      "spot_trend": {
+        "lookback_days": 180,
+        "start_date": "2026-06-04",
+        "start_spot": 46.0546,
+        "end_date": "2026-12-01",
+        "end_spot": 50.83667,
+        "days": 180,
+        "daily_factor": 1.0005,
+        "daily_percent": 0.05,
+        "monthly_percent": 1.5,
+        "annualized_percent": 22.17994923529769,
+        "selection": "highest_daily_factor",
+        "windows": [
+          {
+            "lookback_days": 365,
+            "start_date": "2025-12-01",
+            "start_spot": 42.4519,
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 365,
+            "daily_factor": 1.0005,
+            "daily_percent": 0.05,
+            "monthly_percent": 1.5,
+            "annualized_percent": 19.75122432682963
+          },
+          null,
+          3,
+          "w",
+          [
+            {
+              "lookback_days": 30,
+              "start_date": "2026-11-01",
+              "start_spot": 50.0921,
+              "end_date": "2026-12-01",
+              "end_spot": 50.83667,
+              "days": 30,
+              "daily_factor": 1.0005,
+              "daily_percent": 0.05,
+              "monthly_percent": 1.5,
+              "annualized_percent": 19.663650419369084
+            }
+          ],
+          true,
+          {
+            "lookback_days": 0,
+            "start_date": "2026-11-01",
+            "start_spot": 50.0921,
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 30,
+            "daily_factor": 1.0005,
+            "daily_percent": 0.05,
+            "monthly_percent": 1.5,
+            "annualized_percent": 19.663650419369084
+          },
+          {
+            "lookback_days": -30,
+            "start_date": "2026-11-01",
+            "start_spot": 50.0921,
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 30,
+            "daily_factor": 1.0005,
+            "daily_percent": 0.05,
+            "monthly_percent": 1.5,
+            "annualized_percent": 19.663650419369084
+          },
+          {
+            "lookback_days": 7.5,
+            "start_date": "2026-11-01",
+            "start_spot": 50.0921,
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 30,
+            "daily_factor": 1.0005,
+            "daily_percent": 0.05,
+            "monthly_percent": 1.5,
+            "annualized_percent": 19.663650419369084
+          },
+          {
+            "lookback_days": "30",
+            "start_date": "2026-11-01",
+            "start_spot": 50.0921,
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 30,
+            "daily_factor": 1.0005,
+            "daily_percent": 0.05,
+            "monthly_percent": 1.5,
+            "annualized_percent": 19.663650419369084
+          },
+          {
+            "lookback_days": 30,
+            "start_date": "2026-11-01",
+            "start_spot": "46.0546",
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 30,
+            "daily_factor": 1.0005,
+            "daily_percent": 0.05,
+            "monthly_percent": 1.5,
+            "annualized_percent": 19.663650419369084
+          },
+          {
+            "lookback_days": 30,
+            "start_date": "2026-11-01",
+            "start_spot": 50.0921,
+            "end_date": "2026-12-01",
+            "end_spot": null,
+            "days": 30,
+            "daily_factor": 1.0005,
+            "daily_percent": 0.05,
+            "monthly_percent": 1.5,
+            "annualized_percent": 19.663650419369084
+          },
+          {
+            "lookback_days": 30,
+            "start_date": "",
+            "start_spot": 50.0921,
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 30,
+            "daily_factor": 1.0005,
+            "daily_percent": 0.05,
+            "monthly_percent": 1.5,
+            "annualized_percent": 19.663650419369084
+          },
+          {
+            "lookback_days": 30,
+            "start_date": "2026-11-01",
+            "start_spot": 50.0921,
+            "end_date": 20261201,
+            "end_spot": 50.83667,
+            "days": 30,
+            "daily_factor": 1.0005,
+            "daily_percent": 0.05,
+            "monthly_percent": 1.5,
+            "annualized_percent": 19.663650419369084
+          },
+          {
+            "lookback_days": 30,
+            "start_date": "2026-11-01",
+            "start_spot": 50.0921,
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 30,
+            "daily_factor": 1.0005,
+            "daily_percent": 0.05,
+            "monthly_percent": 1.5,
+            "annualized_percent": 1e400
+          },
+          {
+            "lookback_days": 30,
+            "start_date": "2026-11-01",
+            "start_spot": 50.0921,
+            "end_spot": 50.83667,
+            "days": 30,
+            "daily_factor": 1.0005,
+            "daily_percent": 0.05,
+            "monthly_percent": 1.5,
+            "annualized_percent": 19.663650419369084
+          },
+          {
+            "lookback_days": 1e300,
+            "start_date": "2026-06-04 ",
+            "start_spot": 46.0546,
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 180,
+            "daily_factor": 1.0005,
+            "daily_percent": 0.05,
+            "monthly_percent": 1.5,
+            "annualized_percent": -0
+          },
+          {
+            "lookback_days": 30,
+            "start_date": "2026-11-01",
+            "start_spot": 50.0921,
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 30,
+            "daily_factor": 1.0005,
+            "daily_percent": 0.05,
+            "monthly_percent": 1.5,
+            "annualized_percent": 19.663650419369084
+          }
+        ],
+        "source": "Daily close via borsapy FX history vs. current spot"
+      },
+      "contracts": [
+        {
+          "symbol": "USDTRYZ2026",
+          "label": "Dec 2026",
+          "maturity_date": "2026-12-31",
+          "days_to_maturity": 30,
+          "last": 52.12,
+          "change_percent": -0.07,
+          "bid": 52.119,
+          "ask": 52.129,
+          "premium_percent": 2.5244179054214166,
+          "annualized_yield_percent": 35.43543236628539,
+          "updated_at": "2026-12-01T18:09:00+03:00",
+          "status": "available"
+        }
+      ]
+    },
+    "EURTRY": {
+      "key": "EURTRY",
+      "pair": "EUR/TRY",
+      "price_digits": 4,
+      "spot": {
+        "last": 50.83667,
+        "change_percent": 0.1023931040607325,
+        "updated_at": "2026-12-01T18:00:00+03:00"
+      },
+      "spot_trend": {
+        "lookback_days": 180,
+        "start_date": "2026-06-04",
+        "start_spot": 46.0546,
+        "end_date": "2026-12-01",
+        "end_spot": 50.83667,
+        "days": 180,
+        "daily_factor": 1.0005,
+        "daily_percent": 0.05,
+        "monthly_percent": 1.5,
+        "annualized_percent": 22.17994923529769,
+        "windows": [
+          null,
+          {},
+          []
+        ],
+        "source": "Daily close via borsapy FX history vs. current spot"
+      },
+      "contracts": [
+        {
+          "symbol": "EURTRYZ2026",
+          "label": "Dec 2026",
+          "maturity_date": "2026-12-31",
+          "days_to_maturity": 30,
+          "last": 52.12,
+          "change_percent": -0.07,
+          "bid": 52.119,
+          "ask": 52.129,
+          "premium_percent": 2.5244179054214166,
+          "annualized_yield_percent": 35.43543236628539,
+          "updated_at": "2026-12-01T18:09:00+03:00",
+          "status": "available"
+        }
+      ]
+    }
+  }
+}
