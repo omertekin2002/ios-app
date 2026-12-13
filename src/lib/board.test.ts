@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import type { Contract, Market } from '../data/market/schema.ts';
 import { contractAccessibilityLabel, isAvailable, spotAccessibilityLabel } from './board.ts';
+import { DEFAULT_SEPARATORS, setNumberSeparators } from './separators.ts';
 
 const contract: Contract = {
   symbol: 'USDTRYZ2026',
@@ -26,16 +27,63 @@ const contract: Contract = {
 test('reads a row as one sentence with its values', () => {
   assert.equal(
     contractAccessibilityLabel(contract, 4),
-    'Dec 2026 contract: last price 52.1200, annual yield 35.44%, 30 days to maturity.',
+    'Dec 2026 contract: last price 52.1200, price change -0.07%, annual yield 35.44%, 30 days to maturity.',
   );
 });
 
+test('reads the published price change after the last price, with its sign', () => {
+  const labelWith = (changePercent: number | null) => contractAccessibilityLabel({ ...contract, changePercent }, 4);
+  assert.equal(
+    labelWith(0.29),
+    'Dec 2026 contract: last price 52.1200, price change +0.29%, annual yield 35.44%, 30 days to maturity.',
+  );
+  assert.equal(
+    labelWith(-0.74),
+    'Dec 2026 contract: last price 52.1200, price change -0.74%, annual yield 35.44%, 30 days to maturity.',
+  );
+  assert.equal(
+    labelWith(0),
+    'Dec 2026 contract: last price 52.1200, price change 0.00%, annual yield 35.44%, 30 days to maturity.',
+  );
+  // Missing: said so, never computed from the price, bid or ask.
+  assert.equal(
+    labelWith(null),
+    'Dec 2026 contract: last price 52.1200, price change not available, annual yield 35.44%, 30 days to maturity.',
+  );
+});
+
+test('reads the price change with the device\'s separators', () => {
+  setNumberSeparators({ decimal: ',', grouping: '.' });
+  try {
+    assert.equal(
+      contractAccessibilityLabel(contract, 4),
+      'Dec 2026 contract: last price 52,1200, price change -0,07%, annual yield 35,44%, 30 days to maturity.',
+    );
+  } finally {
+    setNumberSeparators(DEFAULT_SEPARATORS);
+  }
+});
+
 test('says when values or the contract are not available', () => {
-  const unavailable = { ...contract, last: null, annualizedYieldPercent: null, status: 'unavailable', daysToMaturity: 1 };
+  const unavailable = {
+    ...contract,
+    last: null,
+    changePercent: null,
+    annualizedYieldPercent: null,
+    status: 'unavailable',
+    daysToMaturity: 1,
+  };
   assert.equal(isAvailable(unavailable), false);
   assert.equal(
     contractAccessibilityLabel(unavailable, 4),
-    'Dec 2026 contract: last price not available, annual yield not available, 1 day to maturity. Status: unavailable.',
+    'Dec 2026 contract: last price not available, price change not available, annual yield not available, ' +
+      '1 day to maturity. Status: unavailable.',
+  );
+  // An unavailable contract that still publishes a change reads it.
+  assert.equal(
+    contractAccessibilityLabel({ ...unavailable, changePercent: 0.01 }, 4),
+    'Dec 2026 contract: last price not available, price change +0.01%, annual yield not available, ' +
+      '1 day to maturity. Status: unavailable.',
   );
 });
 

@@ -12,6 +12,10 @@ file's default, on first launch or when the file no longer has it). It opens on 
 saved, refreshes in the background (and on pull to refresh or return to the foreground), works offline,
 and a banner says how old the data is: fresh, delayed (older than two refresh intervals while
 futuresyield should be publishing, weekdays 09:20–23:20 Istanbul time) or market closed.
+Each contract row shows its last price with the contract's published daily change next to it, written
+and coloured as the spot header's change (green up, red down, "—" when the file publishes none, never
+computed from the prices); VoiceOver reads it as "price change" between the last price and the annual
+yield.
 Under the spot price, a chart draws the chosen market's implied annual yield curve: one point per
 available contract with a published annual yield, by days to maturity, labelled with the lowest and
 highest yield and the first and last maturity. Tapping the curve selects the nearest contract (a touch

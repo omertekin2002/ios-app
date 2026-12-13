@@ -21,16 +21,18 @@ function orNotAvailable(text: string, value: number | null): string {
 
 /**
  * One sentence with every value a board row shows, e.g.
- * "Dec 2026 contract: last price 52.1200, annual yield 35.44%, 30 days to maturity."
+ * "Dec 2026 contract: last price 52.1200, price change -0.07%, annual yield 35.44%, 30 days to maturity."
+ * The change is the contract's published `change_percent`, never computed from its prices.
  */
 export function contractAccessibilityLabel(contract: Contract, priceDigits: number): string {
   const last = orNotAvailable(formatPrice(contract.last, priceDigits), contract.last);
+  const change = orNotAvailable(formatSignedPercent(contract.changePercent), contract.changePercent);
   const yieldText = orNotAvailable(
     formatPercent(contract.annualizedYieldPercent),
     contract.annualizedYieldPercent,
   );
   const sentence =
-    `${contract.label} contract: last price ${last}, annual yield ${yieldText}, ` +
+    `${contract.label} contract: last price ${last}, price change ${change}, annual yield ${yieldText}, ` +
     `${formatDays(contract.daysToMaturity)} to maturity.`;
   return isAvailable(contract) ? sentence : `${sentence} Status: ${contract.status}.`;
 }
