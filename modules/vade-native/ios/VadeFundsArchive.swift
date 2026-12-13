@@ -288,7 +288,7 @@ enum VadeFundsText {
 
   /// `noMatchText`.
   static func noMatchText(query: String, filtersActive: Bool) -> String {
-    let trimmedQuery = trimmed(query)
+    let trimmedQuery = query
     if !filtersActive {
       return "No funds match \u{201C}\(trimmedQuery)\u{201D}."
     }
