@@ -181,9 +181,17 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * A window futuresyield lists but couldn't measure: `{ "lookback_days": 365, "daily_factor": null }`
+ * (`fetch_spot_trend` in its `scripts/update_data.py`). The app skips it, as it should.
+ */
+function isUnmeasuredWindow(window: unknown): boolean {
+  return isObject(window) && window.daily_factor === null;
+}
+
+/**
  * The spot pace the lenient reader drops: a market in {@link SPOT_TREND_MARKETS} that publishes none,
  * any market's published (non-null) `spot_trend` the reader reads as `null`, and published windows
- * it skips.
+ * it skips (other than ones futuresyield marks unmeasured).
  */
 function spotTrendChecks(json: unknown, snapshot: MarketSnapshot): string[] {
   const problems: string[] = [];
@@ -203,10 +211,11 @@ function spotTrendChecks(json: unknown, snapshot: MarketSnapshot): string[] {
       );
       continue;
     }
-    const windows = isObject(published) && Array.isArray(published.windows) ? published.windows.length : 0;
-    if (market.spotTrend.windows.length < windows) {
+    const listed = isObject(published) && Array.isArray(published.windows) ? published.windows : [];
+    const measured = listed.filter((window) => !isUnmeasuredWindow(window)).length;
+    if (market.spotTrend.windows.length < measured) {
       problems.push(
-        `market ${key}: the app reads ${market.spotTrend.windows.length} of the ${windows} published spot_trend windows`,
+        `market ${key}: the app reads ${market.spotTrend.windows.length} of the ${measured} measured spot_trend windows`,
       );
     }
   }
@@ -237,7 +246,7 @@ export function checkMarketFeed(json: unknown, now: Date = new Date()): FeedRepo
     const trend = snapshot.markets[key]?.spotTrend ?? null;
     if (trend !== null) {
       report.notes.push(
-        `${key}: spot pace ${trend.annualizedPercent}% / yr over ${trend.lookbackDays} days ` +
+        `${key}: spot pace ${trend.annualizedPercent}% / yr over a ${trend.lookbackDays}-day lookback ` +
           `(${trend.selection ?? 'no selection'}), ${trend.windows.length} windows`,
       );
     }

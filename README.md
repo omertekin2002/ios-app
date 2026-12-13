@@ -150,13 +150,17 @@ and the spot header and Alert section never wait for them.
 The "Past pace" section shows the spot's pace futuresyield publishes over past windows
 (`markets.<key>.spot_trend`; only USD/TRY publishes one, so EUR/TRY and XAU/TRY show no section and no
 heading). A line under the heading says it is futuresyield's published pace over past windows, not a
-forecast. Then the headline as the board writes annual yields, "26.18% / yr over the last 30 days",
-with "The fastest of the windows futuresyield measured." when its `selection` is
-`highest_daily_factor` (any other or missing selection shows no note); one row per published window in
-published order, "365 days · 20.19% / yr" over "11 Dec 2025 42.6046 → 11 Dec 2026 51.2062" (the spot
-in the market's `price_digits` with the device's separators), each read by VoiceOver as one element
-("365 days: 20.19% a year, from 42.6046 on 11 Dec 2025 to 51.2062 on 11 Dec 2026."); and the published
-`source` as a caption. Values are shown as published: nothing is recomputed or subtracted from a yield,
+forecast. Then the headline as the board writes annual yields, "26.18% / yr over a 30-day lookback",
+over its published start and end ("11 Nov 2026 50.2368 → 11 Dec 2026 51.2062"), with "The fastest of
+the windows futuresyield measured." when its `selection` is `highest_daily_factor` (any other or
+missing selection shows no note); one row per published window in published order, "365-day lookback ·
+20.19% / yr" over "11 Dec 2025 42.6046 → 11 Dec 2026 51.2062" (the spot in the market's `price_digits`
+with the device's separators; each date, and the start price with its arrow, stay on one line), each
+read by VoiceOver as one element ("365-day lookback: 20.19% a year, from 42.6046 on 11 Dec 2025 to
+51.2062 on 11 Dec 2026."); and the published `source` as a caption. `lookback_days` is named as a
+lookback, not a duration: futuresyield starts a window at the last close on or before that many days
+back, so a weekend or holiday stretches the span (the dates show by how much). A window futuresyield
+couldn't measure (published as `{"lookback_days": 365, "daily_factor": null}`) is left out. Values are shown as published: nothing is recomputed or subtracted from a yield,
 and there is no carry or expected spot. The trend is read leniently (`readSpotTrend` in `schema.ts`, and
 the same rules in Swift): a missing, `null` or malformed trend reads as none and a malformed window is
 skipped, so it never turns the board into an error. Like the contract and fund screens, the
@@ -437,7 +441,7 @@ That downloads the live files with the app's own fetches and runs them through i
 `src/lib/feed-contract.ts`: `market.json` must be accepted (schema version 4), keep USD/TRY, EUR/TRY
 and XAU/TRY in `markets` and `market_order`, each with contracts and at least one published annual
 yield, and publish a spot pace (`spot_trend`) for USD/TRY that the reader reads whole (a trend the
-lenient reader drops, or a window it skips, fails here instead of quietly hiding the "Past pace"
+lenient reader drops, or a measured window it skips, fails here instead of quietly hiding the "Past pace"
 section); `funds.json`, which has no schema version, must be accepted, list at least 800 funds with
 almost none skipped, and keep each field (1-month and 1-year return, risk, umbrella, size, latest
 price, a chartable price history) on at least a floor share of funds, set well below the live

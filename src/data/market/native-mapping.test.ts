@@ -15,7 +15,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { parseMarketSnapshot } from './schema.ts';
+import type { NativeMarketSnapshot } from '../../../modules/vade-native/src/VadeNative.types.ts';
+import { parseMarketSnapshot, type MarketSnapshot } from './schema.ts';
+
+/** `true` only when `A` and `B` are assignable both ways. */
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+// Checked by `tsc`: the native module's snapshot type names exactly the reader's fields, so a field
+// added to one (e.g. `spotTrend`) without the other fails the type check.
+const nativeTypeMatchesReader: Same<NativeMarketSnapshot, MarketSnapshot> = true;
+void nativeTypeMatchesReader;
 
 const source = readFileSync(new URL('../../../modules/vade-native/ios/VadeMarketParser.swift', import.meta.url), 'utf8');
 

@@ -74,19 +74,21 @@ test.describe('in en-US', () => {
     );
     expect(SPOT_PACE_NOTE).toContain('Not a forecast.');
 
-    await expect(page.getByTestId('spot-pace-headline-text')).toHaveText('22.18% / yr over the last 180 days');
+    await expect(page.getByTestId('spot-pace-headline-text')).toHaveText('22.18% / yr over a 180-day lookback');
     await expect(page.getByTestId('spot-pace-selection')).toHaveText(FASTEST_NOTE);
+    await expect(page.getByTestId('spot-pace-headline-range')).toHaveText('4 Jun 2026 46.0546 → 1 Dec 2026 50.8367');
     await expect(page.getByTestId('spot-pace-headline')).toHaveAttribute(
       'aria-label',
-      '22.18% a year over the last 180 days. The fastest of the windows futuresyield measured.',
+      '22.18% a year over a 180-day lookback, from 46.0546 on 4 Jun 2026 to 50.8367 on 1 Dec 2026. ' +
+        'The fastest of the windows futuresyield measured.',
     );
 
     const windows = page.getByTestId('spot-pace-window');
     await expect(windows).toHaveCount(3);
     await expect(windows.getByTestId('spot-pace-window-title')).toHaveText([
-      '365 days · 19.75% / yr',
-      '180 days · 22.18% / yr',
-      '30 days · 19.66% / yr',
+      '365-day lookback · 19.75% / yr',
+      '180-day lookback · 22.18% / yr',
+      '30-day lookback · 19.66% / yr',
     ]);
     await expect(windows.getByTestId('spot-pace-window-range')).toHaveText([
       '1 Dec 2025 42.4519 → 1 Dec 2026 50.8367',
@@ -99,7 +101,7 @@ test.describe('in en-US', () => {
     }
     await expect(windows.first()).toHaveAttribute(
       'aria-label',
-      '365 days: 19.75% a year, from 42.4519 on 1 Dec 2025 to 50.8367 on 1 Dec 2026.',
+      '365-day lookback: 19.75% a year, from 42.4519 on 1 Dec 2025 to 50.8367 on 1 Dec 2026.',
     );
     await expect(page.getByTestId('spot-pace-source')).toHaveText(SOURCE);
 
@@ -127,7 +129,7 @@ test.describe('in en-US', () => {
     await page.goto('/');
     await expect(page.getByTestId('contract-row').first()).toBeVisible();
     await expect(page.getByTestId('spot-pace')).toHaveCount(0);
-    await expect(page.getByText(/over the last/)).toHaveCount(0);
+    await expect(page.getByText(/lookback/)).toHaveCount(0);
   });
 
   test('an older trend without windows or selection shows the headline and source only', async ({ page }) => {
@@ -139,8 +141,11 @@ test.describe('in en-US', () => {
       }),
     );
     await page.goto('/spot/USDTRY');
-    await expect(page.getByTestId('spot-pace-headline-text')).toHaveText('22.18% / yr over the last 180 days');
-    await expect(page.getByTestId('spot-pace-headline')).toHaveAttribute('aria-label', '22.18% a year over the last 180 days.');
+    await expect(page.getByTestId('spot-pace-headline-text')).toHaveText('22.18% / yr over a 180-day lookback');
+    await expect(page.getByTestId('spot-pace-headline')).toHaveAttribute(
+      'aria-label',
+      '22.18% a year over a 180-day lookback, from 46.0546 on 4 Jun 2026 to 50.8367 on 1 Dec 2026.',
+    );
     await expect(page.getByTestId('spot-pace-selection')).toHaveCount(0);
     await expect(page.getByTestId('spot-pace-window')).toHaveCount(0);
     await expect(page.getByTestId('spot-pace-source')).toHaveText(SOURCE);
@@ -168,7 +173,7 @@ test.describe('in en-US', () => {
       }),
     );
     await page.goto('/spot/USDTRY');
-    await expect(page.getByTestId('spot-pace-window-title')).toHaveText(['365 days · 19.75% / yr', '30 days · 19.66% / yr']);
+    await expect(page.getByTestId('spot-pace-window-title')).toHaveText(['365-day lookback · 19.75% / yr', '30-day lookback · 19.66% / yr']);
   });
 });
 
@@ -179,23 +184,23 @@ test.describe('in tr-TR', () => {
     const turkish = { decimal: ',', grouping: '.' } as const;
     await page.goto('/spot/USDTRY');
 
-    await expect(page.getByTestId('spot-pace-headline-text')).toHaveText('22,18% / yr over the last 180 days');
+    await expect(page.getByTestId('spot-pace-headline-text')).toHaveText('22,18% / yr over a 180-day lookback');
     await expect(page.getByTestId('spot-pace-headline')).toHaveAttribute(
       'aria-label',
-      inSeparators(turkish, () => spotPaceHeadlineLabel(trend)),
+      inSeparators(turkish, () => spotPaceHeadlineLabel(trend, usd.priceDigits)),
     );
     const windows = page.getByTestId('spot-pace-window');
     await expect(windows.getByTestId('spot-pace-window-title')).toHaveText(
       inSeparators(turkish, () => trend.windows.map((window) => spotPaceWindowTitle(window))),
     );
-    await expect(windows.getByTestId('spot-pace-window-title').first()).toHaveText('365 days · 19,75% / yr');
+    await expect(windows.getByTestId('spot-pace-window-title').first()).toHaveText('365-day lookback · 19,75% / yr');
     await expect(windows.getByTestId('spot-pace-window-range')).toHaveText(
       inSeparators(turkish, () => trend.windows.map((window) => spotPaceWindowRange(window, usd.priceDigits))),
     );
     await expect(windows.getByTestId('spot-pace-window-range').first()).toHaveText('1 Dec 2025 42,4519 → 1 Dec 2026 50,8367');
     await expect(windows.first()).toHaveAttribute(
       'aria-label',
-      '365 days: 19,75% a year, from 42,4519 on 1 Dec 2025 to 50,8367 on 1 Dec 2026.',
+      '365-day lookback: 19,75% a year, from 42,4519 on 1 Dec 2025 to 50,8367 on 1 Dec 2026.',
     );
   });
 });

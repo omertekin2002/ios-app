@@ -8,7 +8,7 @@
  */
 
 import type { SpotPaceWindow, SpotTrend } from '../data/market/schema.ts';
-import { formatDays, formatPercent, formatPrice } from './format.ts';
+import { formatPercent, formatPrice } from './format.ts';
 import { formatChartDate } from './price-chart.ts';
 import { numberSeparators, type NumberSeparators } from './separators.ts';
 
@@ -28,9 +28,18 @@ export function paceRateText(annualizedPercent: number, separators: NumberSepara
   return `${formatPercent(annualizedPercent, 2, separators)} / yr`;
 }
 
-/** The headline, e.g. "26.18% / yr over the last 30 days". */
+/**
+ * A window's published `lookback_days`, e.g. "30-day lookback". futuresyield starts a window at the
+ * last close on or before that many days back, so a weekend or holiday can stretch the measured span
+ * (its published start date says by how much): the text names the lookback, never a duration.
+ */
+export function lookbackText(lookbackDays: number): string {
+  return `${lookbackDays}-day lookback`;
+}
+
+/** The headline, e.g. "26.18% / yr over a 30-day lookback". */
 export function spotPaceHeadline(trend: SpotTrend, separators: NumberSeparators = numberSeparators()): string {
-  return `${paceRateText(trend.annualizedPercent, separators)} over the last ${formatDays(trend.lookbackDays)}`;
+  return `${paceRateText(trend.annualizedPercent, separators)} over a ${lookbackText(trend.lookbackDays)}`;
 }
 
 /**
@@ -41,27 +50,42 @@ export function spotPaceSelectionNote(trend: Pick<SpotTrend, 'selection'>): stri
   return trend.selection === FASTEST_SELECTION ? FASTEST_NOTE : null;
 }
 
+/** The published start and end as VoiceOver reads them, e.g. "from 50.2368 on 11 Nov 2026 to 51.2062 on 11 Dec 2026". */
+function spokenRange(window: SpotPaceWindow, priceDigits: number, separators: NumberSeparators): string {
+  return (
+    `from ${formatPrice(window.startSpot, priceDigits, separators)} on ${formatChartDate(window.startDate)} ` +
+    `to ${formatPrice(window.endSpot, priceDigits, separators)} on ${formatChartDate(window.endDate)}`
+  );
+}
+
 /**
- * What VoiceOver reads for the headline and its note, e.g. "26.18% a year over the last 30 days.
- * The fastest of the windows futuresyield measured."
+ * What VoiceOver reads for the headline, its range and its note, e.g. "26.18% a year over a 30-day
+ * lookback, from 50.2368 on 11 Nov 2026 to 51.2062 on 11 Dec 2026. The fastest of the windows
+ * futuresyield measured."
  */
-export function spotPaceHeadlineLabel(trend: SpotTrend, separators: NumberSeparators = numberSeparators()): string {
-  const sentence = `${formatPercent(trend.annualizedPercent, 2, separators)} a year over the last ${formatDays(trend.lookbackDays)}.`;
+export function spotPaceHeadlineLabel(
+  trend: SpotTrend,
+  priceDigits: number,
+  separators: NumberSeparators = numberSeparators(),
+): string {
+  const sentence =
+    `${formatPercent(trend.annualizedPercent, 2, separators)} a year over a ${lookbackText(trend.lookbackDays)}, ` +
+    `${spokenRange(trend, priceDigits, separators)}.`;
   const note = spotPaceSelectionNote(trend);
   return note === null ? sentence : `${sentence} ${note}`;
 }
 
-/** A window's first line, e.g. "365 days · 20.19% / yr". */
+/** A window's first line, e.g. "365-day lookback · 20.19% / yr". */
 export function spotPaceWindowTitle(window: SpotPaceWindow, separators: NumberSeparators = numberSeparators()): string {
-  return `${formatDays(window.lookbackDays)} · ${paceRateText(window.annualizedPercent, separators)}`;
+  return `${lookbackText(window.lookbackDays)} · ${paceRateText(window.annualizedPercent, separators)}`;
 }
 
 /** No-break space: keeps a date, or a price and its arrow, on one line at large text sizes. */
 const NO_BREAK = '\u00a0';
 
 /**
- * A window's second line: its published start and end, each date with the spot in the market's
- * `price_digits`, e.g. "11 Dec 2025 42.6046 → 11 Dec 2026 51.2062". Each date, and the start price
+ * A window's (or the headline's) second line: its published start and end, each date with the spot in
+ * the market's `price_digits`, e.g. "11 Dec 2025 42.6046 → 11 Dec 2026 51.2062". Each date, and the start price
  * with the arrow, are joined by no-break spaces, so the line wraps only between them.
  */
 export function spotPaceWindowRange(
@@ -76,8 +100,8 @@ export function spotPaceWindowRange(
 }
 
 /**
- * What VoiceOver reads for one window row, e.g. "365 days: 20.19% a year, from 42.6046 on 11 Dec 2025
- * to 51.2062 on 11 Dec 2026."
+ * What VoiceOver reads for one window row, e.g. "365-day lookback: 20.19% a year, from 42.6046 on
+ * 11 Dec 2025 to 51.2062 on 11 Dec 2026."
  */
 export function spotPaceWindowLabel(
   window: SpotPaceWindow,
@@ -85,9 +109,8 @@ export function spotPaceWindowLabel(
   separators: NumberSeparators = numberSeparators(),
 ): string {
   return (
-    `${formatDays(window.lookbackDays)}: ${formatPercent(window.annualizedPercent, 2, separators)} a year, ` +
-    `from ${formatPrice(window.startSpot, priceDigits, separators)} on ${formatChartDate(window.startDate)} ` +
-    `to ${formatPrice(window.endSpot, priceDigits, separators)} on ${formatChartDate(window.endDate)}.`
+    `${lookbackText(window.lookbackDays)}: ${formatPercent(window.annualizedPercent, 2, separators)} a year, ` +
+    `${spokenRange(window, priceDigits, separators)}.`
   );
 }
 

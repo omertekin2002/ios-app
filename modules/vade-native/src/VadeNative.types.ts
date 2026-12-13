@@ -95,11 +95,29 @@ export type NativeMarketSpot = {
   updatedAt: string | null;
 };
 
+/** One past window of the spot's published pace, as `parseMarketSnapshot` gives it. */
+export type NativeMarketSpotPaceWindow = {
+  lookbackDays: number;
+  startDate: string;
+  startSpot: number;
+  endDate: string;
+  endSpot: number;
+  annualizedPercent: number;
+};
+
+/** A market's published spot pace (`spot_trend`), as `parseMarketSnapshot` gives it. */
+export type NativeMarketSpotTrend = NativeMarketSpotPaceWindow & {
+  selection: string | null;
+  source: string | null;
+  windows: NativeMarketSpotPaceWindow[];
+};
+
 export type NativeMarket = {
   key: string;
   pair: string;
   priceDigits: number;
   spot: NativeMarketSpot;
+  spotTrend: NativeMarketSpotTrend | null;
   contracts: NativeMarketContract[];
 };
 

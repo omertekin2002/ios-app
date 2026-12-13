@@ -20,9 +20,11 @@ type Props = { market: Pick<Market, 'priceDigits' | 'spotTrend'> };
 
 /**
  * The spot screen's "Past pace" section: futuresyield's published pace of the spot over past windows
- * (`spot_trend`), said to be past pace and not a forecast. The headline (with "the fastest of the
- * windows futuresyield measured" when futuresyield chose it that way), then one row per published
- * window, then the published source. Every value is as published: nothing is compared with a yield.
+ * (`spot_trend`), said to be past pace and not a forecast. The headline with its published start and
+ * end (and "the fastest of the windows futuresyield measured" when futuresyield chose it that way),
+ * then one row per published window, then the published source. Each names its `lookback_days` as a
+ * lookback, since a weekend or holiday can stretch the measured span. Every value is as published:
+ * nothing is compared with a yield.
  * Nothing renders, not even the heading, when the market publishes no trend (EUR/TRY and XAU/TRY).
  */
 export const SpotPace = memo(function SpotPace({ market }: Props) {
@@ -42,10 +44,13 @@ export const SpotPace = memo(function SpotPace({ market }: Props) {
       <View
         style={[styles.headline, { borderBottomColor: colors.border }]}
         accessible
-        accessibilityLabel={spotPaceHeadlineLabel(trend)}
+        accessibilityLabel={spotPaceHeadlineLabel(trend, market.priceDigits)}
         testID="spot-pace-headline">
         <Text style={[styles.headlineText, { color: colors.text }]} testID="spot-pace-headline-text">
           {spotPaceHeadline(trend)}
+        </Text>
+        <Text style={[styles.secondary, { color: colors.text }]} testID="spot-pace-headline-range">
+          {spotPaceWindowRange(trend, market.priceDigits)}
         </Text>
         {note === null ? null : (
           <Text style={[styles.secondary, { color: colors.text }]} testID="spot-pace-selection">

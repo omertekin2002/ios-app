@@ -75,7 +75,7 @@ test('the committed market fixture fits the app', () => {
   assert.deepEqual(report.problems, []);
   assert.ok(report.notes.some((note) => note.startsWith('schema_version 4, generated_at ')));
   assert.ok(report.notes.includes('USDTRY: 16 contracts, 16 with an annual yield'));
-  assert.ok(report.notes.includes('USDTRY: spot pace 22.17994923529769% / yr over 180 days (highest_daily_factor), 3 windows'));
+  assert.ok(report.notes.includes('USDTRY: spot pace 22.17994923529769% / yr over a 180-day lookback (highest_daily_factor), 3 windows'));
 });
 
 test("market: USD/TRY's spot pace must stay readable, though the app reads it leniently", () => {
@@ -97,7 +97,16 @@ test("market: USD/TRY's spot pace must stay readable, though the app reads it le
   const window = marketFixture();
   window.markets.USDTRY.spot_trend.windows[1].start_spot = null;
   assert.deepEqual(checkMarketFeed(window, NOW).problems, [
-    'market USDTRY: the app reads 2 of the 3 published spot_trend windows',
+    'market USDTRY: the app reads 2 of the 3 measured spot_trend windows',
+  ]);
+
+  // A window futuresyield couldn't measure is listed as a placeholder; the app skipping it is fine.
+  const unmeasured = marketFixture();
+  unmeasured.markets.USDTRY.spot_trend.windows[0] = { lookback_days: 365, daily_factor: null };
+  assert.deepEqual(checkMarketFeed(unmeasured, NOW).problems, []);
+  unmeasured.markets.USDTRY.spot_trend.windows[1].end_spot = 'n/a';
+  assert.deepEqual(checkMarketFeed(unmeasured, NOW).problems, [
+    'market USDTRY: the app reads 1 of the 2 measured spot_trend windows',
   ]);
 
   // An older trend without windows still fits.

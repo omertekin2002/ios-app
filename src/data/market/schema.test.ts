@@ -279,6 +279,8 @@ test('skips a malformed spot pace window and keeps the others in published order
   windows[1].start_spot = '46.0546';
   windows.push(null, 3, [], { ...windows[0], lookback_days: 0 }, { ...windows[0], end_date: '' });
   windows.push({ ...windows[2], annualized_percent: 1e400 }, { ...windows[2], lookback_days: 7.5 });
+  // futuresyield's placeholder for a window it couldn't measure.
+  windows.push({ lookback_days: 90, daily_factor: null });
   const trend = parseMarketSnapshot(raw).markets.USDTRY.spotTrend;
   assert.deepEqual(
     trend?.windows.map((window) => window.lookbackDays),
