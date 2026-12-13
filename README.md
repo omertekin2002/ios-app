@@ -436,7 +436,9 @@ it runs `npm run check:feeds`.
 That downloads the live files with the app's own fetches and runs them through its readers and
 `src/lib/feed-contract.ts`: `market.json` must be accepted (schema version 4), keep USD/TRY, EUR/TRY
 and XAU/TRY in `markets` and `market_order`, each with contracts and at least one published annual
-yield; `funds.json`, which has no schema version, must be accepted, list at least 800 funds with
+yield, and publish a spot pace (`spot_trend`) for USD/TRY that the reader reads whole (a trend the
+lenient reader drops, or a window it skips, fails here instead of quietly hiding the "Past pace"
+section); `funds.json`, which has no schema version, must be accepted, list at least 800 funds with
 almost none skipped, and keep each field (1-month and 1-year return, risk, umbrella, size, latest
 price, a chartable price history) on at least a floor share of funds, set well below the live
 values, so a renamed key fails instead of showing "—" everywhere. futuresyield's history archive

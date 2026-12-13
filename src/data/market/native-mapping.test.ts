@@ -6,7 +6,9 @@
  * source and checks, for each object (snapshot, market, spot, spot trend, spot pace window, contract),
  * that both builders set the
  * same fields from the same values, each from the parsed value of the same name, and that they name
- * exactly the fields the TypeScript reader returns on that object.
+ * exactly the fields the TypeScript reader returns on that object. The nested spot trend and its windows
+ * are set from builders rather than parsed values, so a last test checks that both builders attach
+ * them from the parsed `market.spotTrend` and `trend.windows`.
  */
 
 import assert from 'node:assert/strict';
@@ -128,4 +130,48 @@ test('the Swift builders name exactly the fields parseMarketSnapshot returns on 
   for (const name of names) {
     assert.deepEqual(dictionaries[name].keys, typescript[name], `${name}: fields`);
   }
+});
+
+/** Whether `text` has every line of `lines` (trimmed), in order, with any lines between them. */
+function hasLinesInOrder(text: string, lines: string[]): boolean {
+  const body = text.split('\n').map((line) => line.trim());
+  let at = 0;
+  for (const line of lines) {
+    const found = body.indexOf(line, at);
+    if (found === -1) return false;
+    at = found + 1;
+  }
+  return true;
+}
+
+test('both builders attach the spot trend and its windows from the parsed values', () => {
+  const marketDictionary = between('static func marketDictionary(', '"last": market.spot.last');
+  assert.ok(
+    marketDictionary.includes('"spotTrend": market.spotTrend.map { spotTrendDictionary($0) as Any } ?? NSNull(),'),
+    'marketDictionary sets "spotTrend" from market.spotTrend through spotTrendDictionary',
+  );
+  assert.ok(
+    between(TREND_DICTIONARY, WINDOW_DICTIONARY).includes('"windows": trend.windows.map { spotPaceWindowDictionary($0) },'),
+    'spotTrendDictionary sets "windows" from trend.windows through spotPaceWindowDictionary',
+  );
+  assert.ok(
+    hasLinesInOrder(marketBuilder, [
+      'if let trend = market.spotTrend {',
+      'object.setProperty("spotTrend", Self.spotTrend(trend, in: runtime))',
+      '} else {',
+      'object.setProperty("spotTrend", value: JavaScriptValue.null())',
+      '}',
+    ]),
+    'the market object sets "spotTrend" from market.spotTrend, or null without one',
+  );
+  assert.ok(
+    hasLinesInOrder(between(TREND_OBJECT, WINDOW_OBJECT), [
+      'let windows = runtime.createArray(length: trend.windows.count)',
+      'for (index, window) in trend.windows.enumerated() {',
+      'windows[index] = Self.spotPaceWindow(window, in: runtime).takeValue()',
+      '}',
+      'object.setProperty("windows", value: windows.takeValue())',
+    ]),
+    'the spot trend object sets "windows" to an array of every parsed window',
+  );
 });
