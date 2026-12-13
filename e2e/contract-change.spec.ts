@@ -27,6 +27,11 @@ async function expectChangeColor(row: Locator, value: number | null) {
   await expect(change).toHaveCSS('color', neutral);
 }
 
+/** A row's price: the text just before its change on the price line. */
+function priceOf(row: Locator): Locator {
+  return row.getByTestId('contract-change').locator('xpath=preceding-sibling::*[1]');
+}
+
 /** Every row of `key` shows its contract's published change, coloured, in the label between price and yield. */
 async function expectRowChanges(page: Page, key: string) {
   const market = marketOf(key);
@@ -57,6 +62,10 @@ test('every contract row shows its published change, coloured as the spot header
   const first = page.getByTestId('contract-row').first();
   await expect(first).toContainText('52.1200');
   await expect(first.getByTestId('contract-change')).toHaveText('-0.07%');
+  await expect(first).toHaveAttribute(
+    'aria-label',
+    /: last price 52\.1200, price change -0\.07%, annual yield 35\.44%, 30 days to maturity\.$/,
+  );
   const price = await first.getByText('52.1200', { exact: true }).boundingBox();
   const change = await first.getByTestId('contract-change').boundingBox();
   if (price === null || change === null) throw new Error('expected the price and change on screen');
@@ -89,17 +98,22 @@ test('a pinned contract row shows the same change as its row in the list', async
 test('a contract with no published change shows "—" in the text colour and says so to VoiceOver', async ({
   page,
 }) => {
-  // The fixture with no published change (null) on its first contract, and on its second, made unavailable.
+  // The fixture with no published change (null) on its first two contracts, the second made unavailable, and
+  // the third unavailable with a published change.
   const raw = JSON.parse(
     readFileSync(path.join(__dirname, '..', 'src', 'data', 'market', 'fixtures', 'market.v4.json'), 'utf8'),
   ) as { markets: Record<string, { contracts: Array<Record<string, unknown>> }> };
   const contracts = raw.markets['USDTRY']?.contracts;
-  if (contracts === undefined || contracts.length < 2) throw new Error('The fixture has too few USD/TRY contracts');
-  const [first, second] = contracts as [Record<string, unknown>, Record<string, unknown>];
+  if (contracts === undefined) throw new Error('The fixture has no USD/TRY contracts');
+  const [first, second, third] = contracts as Array<Record<string, unknown>>;
+  if (first === undefined || second === undefined || third === undefined) throw new Error('too few contracts');
   // A missing value is never computed from the prices, which stay published.
   first['change_percent'] = null;
   second['change_percent'] = null;
   second['status'] = 'unavailable';
+  // An unavailable contract that still publishes a change shows it, muted.
+  third['change_percent'] = 0.29;
+  third['status'] = 'unavailable';
   await page.route(MARKET_URL, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(raw) }),
   );
@@ -112,11 +126,19 @@ test('a contract with no published change shows "—" in the text colour and say
     await expectChangeColor(row, null);
     await expect(row).toHaveAttribute('aria-label', /, price change not available, annual yield /);
   }
-  // The unavailable contract keeps its muted price and change and its status tag.
-  await expect(rows.nth(1).getByTestId('contract-status')).toHaveText('unavailable');
-  await expect(rows.nth(1).getByTestId('contract-change')).toHaveCSS('opacity', '0.4');
+  // Unavailable contracts keep their status tag and their muted price and change; available ones don't.
+  for (const index of [1, 2]) {
+    const row = rows.nth(index);
+    await expect(row.getByTestId('contract-status')).toHaveText('unavailable');
+    await expect(row.getByTestId('contract-change')).toHaveCSS('opacity', '0.4');
+    await expect(priceOf(row)).toHaveCSS('opacity', '0.4');
+  }
+  await expect(rows.nth(2).getByTestId('contract-change')).toHaveText('+0.29%');
+  await expectChangeColor(rows.nth(2), 0.29);
+  await expect(rows.nth(2)).toHaveAttribute('aria-label', /, price change \+0\.29%, annual yield /);
   await expect(rows.nth(0).getByTestId('contract-change')).toHaveCSS('opacity', '1');
+  await expect(priceOf(rows.nth(0))).toHaveCSS('opacity', '1');
   // The next row is untouched.
-  const third = marketOf('USDTRY').contracts[2];
-  await expect(rows.nth(2).getByTestId('contract-change')).toHaveText(formatSignedPercent(third?.changePercent));
+  const fourth = marketOf('USDTRY').contracts[3];
+  await expect(rows.nth(3).getByTestId('contract-change')).toHaveText(formatSignedPercent(fourth?.changePercent));
 });

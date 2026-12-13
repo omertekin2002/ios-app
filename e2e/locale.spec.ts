@@ -46,9 +46,7 @@ test('the board writes prices, yields and changes with Turkish separators', asyn
   await expect(rows.getByTestId('contract-change')).toHaveText(
     inTurkish(() => usd.contracts.map((contract) => formatSignedPercent(contract.changePercent))),
   );
-  expect(inTurkish(() => usd.contracts.map((contract) => formatSignedPercent(contract.changePercent)))).toContain(
-    '+0,29%',
-  );
+  await expect(rows.nth(9).getByTestId('contract-change')).toHaveText('+0,29%');
   for (const [index, contract] of usd.contracts.slice(0, 3).entries()) {
     await expect(rows.nth(index)).toHaveAttribute(
       'aria-label',
