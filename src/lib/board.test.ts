@@ -101,3 +101,25 @@ test('reads the spot header', () => {
     'XAU/TRY spot 5,890.61, change not available.',
   );
 });
+
+test('reads the earlier published yield after the annual yield when the row shows one', () => {
+  assert.equal(
+    contractAccessibilityLabel(contract, 4, 35.12),
+    'Dec 2026 contract: last price 52.1200, price change -0.07%, annual yield 35.44%, was 35.12%, 30 days to maturity.',
+  );
+  // Without one, or with none to show, the label is unchanged.
+  const plain = contractAccessibilityLabel(contract, 4);
+  assert.equal(contractAccessibilityLabel(contract, 4, null), plain);
+  assert.equal(contractAccessibilityLabel(contract, 4, Number.NaN), plain);
+  // No current yield: nothing to compare it with, so no "was".
+  assert.equal(
+    contractAccessibilityLabel({ ...contract, annualizedYieldPercent: null }, 4, 35.12),
+    contractAccessibilityLabel({ ...contract, annualizedYieldPercent: null }, 4),
+  );
+  setNumberSeparators({ decimal: ',', grouping: '.' });
+  try {
+    assert.match(contractAccessibilityLabel(contract, 4, 35.12), /annual yield 35,44%, was 35,12%, 30 days/);
+  } finally {
+    setNumberSeparators(DEFAULT_SEPARATORS);
+  }
+});

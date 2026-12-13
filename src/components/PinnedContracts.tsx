@@ -9,6 +9,8 @@ type Props = {
   /** The board's selected market; its `priceDigits` format the rows as the full list does. */
   market: Market;
   rows: readonly PinnedContractRow[];
+  /** Each contract's earlier published yield to show, by symbol, as the full list shows it. */
+  earlierYields?: ReadonlyMap<string, number>;
   /** Opens the contract's detail screen (or its "no longer listed" screen). */
   onPress: (market: string, symbol: string) => void;
 };
@@ -18,7 +20,7 @@ type Props = {
  * as the list shows them, then any pinned symbol the current file no longer lists, and a header for
  * the full list below.
  */
-export const PinnedContracts = memo(function PinnedContracts({ market, rows, onPress }: Props) {
+export const PinnedContracts = memo(function PinnedContracts({ market, rows, earlierYields, onPress }: Props) {
   return (
     <PinnedSection allHeader={ALL_CONTRACTS_HEADER} allHeaderTestID="all-contracts-header">
       {rows.map((pin) =>
@@ -28,6 +30,7 @@ export const PinnedContracts = memo(function PinnedContracts({ market, rows, onP
             marketKey={market.key}
             contract={pin.contract}
             priceDigits={market.priceDigits}
+            earlierYield={earlierYields?.get(pin.contract.symbol) ?? null}
             onPress={onPress}
           />
         ) : (
@@ -49,14 +52,29 @@ type ContractProps = {
   marketKey: string;
   contract: Contract;
   priceDigits: number;
+  earlierYield: number | null;
   onPress: (market: string, symbol: string) => void;
 };
 
 /** A pinned contract the file lists, drawn as the full list draws it; it opens the contract. */
-const PinnedContract = memo(function PinnedContract({ marketKey, contract, priceDigits, onPress }: ContractProps) {
+const PinnedContract = memo(function PinnedContract({
+  marketKey,
+  contract,
+  priceDigits,
+  earlierYield,
+  onPress,
+}: ContractProps) {
   const { symbol } = contract;
   const press = useCallback(() => onPress(marketKey, symbol), [onPress, marketKey, symbol]);
-  return <ContractRow contract={contract} priceDigits={priceDigits} onPress={press} testID="pinned-row" />;
+  return (
+    <ContractRow
+      contract={contract}
+      priceDigits={priceDigits}
+      earlierYield={earlierYield}
+      onPress={press}
+      testID="pinned-row"
+    />
+  );
 });
 
 type UnlistedProps = {
