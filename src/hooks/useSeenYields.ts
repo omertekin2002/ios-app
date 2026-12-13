@@ -10,8 +10,9 @@
  * same baseline and saved as it is shown. So the cached snapshot that shows first matches what was
  * saved last time and marks nothing, a newer file marks only the yields that moved, and a relaunch
  * or return never replays an old difference. Only markets shown on the board are latched or saved,
- * and only while the board is focused: a refresh that lands while a detail screen is pushed over it
- * (the board stays mounted underneath) is saved only once the user is back on the board.
+ * and only while the board is focused and the app isn't in the background: a refresh that lands
+ * while a detail screen is pushed over the board (it stays mounted underneath), or while the app is
+ * in the background, is saved only once the user sees it on the board.
  *
  * Where the store is synchronous (`data/sync-store.ts`: the native store on iOS, `localStorage` on
  * the web) the baseline is latched while the first render with the market is built, so a marked row
@@ -31,6 +32,7 @@ import {
   parseSeenYields,
   readSeenYields,
   saveSeenMarket,
+  seenMarketIn,
   seenMarketOf,
   SEEN_YIELDS_KEY,
   type SeenMarket,
@@ -43,6 +45,11 @@ let baselines = new Map<string, SeenMarket | null>();
 let version = 0;
 const listeners = new Set<() => void>();
 let watchingAppState = false;
+/**
+ * Whether the app is in the background, where nothing it shows is seen: a refresh that finishes
+ * then is neither latched nor saved. Cleared when it comes back, which starts a new visit.
+ */
+let inBackground = AppState.currentState === 'background';
 /**
  * The reads and saves, one after another, so an asynchronous read always comes before the save it
  * guards and two saves never interleave. Neither step rejects.
@@ -60,16 +67,20 @@ function startVisit(): void {
   emit();
 }
 
-/** Back from the background, as `useMarket` tells it: a new visit. Watched once per process. */
+/**
+ * Into the background: nothing is seen until the app is back. Back from it, as `useMarket` tells
+ * it: a new visit. Watched once per process.
+ */
 function watchAppState(): void {
   if (watchingAppState) return;
   watchingAppState = true;
-  let wasInBackground = false;
   AppState.addEventListener('change', (next) => {
     if (next === 'background') {
-      wasInBackground = true;
-    } else if (next === 'active' && wasInBackground) {
-      wasInBackground = false;
+      if (inBackground) return;
+      inBackground = true;
+      emit();
+    } else if (next === 'active' && inBackground) {
+      inBackground = false;
       startVisit();
     }
   });
@@ -96,7 +107,7 @@ function latch(key: string, entry: SeenMarket | null): void {
  */
 function baselineOf(key: string, latchNow = true): SeenMarket | null | undefined {
   if (latchNow && !baselines.has(key) && isSyncStoreAvailable()) {
-    latch(key, parseSeenYields(getSyncString(SEEN_YIELDS_KEY))[key] ?? null);
+    latch(key, seenMarketIn(parseSeenYields(getSyncString(SEEN_YIELDS_KEY)), key));
   }
   return baselines.get(key);
 }
@@ -109,19 +120,22 @@ function baselineOf(key: string, latchNow = true): SeenMarket | null | undefined
  */
 export function useSeenYields(market: Market | null, generatedAt: string | null): SeenMarket | null {
   const visit = useSyncExternalStore(subscribe, getVersion, getVersion);
-  // Under a pushed screen the board still renders, but the user doesn't see it.
-  const focused = useIsFocused();
+  // Under a pushed screen, or with the app in the background, the board still renders, but the
+  // user doesn't see it. `visit` changes whenever `inBackground` does.
+  const focused = useIsFocused() && !inBackground;
   const key = market?.key ?? null;
   const baseline = key === null ? null : baselineOf(key, focused);
 
   useEffect(() => {
-    if (!focused || market === null || generatedAt === null) return;
+    if (!focused || inBackground || market === null || generatedAt === null) return;
     const { key: marketKey } = market;
     const entry = seenMarketOf(market, generatedAt);
     queue = queue.then(async () => {
+      // Backgrounded while queued: what is on screen now isn't seen.
+      if (inBackground) return;
       if (baselineOf(marketKey) === undefined) {
         // Read before the first save of the visit, so the baseline is what the last visit saw.
-        latch(marketKey, (await readSeenYields(syncAsyncStorageAdapter))[marketKey] ?? null);
+        latch(marketKey, seenMarketIn(await readSeenYields(syncAsyncStorageAdapter), marketKey));
         emit();
       }
       // A refused write changes nothing on screen: the rows keep this visit's baseline.

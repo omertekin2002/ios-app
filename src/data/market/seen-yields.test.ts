@@ -13,6 +13,7 @@ import {
   readSeenYields,
   saveSeenMarket,
   SEEN_YIELDS_KEY,
+  seenMarketIn,
   seenMarketOf,
   type SeenMarket,
 } from './seen-yields.ts';
@@ -140,4 +141,30 @@ test('a corrupt stored value is overwritten by the next save', async () => {
   storage.items.set(SEEN_YIELDS_KEY, JSON.stringify({ EURTRY: { yields: 1 }, USDTRY: USD }));
   assert.equal(await saveSeenMarket(storage, 'XAUTRY', EUR), true);
   assert.deepEqual(await readSeenYields(storage), { USDTRY: USD, XAUTRY: EUR });
+});
+
+test("a market's entry is looked up among the stored ones only, never an inherited property", () => {
+  const seen = parseSeenYields(JSON.stringify({ USDTRY: USD }));
+  assert.deepEqual(seenMarketIn(seen, 'USDTRY'), USD);
+  assert.equal(seenMarketIn(seen, 'EURTRY'), null);
+  for (const key of ['constructor', 'toString', 'hasOwnProperty', '__proto__']) {
+    assert.equal(seenMarketIn(seen, key), null, key);
+  }
+  // A market really named `constructor` is found.
+  assert.deepEqual(seenMarketIn(parseSeenYields(JSON.stringify({ constructor: EUR })), 'constructor'), EUR);
+});
+
+test('a published -0 keeps its sign through a save and a read', async () => {
+  const storage = new MemoryStorage();
+  const entry = seenMarketOf({ contracts: [contract('A', -0), contract('B', 0)] as Contract[] }, USD.generatedAt);
+  assert.ok(Object.is(entry.yields['A'], -0));
+  assert.equal(await saveSeenMarket(storage, 'USDTRY', entry), true);
+  const read = await readSeenYields(storage);
+  assert.ok(Object.is(read['USDTRY']?.yields['A'], -0));
+  assert.ok(Object.is(read['USDTRY']?.yields['B'], 0));
+  // Only that exact spelling reads as -0; any other string is still the wrong shape.
+  assert.deepEqual(
+    parseSeenYields(JSON.stringify({ USDTRY: { generatedAt: 'x', yields: { A: '-0.0' } } })),
+    {},
+  );
 });

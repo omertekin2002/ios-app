@@ -49,6 +49,12 @@ test('shows nothing with a missing value on either side', () => {
   assert.equal(earlierYieldOf(baseline, { symbol: 'constructor', annualizedYieldPercent: 30 }), null);
 });
 
+test('a published -0 reads the same as -0, and differently from 0', () => {
+  const zero: SeenMarket = { generatedAt: baseline.generatedAt, yields: { Z: -0 } };
+  assert.equal(earlierYieldOf(zero, { symbol: 'Z', annualizedYieldPercent: -0 }), null);
+  assert.ok(Object.is(earlierYieldOf(zero, { symbol: 'Z', annualizedYieldPercent: 0 }), -0));
+});
+
 test('uses the formatter it is given, as the device writes the yields', () => {
   const oneDigit = (value: number) => formatPercent(value, 1);
   // 35.44 and 35.12 read differently with two digits, and 35.4 and 35.1 with one.

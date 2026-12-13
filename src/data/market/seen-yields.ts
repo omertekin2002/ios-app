@@ -35,6 +35,16 @@ export type SeenYields = Readonly<Record<string, SeenMarket>>;
 /** Never a market key or symbol, and assigning it would change an object's prototype, so it is skipped. */
 const UNSAFE_KEY = '__proto__';
 
+/**
+ * How a published `-0` is stored: JSON writes `-0` as `0`, but the board writes it as "-0.00%", so
+ * keeping it as published needs its own spelling. Read back as `-0`.
+ */
+const NEGATIVE_ZERO = '-0';
+
+function keepNegativeZero(_key: string, value: unknown): unknown {
+  return Object.is(value, -0) ? NEGATIVE_ZERO : value;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -47,6 +57,10 @@ function seenMarketOrNull(value: unknown): SeenMarket | null {
   const kept: Record<string, number> = {};
   for (const [symbol, percent] of Object.entries(yields)) {
     if (symbol === UNSAFE_KEY) continue;
+    if (percent === NEGATIVE_ZERO) {
+      kept[symbol] = -0;
+      continue;
+    }
     if (typeof percent !== 'number' || !Number.isFinite(percent)) return null;
     kept[symbol] = percent;
   }
@@ -72,6 +86,14 @@ export function parseSeenYields(text: string | null): SeenYields {
   } catch {
     return {};
   }
+}
+
+/**
+ * Market `key`'s entry in `seen`, or `null` when it has none. Only the object's own entries count,
+ * so a market key such as `constructor` never reads an inherited property.
+ */
+export function seenMarketIn(seen: SeenYields, key: string): SeenMarket | null {
+  return Object.prototype.hasOwnProperty.call(seen, key) ? (seen[key] ?? null) : null;
 }
 
 /** Every market's yields as last shown, or none when there is no usable entry. Never throws. */
@@ -108,7 +130,7 @@ export async function saveSeenMarket(storage: KeyValueStorage, key: string, entr
       ...seen,
       [key]: { generatedAt: entry.generatedAt, yields: { ...entry.yields } },
     };
-    await storage.setItem(SEEN_YIELDS_KEY, JSON.stringify(next));
+    await storage.setItem(SEEN_YIELDS_KEY, JSON.stringify(next, keepNegativeZero));
     return true;
   } catch {
     return false;
