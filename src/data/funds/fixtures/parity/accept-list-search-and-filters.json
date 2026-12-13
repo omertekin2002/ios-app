@@ -1,0 +1,13 @@
+{
+  "fetchedAt": "2026-12-03T07:15:32Z",
+  "funds": [
+    {"code": "IPK", "name": "IŞIK PORTFÖY DEĞİŞKEN FON", "umbrella": "Değişken Şemsiye Fonu", "risk": 5, "returns": {"1m": 0.005, "3m": -0, "6m": 0, "ytd": 1.005, "1y": 1.005, "3y": 999.995, "5y": 1234567.891}},
+    {"code": "isk", "name": "ışık portföy değişken fon", "umbrella": "Değişken Şemsiye Fonu", "risk": 4, "returns": {"1m": -0.005, "3m": 2.675, "6m": -1.005, "ytd": -0, "1y": 2.675, "3y": null, "5y": -1e-7}},
+    {"code": "DGI", "name": "ATAK DEĞIŞKEN FON", "umbrella": "Değişken Şemsiye Fonu", "returns": {"1m": 1, "1y": -1.005, "5y": 1e21}},
+    {"code": "NOU", "name": "NO UMBRELLA FUND", "risk": 3, "returns": {"1m": 1, "3m": 1, "1y": 2.675}},
+    {"code": "NRK", "name": "İSTANBUL HİSSE SENEDİ FONU", "umbrella": "Hisse Senedi Şemsiye Fonu", "returns": {"1y": 50, "3y": 50}},
+    {"code": "HSF", "name": "ÇINAR ÖZEL HİSSE FONU", "umbrella": "Hisse Senedi Şemsiye Fonu", "risk": 6, "returns": {"1y": 50, "3y": -50}},
+    {"code": "PPF", "name": "PARA PİYASASI FONU (TL)", "umbrella": "Para Piyasası Şemsiye Fonu", "risk": 1, "returns": {"1m": 3.5, "1y": 45.125}},
+    {"code": "GUM", "name": "GÜMÜŞ VE ÂLÂ FON", "umbrella": "Kıymetli Madenler Şemsiye Fonu", "risk": 6, "returns": {"1y": 999.995}}
+  ]
+}

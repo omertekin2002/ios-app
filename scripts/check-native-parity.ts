@@ -10,6 +10,12 @@
  *   (`src/data/funds/schema.ts`) with `sortFundsBy` (`src/lib/funds.ts`), on `funds.trimmed.json`
  *   and the edge cases in `src/data/funds/fixtures/parity/`: every field of every fund, and the
  *   seven horizon orders and the order by code.
+ * - **list** (run after the funds feed): what the iOS Funds tab shows for a filter
+ *   (`VadeFundsListModel.content` and `VadeFundsArchive.rowText`) against what `src/lib/funds.ts` and
+ *   `src/lib/pins.ts` build (`fundRowsOf`, `pinnedRowsOf`, `fundsListHeadOf`, `fundCountText`,
+ *   `noMatchText`, `fundRowOf`), for each case in `src/data/funds/fixtures/list/cases.json`; then the
+ *   ported text rules (`VadeFundsText`: search folding, percent, count and number text, the no-match
+ *   text) against the TypeScript ones, on that file's `text` table, once per separator set.
  *
  * It builds the Swift harness (`modules/vade-native/parity/*.swift`, compiled with the app's readers
  * from where they are) with `swiftc`, runs both sides on each file, and prints one line per file.
@@ -17,13 +23,17 @@
  * differing field), when Swift accepts a file the TypeScript reader rejects, when Swift's funds
  * builder calls a file the TypeScript reader accepts invalid JSON, when Swift's outcome on a fixture
  * isn't the one `cases.json` records (`market.v4.json` and `funds.trimmed.json` must be `same`), or
- * when the harness fails. A file only Swift declines is allowed in the app, which then reads it in
- * JavaScript, so those are listed and recorded rather than forbidden.
+ * when the harness fails; and for the list, when a case or a text rule differs (naming the case or
+ * the separator set and the first differing field, with both values). A file only Swift declines is
+ * allowed in the app, which then reads it in JavaScript, so those are listed and recorded rather
+ * than forbidden.
  *
  * Options:
- *   --feed market|funds  check one feed (default: both); needed when files are named
+ *   --feed market|funds|list  check one of them (default: all three); market or funds is needed
+ *                        when files are named
  *   --swift-bin <path>   use an already built harness instead of building one
- *   --typescript-only    print the TypeScript readers' canonical output per file and stop
+ *   --typescript-only    print the TypeScript side's canonical output per file (and per list case
+ *                        and separator set) and stop
  *                        (runs anywhere; Swift is needed only for the comparison)
  *   <file>...            check these files instead of the feed's fixtures
  *
@@ -46,6 +56,15 @@ import {
   type FundsSwiftExpectation,
 } from '../src/data/funds/parity.ts';
 import {
+  compareListLine,
+  fundsFileOf,
+  listParityView,
+  readListCases,
+  separatorsLabel,
+  textParityView,
+} from '../src/lib/funds-list-parity.ts';
+import {
+  canonicalize,
   compareOutcomes,
   failureOf,
   swiftOutcome,
@@ -62,9 +81,13 @@ const swiftSources = [
   'modules/vade-native/parity/JSONText.swift',
   'modules/vade-native/parity/Market.swift',
   'modules/vade-native/parity/Funds.swift',
+  'modules/vade-native/parity/FundsList.swift',
 ].map((path) => join(root, path));
 
 type FeedName = 'market' | 'funds';
+
+/** The Funds list cases and the text rule table (`FundsList.swift`, `src/lib/funds-list-parity.ts`). */
+const listCasesFile = join(root, 'src/data/funds/fixtures/list/cases.json');
 
 /** One file's comparison, ready to print. */
 type Checked = {
@@ -184,12 +207,18 @@ function defaultInputs(feed: Feed): string[] {
   return [feed.sample, ...cases];
 }
 
-type Options = { swiftBin: string | null; typescriptOnly: boolean; runs: { feed: Feed; files: string[] }[] };
+type Options = {
+  swiftBin: string | null;
+  typescriptOnly: boolean;
+  runs: { feed: Feed; files: string[] }[];
+  /** Whether to check the Funds list cases and the text rules. */
+  list: boolean;
+};
 
 function parseArgs(argv: string[]): Options {
   let swiftBin: string | null = null;
   let typescriptOnly = false;
-  let only: FeedName | null = null;
+  let only: FeedName | 'list' | null = null;
   const files: string[] = [];
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]!;
@@ -199,7 +228,9 @@ function parseArgs(argv: string[]): Options {
       if (arg === '--swift-bin') {
         swiftBin = resolve(value);
       } else {
-        if (value !== 'market' && value !== 'funds') throw new Error(`--feed is market or funds, got ${value}`);
+        if (value !== 'market' && value !== 'funds' && value !== 'list') {
+          throw new Error(`--feed is market, funds or list, got ${value}`);
+        }
         only = value;
       }
       index += 1;
@@ -212,11 +243,12 @@ function parseArgs(argv: string[]): Options {
     }
   }
   if (files.length > 0) {
-    if (only === null) throw new Error('Name the files\' feed with --feed market or --feed funds');
-    return { swiftBin, typescriptOnly, runs: [{ feed: feeds[only], files }] };
+    if (only === null || only === 'list') throw new Error('Name the files\' feed with --feed market or --feed funds');
+    return { swiftBin, typescriptOnly, runs: [{ feed: feeds[only], files }], list: false };
   }
+  if (only === 'list') return { swiftBin, typescriptOnly, runs: [], list: true };
   const chosen = only === null ? [feeds.market, feeds.funds] : [feeds[only]];
-  return { swiftBin, typescriptOnly, runs: chosen.map((feed) => ({ feed, files: defaultInputs(feed) })) };
+  return { swiftBin, typescriptOnly, runs: chosen.map((feed) => ({ feed, files: defaultInputs(feed) })), list: only === null };
 }
 
 /** Compiles the harness with the app's readers in place; returns the binary and its folder. */
@@ -276,8 +308,58 @@ function checkFeed(binary: string, feed: Feed, files: string[]): number {
   return failures.length;
 }
 
+/** The TypeScript side of each list case, then of the text rules per separator set, in the harness's line order. */
+function typeScriptListViews(): { label: string; view: unknown }[] {
+  const file = readListCases(listCasesFile);
+  return [
+    ...file.cases.map((listCase) => ({
+      label: listCase.name,
+      view: listParityView(new Uint8Array(readFileSync(fundsFileOf(listCasesFile, listCase))), listCase),
+    })),
+    ...file.text.separators.map((separators) => ({
+      label: `text rules, ${separatorsLabel(separators)}`,
+      view: textParityView(file.text, separators),
+    })),
+  ];
+}
+
+/** Compares the Funds list cases and the text rules; returns how many failed. */
+function checkList(binary: string): number {
+  console.log(`\nlist (${label(listCasesFile)}):`);
+  const views = typeScriptListViews();
+  const output = execFileSync(binary, ['funds-list', listCasesFile], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const lines = output.split('\n');
+  if (lines[lines.length - 1] === '') lines.pop();
+  if (lines.length !== views.length) {
+    throw new Error(
+      `The Swift harness printed ${lines.length} lines for ${views.length} list cases and separator sets` +
+        (lines.length > 0 && lines[0]!.startsWith('ERROR') ? `: ${lines[0]}` : ''),
+    );
+  }
+  let failures = 0;
+  views.forEach(({ label: name, view }, index) => {
+    const result = compareListLine(view, lines[index]!);
+    if (result.kind === 'same') {
+      console.log(`ok   ${name}: same`);
+      return;
+    }
+    failures += 1;
+    if (result.kind === 'error') {
+      console.log(`FAIL ${name}: ${result.message}`);
+    } else {
+      console.log(
+        `FAIL ${name}: DIFFERS at ${result.where}\n` +
+          `      TypeScript: ${result.difference.typescript}\n` +
+          `      Swift:      ${result.difference.swift}`,
+      );
+    }
+  });
+  console.log(`list: ${views.length} cases and separator sets: ${views.length - failures} pass, ${failures} fail.`);
+  return failures;
+}
+
 function main(): number {
-  const { swiftBin, typescriptOnly, runs } = parseArgs(process.argv.slice(2));
+  const { swiftBin, typescriptOnly, runs, list } = parseArgs(process.argv.slice(2));
 
   if (typescriptOnly) {
     for (const { feed, files } of runs) {
@@ -285,6 +367,9 @@ function main(): number {
         const outcome = feed.typescript(new Uint8Array(readFileSync(file)));
         console.log(`${feed.name}\t${label(file)}\t${outcome.kind === 'accepted' ? outcome.canonical : `DECLINED\t${outcome.reason.replace(/\s+/g, ' ')}`}`);
       }
+    }
+    if (list) {
+      for (const { label: name, view } of typeScriptListViews()) console.log(`list\t${name}\t${canonicalize(view)}`);
     }
     return 0;
   }
@@ -294,6 +379,7 @@ function main(): number {
     const binary = swiftBin ?? built!.binary;
     let failures = 0;
     for (const { feed, files } of runs) failures += checkFeed(binary, feed, files);
+    if (list) failures += checkList(binary);
     return failures > 0 ? 1 : 0;
   } finally {
     if (built) rmSync(built.folder, { recursive: true, force: true });

@@ -2,14 +2,16 @@
 
 import Foundation
 
-/// JSON text for the values the harness builds: strings, `Double`s, `NSNull`, arrays and
-/// string-keyed dictionaries. Anything else is a bug in the harness and stops the program.
+/// JSON text for the values the harness builds: strings, `Double`s, `JSONBool`s, `NSNull`, arrays
+/// and string-keyed dictionaries. Anything else is a bug in the harness and stops the program.
 func writeJSON(_ value: Any, to out: inout String) {
   switch value {
   case is NSNull:
     out += "null"
   case let string as String:
     writeString(string, to: &out)
+  case let flag as JSONBool:
+    out += flag.value ? "true" : "false"
   case let number as Double:
     precondition(number.isFinite, "a non-finite number in the output")
     out += number.description

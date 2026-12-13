@@ -29,7 +29,8 @@ macOS) compares the two for both feeds:
 
 - It compiles the harness in `modules/vade-native/parity/` (`main.swift` and the files next to it)
   with `VadeMarketParser.swift` and `VadeFundsArchive.swift` from where they are (never copies), and
-  runs it as `vade-parity market <files>` and `vade-parity funds <files>`.
+  runs it as `vade-parity market <files>`, `vade-parity funds <files>` and
+  `vade-parity funds-list <cases.json>`.
 - **Market.** For each input the harness prints the snapshot as `MarketObjects.snapshotDictionary`
   maps it, or `DECLINED`. The Node side runs `parseMarketSnapshot` on the same bytes, decoded as `fetch`
   decodes them, and both are compared in one canonical form (`src/data/market/parity.ts`: sorted
@@ -78,9 +79,32 @@ macOS) compares the two for both feeds:
   that both builders set the same fields from the same values, each from the parsed value of the same
   name, and that they name exactly the fields `parseMarketSnapshot` returns on that object. Keep both builders' `"field": value` and
   `setProperty("field", value: …)` shapes, or update that test with them.
-- The funds check covers what the archive stores and its orders, not the text rules ported to Swift
-  (`VadeFundsText`: search folding, percent and count text, VoiceOver labels, whole-word caps) or
-  `VadeFundsListModel`'s filtering and Pinned rows.
+- **Funds list.** After the funds feed, the harness's `funds-list` mode (`FundsList.swift`) reads
+  `src/data/funds/fixtures/list/cases.json`. Each case names a funds file (the sample or a parity
+  fixture Swift reads, `"swift": "same"`), and a filter: `query`, `horizon`, `umbrella`, `risks`,
+  `pinned` codes in pin order, and `separators` (each optional; the defaults are no filter, `1y`
+  and `.`/`,`). Swift builds and opens the archive and runs `VadeFundsListModel.content`; the Node
+  side (`src/lib/funds-list-parity.ts`) runs `fundRowsOf`, `pinnedRowsOf`, `fundsListHeadOf`,
+  `fundCountText`, `noMatchText` and `hasActiveFilters` as `FundsList.tsx` does. Both print the
+  head items (headers with their test ids and spacing, the count line, pinned funds, pinned codes
+  the file doesn't list with their status and VoiceOver label), the shown rows as
+  `<code>@<position>` in order, `emptyText`, `showsClearFilters`, the fund count, and every shown
+  and pinned row's text (`rowText` against `fundRowOf`: code, name, umbrella, risk, return text and
+  value, horizon label, VoiceOver label). Then the file's `text` table runs the ported text rules on
+  their own, once per separator set: `foldedUTF8` against `foldForSearch`, `percentText` against
+  `formatPercent`, `fundCountText` on `[shown, total]` pairs, `jsNumberText` against `String(number)`, and `noMatchText`.
+  A failure names the case (or `text rules` and the separators) and the first differing field, e.g.
+  `sample-pins: DIFFERS at head[1].fund` or `noMatch[2] (query "   ", no filters).text`, with both
+  values. Fix the Swift side.
+- To add a list case, add a line to `cases.json`'s `cases` with a unique `name` and an `about` line
+  saying what it covers; to test a new input of a text rule, add it to the `text` table. A case that
+  needs other funds can use a new `accept-` fixture in `fixtures/parity/` (with its `cases.json`
+  entry there, so the funds check reads it too). Run `npm test` (`src/lib/funds-list-parity.test.ts`
+  checks every case's file and `about` line, and that the cases still cover each scenario it lists)
+  and `npm run check:parity -- --typescript-only --feed list`. `--feed list` runs only the list.
+- The list check covers what the rows and the text above and in place of them say, not
+  `VadeFundsListView`'s UIKit layout (row heights, `FundsListMetrics`, `wholeWordCap`,
+  `widestWordEms`, colours), which needs UIKit: check that on Limrun.
 
 ## Testing on an iOS simulator with Limrun
 

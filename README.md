@@ -344,7 +344,10 @@ also polite live regions (`aria-live="polite"` on the web build).
   `parseMarketSnapshot` agree on `fixtures/market.v4.json` and the edge cases in
   `src/data/market/fixtures/parity/` (comparison in `src/data/market/parity.ts`), and that the Swift
   funds archive and `parseFundsSnapshot` with `sortFundsBy` agree on `fixtures/funds.trimmed.json`
-  and the edge cases in `src/data/funds/fixtures/parity/` (comparison in `src/data/funds/parity.ts`).
+  and the edge cases in `src/data/funds/fixtures/parity/` (comparison in `src/data/funds/parity.ts`),
+  and that the iOS Funds list (`VadeFundsListModel.content`, its row text and the ported text rules)
+  shows what `src/lib/funds.ts` and `pins.ts` build, on each case in
+  `src/data/funds/fixtures/list/cases.json` (comparison in `src/lib/funds-list-parity.ts`).
   The Swift harness is in `modules/vade-native/parity/`. It needs Swift: the Native parity workflow
   runs it on macOS.
 - `e2e/`: the Playwright suite (`*.spec.ts`, Chromium) that drives the static web build in `dist/`,
@@ -433,6 +436,12 @@ each fixture; for the funds feed, that the archive `VadeFundsBuilder` writes rea
 `parseFundsSnapshot`, and the same seven horizon orders as `sortFundsBy` plus the order by code.
 On both, Swift must decline (hand the file to JavaScript) or call invalid a file the TypeScript
 reader rejects, and read, decline or call invalid each fixture as its folder's `cases.json` records.
+Then, for each Funds list case (a funds file and a search, horizon, filters, pins and separators), it
+checks that `VadeFundsListModel.content` shows the same header, count line, Pinned section, rows,
+no-match text and row text as the TypeScript list functions, and that the ported text rules (search
+folding, percent, count and number text, the no-match text) agree on a table of inputs, with `.`/`,`
+and `,`/`.` separators.
 It runs on pull requests that touch `modules/`, `src/data/market/`, `src/data/funds/`,
-`src/lib/funds.ts`, the script, `package.json` or the workflow, on pushes to `main` and
+`src/lib/funds.ts`, `format.ts`, `pins.ts`, `contract-pins.ts`, `separators.ts`,
+`funds-list-parity.ts`, the script, `package.json` or the workflow, on pushes to `main` and
 `agent/improvements`, and on manual dispatch. See AGENTS.md for what a failure means.
