@@ -56,18 +56,23 @@ export function spotPaceWindowTitle(window: SpotPaceWindow, separators: NumberSe
   return `${formatDays(window.lookbackDays)} · ${paceRateText(window.annualizedPercent, separators)}`;
 }
 
+/** No-break space: keeps a date, or a price and its arrow, on one line at large text sizes. */
+const NO_BREAK = '\u00a0';
+
 /**
  * A window's second line: its published start and end, each date with the spot in the market's
- * `price_digits`, e.g. "11 Dec 2025 42.6046 → 11 Dec 2026 51.2062".
+ * `price_digits`, e.g. "11 Dec 2025 42.6046 → 11 Dec 2026 51.2062". Each date, and the start price
+ * with the arrow, are joined by no-break spaces, so the line wraps only between them.
  */
 export function spotPaceWindowRange(
   window: SpotPaceWindow,
   priceDigits: number,
   separators: NumberSeparators = numberSeparators(),
 ): string {
-  const start = `${formatChartDate(window.startDate)} ${formatPrice(window.startSpot, priceDigits, separators)}`;
-  const end = `${formatChartDate(window.endDate)} ${formatPrice(window.endSpot, priceDigits, separators)}`;
-  return `${start} → ${end}`;
+  const date = (text: string) => formatChartDate(text).replace(/ /g, NO_BREAK);
+  const start = `${date(window.startDate)} ${formatPrice(window.startSpot, priceDigits, separators)}`;
+  const end = `${date(window.endDate)} ${formatPrice(window.endSpot, priceDigits, separators)}`;
+  return `${start}${NO_BREAK}→ ${end}`;
 }
 
 /**

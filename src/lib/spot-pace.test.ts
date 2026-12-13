@@ -19,6 +19,11 @@ import { DEFAULT_SEPARATORS, setNumberSeparators } from './separators.ts';
 
 const TURKISH = { decimal: ',', grouping: '.' } as const;
 
+/** `text` with its no-break spaces as plain spaces, to compare with written-out text. */
+function plain(text: string): string {
+  return text.replace(/\u00a0/g, ' ');
+}
+
 /** USD/TRY's spot pace as futuresyield published it on 2026-12-11 (the shape the issue quotes). */
 const live: SpotTrend = {
   lookbackDays: 30,
@@ -61,31 +66,38 @@ test('notes the fastest window only for the highest_daily_factor selection', () 
 test('writes each window with its published dates and spots in the market price digits', () => {
   const [year] = live.windows;
   assert.equal(spotPaceWindowTitle(year!, DEFAULT_SEPARATORS), '365 days · 20.19% / yr');
-  assert.equal(spotPaceWindowRange(year!, 4, DEFAULT_SEPARATORS), '11 Dec 2025 42.6046 → 11 Dec 2026 51.2062');
+  assert.equal(plain(spotPaceWindowRange(year!, 4, DEFAULT_SEPARATORS)), '11 Dec 2025 42.6046 → 11 Dec 2026 51.2062');
   assert.equal(
     spotPaceWindowLabel(year!, 4, DEFAULT_SEPARATORS),
     '365 days: 20.19% a year, from 42.6046 on 11 Dec 2025 to 51.2062 on 11 Dec 2026.',
   );
   // Two price digits, with grouping, as XAU/TRY would write it.
   assert.equal(
-    spotPaceWindowRange({ ...year!, startSpot: 5890.61268744239, endSpot: 6012.5 }, 2, DEFAULT_SEPARATORS),
+    plain(spotPaceWindowRange({ ...year!, startSpot: 5890.61268744239, endSpot: 6012.5 }, 2, DEFAULT_SEPARATORS)),
     '11 Dec 2025 5,890.61 → 11 Dec 2026 6,012.50',
   );
   // A date that isn't YYYY-MM-DD is shown as published.
-  assert.equal(spotPaceWindowRange({ ...year!, startDate: 'last year' }, 4, DEFAULT_SEPARATORS), 'last year 42.6046 → 11 Dec 2026 51.2062');
+  assert.equal(plain(spotPaceWindowRange({ ...year!, startDate: 'last year' }, 4, DEFAULT_SEPARATORS)), 'last year 42.6046 → 11 Dec 2026 51.2062');
+});
+
+test('wraps a window range only between its dates and prices, never inside a date or before the arrow', () => {
+  assert.equal(
+    spotPaceWindowRange(live.windows[0]!, 4, DEFAULT_SEPARATORS),
+    '11\u00a0Dec\u00a02025 42.6046\u00a0→ 11\u00a0Dec\u00a02026 51.2062',
+  );
 });
 
 test('writes numbers with Turkish separators without changing a digit', () => {
   const [, half] = live.windows;
   assert.equal(spotPaceHeadline(live, TURKISH), '26,18% / yr over the last 30 days');
   assert.equal(spotPaceWindowTitle(half!, TURKISH), '180 days · 22,45% / yr');
-  assert.equal(spotPaceWindowRange(half!, 4, TURKISH), '12 Jun 2026 46,2874 → 11 Dec 2026 51,2062');
+  assert.equal(plain(spotPaceWindowRange(half!, 4, TURKISH)), '12 Jun 2026 46,2874 → 11 Dec 2026 51,2062');
   assert.equal(
     spotPaceWindowLabel(half!, 4, TURKISH),
     '180 days: 22,45% a year, from 46,2874 on 12 Jun 2026 to 51,2062 on 11 Dec 2026.',
   );
   assert.equal(
-    spotPaceWindowRange({ ...half!, startSpot: 5890.61268744239, endSpot: 6012.5 }, 2, TURKISH),
+    plain(spotPaceWindowRange({ ...half!, startSpot: 5890.61268744239, endSpot: 6012.5 }, 2, TURKISH)),
     '12 Jun 2026 5.890,61 → 11 Dec 2026 6.012,50',
   );
   assert.equal(spotPaceHeadlineLabel(live, TURKISH), `26,18% a year over the last 30 days. ${FASTEST_NOTE}`);
@@ -118,7 +130,7 @@ test('shows only published values: no yield, carry or expected spot appears in a
     spotPaceHeadlineLabel(trend, DEFAULT_SEPARATORS),
     ...trend.windows.flatMap((window) => [
       spotPaceWindowTitle(window, DEFAULT_SEPARATORS),
-      spotPaceWindowRange(window, usd.priceDigits, DEFAULT_SEPARATORS),
+      plain(spotPaceWindowRange(window, usd.priceDigits, DEFAULT_SEPARATORS)),
       spotPaceWindowLabel(window, usd.priceDigits, DEFAULT_SEPARATORS),
     ]),
   ];
