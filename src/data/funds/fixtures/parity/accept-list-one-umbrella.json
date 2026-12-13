@@ -1,0 +1,8 @@
+{
+  "fetchedAt": "2026-12-03T07:15:32Z",
+  "funds": [
+    {"code": "PPA", "name": "BİRİNCİ PARA PİYASASI FONU", "umbrella": "Para Piyasası Şemsiye Fonu", "risk": 1, "returns": {"1y": 41.5}},
+    {"code": "PPB", "name": "İKİNCİ PARA PİYASASI FONU", "umbrella": "Para Piyasası Şemsiye Fonu", "risk": 1, "returns": {"1y": 43.25}},
+    {"code": "PPC", "name": "ÜÇÜNCÜ PARA PİYASASI FONU", "umbrella": "Para Piyasası Şemsiye Fonu", "risk": 2}
+  ]
+}

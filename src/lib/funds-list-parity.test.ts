@@ -13,6 +13,7 @@ import {
   textParityView,
   type ListCase,
 } from './funds-list-parity.ts';
+import { RETURN_HORIZONS } from './funds.ts';
 import { DEFAULT_SEPARATORS, numberSeparators } from './separators.ts';
 
 const casesPath = fileURLToPath(new URL('../data/funds/fixtures/list/cases.json', import.meta.url));
@@ -61,6 +62,31 @@ test('every list case has a unique name, an about line and a funds file Swift re
   }
 });
 
+test('every list case spells its filter keys right, with values of the right types', () => {
+  // Both readers ignore a key they don't know, so a misspelt filter ("pin") would test the unfiltered list.
+  const keys = new Set(['name', 'about', 'funds', 'query', 'horizon', 'umbrella', 'risks', 'pinned', 'separators']);
+  const horizons = new Set(RETURN_HORIZONS.map((horizon) => horizon.key as string));
+  const isSeparator = (value: unknown) => typeof value === 'string' && value.length > 0;
+  for (const listCase of file.cases) {
+    const raw = listCase as Record<string, unknown>;
+    for (const key of Object.keys(raw)) assert.ok(keys.has(key), `${listCase.name}: unknown key ${key}`);
+    if ('query' in raw) assert.equal(typeof raw.query, 'string', `${listCase.name}: query`);
+    if ('horizon' in raw) assert.ok(horizons.has(raw.horizon as string), `${listCase.name}: horizon ${String(raw.horizon)}`);
+    if ('umbrella' in raw) assert.ok(raw.umbrella === null || typeof raw.umbrella === 'string', `${listCase.name}: umbrella`);
+    if ('risks' in raw) {
+      assert.ok(Array.isArray(raw.risks) && raw.risks.every((risk) => typeof risk === 'number'), `${listCase.name}: risks`);
+    }
+    if ('pinned' in raw) {
+      assert.ok(Array.isArray(raw.pinned) && raw.pinned.every((code) => typeof code === 'string'), `${listCase.name}: pinned`);
+    }
+    if ('separators' in raw) {
+      const separators = raw.separators as Record<string, unknown>;
+      assert.deepEqual(Object.keys(separators).sort(), ['decimal', 'grouping'], `${listCase.name}: separators`);
+      assert.ok(isSeparator(separators.decimal) && isSeparator(separators.grouping), `${listCase.name}: separators`);
+    }
+  }
+});
+
 test('the list cases cover every scenario the check is for', () => {
   const all = [...file.cases];
   const with_ = (predicate: (listCase: ListCase, view: View) => boolean) =>
@@ -92,7 +118,9 @@ test('the list cases cover every scenario the check is for', () => {
     }),
     'umbrella, risk and query combined': with_((c, v) => query(c) && (c.umbrella ?? null) !== null && (c.risks ?? []).length > 0 && v.rows.length > 0),
     'horizon ties and funds without a return': with_((c) => c.funds.endsWith('accept-horizon-ties.json')),
-    'a filter that keeps every fund': with_((c, v) => query(c) && v.rows.length === v.total && v.total > 0),
+    'a query that keeps every fund': with_((c, v) => query(c) && v.rows.length === v.total && v.total > 0),
+    'an umbrella filter that keeps every fund': with_((c, v) => (c.umbrella ?? null) !== null && v.rows.length === v.total && v.total > 0),
+    'a risk filter that keeps every fund': with_((c, v) => (c.risks ?? []).length > 0 && v.rows.length === v.total && v.total > 0),
     'duplicate codes, pinned': with_((c, v) => c.funds.endsWith('accept-duplicate-codes.json') && v.head.filter((item) => item.kind === 'pinned').length > 1),
     'duplicate codes, searched': with_((c, v) => c.funds.endsWith('accept-duplicate-codes.json') && query(c) && v.rows.length > 1),
     'Turkish separators': with_((c) => c.separators?.decimal === ',' && c.separators.grouping === '.'),
@@ -116,8 +144,15 @@ test('the text table holds the inputs the check is for, with both separator sets
   for (const input of ['0', '-0', '0.005', '1.005', '-1.005', '2.675', '999.995', '1234567.891', '1e21', '-1e-7']) {
     assert.ok(text.percent.includes(input), input);
   }
-  for (const input of [0, 1, 999, 1000, 1078, 1234567]) assert.ok(text.count.includes(input), String(input));
-  for (const input of ['1', '2', '3', '4', '5', '6', '7', '0', '-0', '1.5', '1e21']) assert.ok(text.number.includes(input), input);
+  for (const input of [0, 1, 999, 1000, 1078, 1234567]) {
+    assert.ok(text.count.some(([shown, total]) => shown === input && total === input), `${input} of ${input}`);
+  }
+  assert.ok(text.count.some(([shown, total]) => shown < total && total >= 1000), 'fewer shown than a grouped total');
+  assert.ok(text.count.every((pair) => Array.isArray(pair) && pair.length === 2), 'count entries are [shown, total]');
+  // Including where String(number) switches to and from exponent form (1e21 and 1e-7).
+  for (const input of ['1', '2', '3', '4', '5', '6', '7', '0', '-0', '1.5', '1e20', '1e21', '1e-6', '1e-7']) {
+    assert.ok(text.number.includes(input), input);
+  }
   for (const whitespace of [' ', '　', '﻿']) {
     for (const filters of [false, true]) {
       assert.ok(
@@ -131,11 +166,20 @@ test('the text table holds the inputs the check is for, with both separator sets
   }
 });
 
-test('the header test ids are the ones the Funds list components set', () => {
+test('the headers are the ones the Funds list components render: test ids, and only All funds spaced', () => {
   const source = (name: string) => readFileSync(new URL(`../components/${name}`, import.meta.url), 'utf8');
-  assert.match(source('FundsList.tsx'), new RegExp(`testID="${HEADER_TEST_IDS.funds}"`));
-  assert.match(source('PinnedSection.tsx'), new RegExp(`testID="${HEADER_TEST_IDS.pinned}"`));
-  assert.match(source('PinnedFunds.tsx'), new RegExp(`allHeaderTestID="${HEADER_TEST_IDS.allFunds}"`));
+  assert.match(source('FundsList.tsx'), new RegExp(`<SectionHeader title=\\{FUNDS_HEADER\\} testID="${HEADER_TEST_IDS.funds}" />`));
+  const section = source('PinnedSection.tsx');
+  assert.match(section, /import \{ PINNED_HEADER \} from '..\/lib\/contract-pins.ts';/);
+  assert.match(section, new RegExp(`<SectionHeader title=\\{PINNED_HEADER\\} testID="${HEADER_TEST_IDS.pinned}" />`));
+  assert.match(section, /<SectionHeader title=\{allHeader\} spaced testID=\{allHeaderTestID\} \/>/);
+  assert.match(source('PinnedFunds.tsx'), new RegExp(`allHeader=\\{ALL_FUNDS_HEADER\\} allHeaderTestID="${HEADER_TEST_IDS.allFunds}"`));
+});
+
+test('the row text is every field of a FundRow', () => {
+  const view = views.get('sample-no-filter')!;
+  const keys = Object.keys(view.rowText['AAL@0']!).sort();
+  assert.deepEqual(keys, ['accessibilityLabel', 'code', 'horizonLabel', 'name', 'returnText', 'returnValue', 'risk', 'umbrella']);
 });
 
 test('the list view follows FundsList.tsx: pins in list order, then unlisted codes in pin order', () => {
@@ -190,8 +234,11 @@ test('the text view runs each rule with the given separators', () => {
   };
   assert.equal(view.percent['1234567.891'], '1.234.567,89%');
   assert.equal(view.percent['-0'], '-0,00%');
-  assert.equal(view.count['1078'], '1.078 of 1.078 funds');
-  assert.equal(view.count['1'], '1 of 1 fund');
+  assert.equal(view.count['1078 of 1078'], '1.078 of 1.078 funds');
+  assert.equal(view.count['3 of 1078'], '3 of 1.078 funds');
+  assert.equal(view.count['1 of 1'], '1 of 1 fund');
+  assert.equal(view.number['1e-7'], '1e-7');
+  assert.equal(view.number['1e-6'], '0.000001');
   assert.equal(view.number['1e21'], '1e+21');
   assert.equal(view.number['-0'], '0');
   assert.equal(view.fold['i ı İ I'], 'I I I I');

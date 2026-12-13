@@ -38,7 +38,9 @@ import {
   type FundRow,
   type ReturnHorizon,
 } from './funds.ts';
-import { ALL_FUNDS_HEADER, PINNED_HEADER, pinnedRowsOf } from './pins.ts';
+// The Pinned header as PinnedSection.tsx renders it (from contract-pins.ts, not pins.ts' copy).
+import { PINNED_HEADER } from './contract-pins.ts';
+import { ALL_FUNDS_HEADER, pinnedRowsOf } from './pins.ts';
 import { DEFAULT_SEPARATORS, numberSeparators, setNumberSeparators, type NumberSeparators } from './separators.ts';
 
 /**
@@ -81,8 +83,8 @@ export type TextTable = {
   fold: string[];
   /** `formatPercent` inputs, written as numbers are in JavaScript (`"-0"`, `"1e21"`). */
   percent: string[];
-  /** `fundCountText(n, n)` inputs. */
-  count: number[];
+  /** `fundCountText(shown, total)` inputs, as `[shown, total]`. */
+  count: [number, number][];
   /** `String(Number(input))` inputs: what a row writes a risk class with. */
   number: string[];
   /** `noMatchText` inputs; `filters` stands for any active filter. */
@@ -123,17 +125,9 @@ function withSeparators<T>(separators: NumberSeparators, build: () => T): T {
   }
 }
 
+/** Every field of the row `FundRow.tsx` renders: a field added to {@link FundRow} fails the check until Swift prints it. */
 function rowTextOf(row: FundRow): Record<string, unknown> {
-  return {
-    code: row.code,
-    name: row.name,
-    umbrella: row.umbrella,
-    risk: row.risk,
-    returnText: row.returnText,
-    returnValue: row.returnValue,
-    horizonLabel: row.horizonLabel,
-    accessibilityLabel: row.accessibilityLabel,
-  };
+  return { ...row };
 }
 
 /**
@@ -233,7 +227,7 @@ export function textParityView(table: TextTable, separators: NumberSeparators): 
   const percent: Record<string, string> = {};
   for (const input of table.percent) percent[input] = formatPercent(Number(input), 2, separators);
   const count: Record<string, string> = {};
-  for (const input of table.count) count[String(input)] = fundCountText(input, input, separators);
+  for (const [shown, total] of table.count) count[`${shown} of ${total}`] = fundCountText(shown, total, separators);
   const number: Record<string, string> = {};
   for (const input of table.number) number[input] = String(Number(input));
   const noMatch = table.noMatch.map(({ query, filters }) => ({

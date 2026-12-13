@@ -20,6 +20,7 @@ on:
       - 'src/lib/funds.ts'
       - 'src/lib/format.ts'
       - 'src/lib/pins.ts'
+      - 'src/lib/contract-pins.ts'
       - 'src/lib/separators.ts'
       - 'src/lib/funds-list-parity.ts'
       - 'scripts/check-native-parity.ts'

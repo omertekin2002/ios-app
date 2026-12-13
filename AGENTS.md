@@ -92,7 +92,7 @@ macOS) compares the two for both feeds:
   and pinned row's text (`rowText` against `fundRowOf`: code, name, umbrella, risk, return text and
   value, horizon label, VoiceOver label). Then the file's `text` table runs the ported text rules on
   their own, once per separator set: `foldedUTF8` against `foldForSearch`, `percentText` against
-  `formatPercent`, `fundCountText(n, n)`, `jsNumberText` against `String(number)`, and `noMatchText`.
+  `formatPercent`, `fundCountText` on `[shown, total]` pairs, `jsNumberText` against `String(number)`, and `noMatchText`.
   A failure names the case (or `text rules` and the separators) and the first differing field, e.g.
   `sample-pins: DIFFERS at head[1].fund` or `noMatch[2] (query "   ", no filters).text`, with both
   values. Fix the Swift side.

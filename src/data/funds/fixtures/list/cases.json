@@ -68,14 +68,17 @@
     {"name": "escaped-umbrella-line-separator", "about": "An umbrella with U+2028 and U+2029.", "funds": "../parity/accept-turkish-and-escaped-text.json", "umbrella": "Line\u2028and\u2029paragraph"},
     {"name": "invalid-utf8", "about": "Bytes replaced by U+FFFD, searched for.", "funds": "../parity/accept-invalid-utf8.json", "query": "\ufffd"},
     {"name": "empty-no-filter", "about": "An empty funds list with a pin: the pin is unlisted.", "funds": "../parity/accept-empty-funds.json", "pinned": ["AAL"]},
-    {"name": "empty-query", "about": "An empty funds list searched: the no-match text.", "funds": "../parity/accept-empty-funds.json", "query": "a"}
+    {"name": "empty-query", "about": "An empty funds list searched: the no-match text.", "funds": "../parity/accept-empty-funds.json", "query": "a"},
+    {"name": "one-umbrella-filter-keeps-every-fund", "about": "An umbrella filter every fund passes: the count line reads 3 of 3 funds.", "funds": "../parity/accept-list-one-umbrella.json", "umbrella": "Para Piyasası Şemsiye Fonu"},
+    {"name": "one-umbrella-risks-keep-every-fund", "about": "Every risk class selected, over funds that all have a risk: 3 of 3 funds.", "funds": "../parity/accept-list-one-umbrella.json", "risks": [1, 2, 3, 4, 5, 6, 7]},
+    {"name": "one-umbrella-no-filter-pinned", "about": "A fund without a return pinned: it is listed last, and the Pinned section shows its dash.", "funds": "../parity/accept-list-one-umbrella.json", "pinned": ["PPC", "PPA"]}
   ],
   "text": {
     "separators": [{"decimal": ".", "grouping": ","}, {"decimal": ",", "grouping": "."}],
     "fold": ["i ı İ I", "ç ğ ö ş ü â î û", "Ç Ğ Ö Ş Ü Â Î Û", "ß", "ﬁ", "σς Σ", "i\u0307 I\u0307", "📈 fon", "", "istanbul İSTANBUL ISTANBUL", "ŉ ǰ ΐ"],
     "percent": ["0", "-0", "0.005", "1.005", "-1.005", "2.675", "999.995", "1234567.891", "1e21", "-1e-7", "5e-324", "-0.004", "0.125", "104.41"],
-    "count": [0, 1, 999, 1000, 1078, 1234567],
-    "number": ["1", "2", "3", "4", "5", "6", "7", "0", "-0", "1.5", "1e21", "1e300", "5e-324"],
+    "count": [[0, 0], [1, 1], [999, 999], [1000, 1000], [1078, 1078], [1234567, 1234567], [3, 1078], [1, 0], [0, 1], [1078, 1234567]],
+    "number": ["1", "2", "3", "4", "5", "6", "7", "0", "-0", "1.5", "-1.5", "-3", "0.1", "1e20", "123456789012345680000", "1e21", "1e-6", "1e-7", "1e300", "5e-324"],
     "noMatch": [{"query": "", "filters": false}, {"query": "", "filters": true}, {"query": "   ", "filters": false}, {"query": "   ", "filters": true}, {"query": "xyz", "filters": false}, {"query": "xyz", "filters": true}, {"query": "  xyz  ", "filters": false}, {"query": "  xyz  ", "filters": true}, {"query": "\u00a0xyz\u3000", "filters": false}, {"query": "\u00a0xyz\u3000", "filters": true}, {"query": "\ufeffxyz\ufeff", "filters": false}, {"query": "\ufeffxyz\ufeff", "filters": true}, {"query": "\u00a0\u3000\ufeff", "filters": false}, {"query": "\u00a0\u3000\ufeff", "filters": true}, {"query": "two  words", "filters": false}, {"query": "two  words", "filters": true}]
   }
 }

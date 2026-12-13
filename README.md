@@ -442,5 +442,6 @@ no-match text and row text as the TypeScript list functions, and that the ported
 folding, percent, count and number text, the no-match text) agree on a table of inputs, with `.`/`,`
 and `,`/`.` separators.
 It runs on pull requests that touch `modules/`, `src/data/market/`, `src/data/funds/`,
-`src/lib/funds.ts`, `format.ts`, `pins.ts`, `separators.ts`, `funds-list-parity.ts`, the script, `package.json` or the workflow, on pushes to `main` and
+`src/lib/funds.ts`, `format.ts`, `pins.ts`, `contract-pins.ts`, `separators.ts`,
+`funds-list-parity.ts`, the script, `package.json` or the workflow, on pushes to `main` and
 `agent/improvements`, and on manual dispatch. See AGENTS.md for what a failure means.

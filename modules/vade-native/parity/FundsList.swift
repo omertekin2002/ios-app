@@ -15,7 +15,7 @@
 //   rowText: every shown and pinned row's `VadeFundRowText`, keyed by `<code>@<position>`.
 //
 // Then, for each separator set in its `text.separators`, one line with the text rules on their own:
-// `foldedUTF8` (fold), `percentText` (percent), `fundCountText(n, n)` (count), `jsNumberText`
+// `foldedUTF8` (fold), `percentText` (percent), `fundCountText` (count), `jsNumberText`
 // (number) and `noMatchText` (noMatch).
 //
 // `src/lib/funds-list-parity.ts` builds the same shapes from `fundRowsOf`, `pinnedRowsOf`,
@@ -53,7 +53,8 @@ struct TextTable: Decodable {
   let fold: [String]
   /// Numbers as JavaScript writes them (`"-0"`, `"1e21"`), so no JSON reader can change them.
   let percent: [String]
-  let count: [Int]
+  /// `[shown, total]` pairs.
+  let count: [[Int]]
   let number: [String]
   let noMatch: [NoMatchCase]
 }
@@ -182,8 +183,11 @@ private func textLine(_ table: TextTable, separators: ListSeparators) -> String 
     percent[input] = VadeFundsText.percentText(value, decimal: decimal, grouping: grouping)
   }
   var count: [String: Any] = [:]
-  for input in table.count {
-    count[String(input)] = VadeFundsText.fundCountText(shown: input, total: input, decimal: decimal, grouping: grouping)
+  for pair in table.count {
+    guard pair.count == 2 else {
+      return "ERROR a count entry is not [shown, total]: \(pair)"
+    }
+    count["\(pair[0]) of \(pair[1])"] = VadeFundsText.fundCountText(shown: pair[0], total: pair[1], decimal: decimal, grouping: grouping)
   }
   var number: [String: Any] = [:]
   for input in table.number {

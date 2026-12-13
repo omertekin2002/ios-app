@@ -23,9 +23,10 @@
  * differing field), when Swift accepts a file the TypeScript reader rejects, when Swift's funds
  * builder calls a file the TypeScript reader accepts invalid JSON, when Swift's outcome on a fixture
  * isn't the one `cases.json` records (`market.v4.json` and `funds.trimmed.json` must be `same`), or
- * when the harness fails; and for the list, when a case or a text rule differs (naming the case or the
- * separator set and the first differing field, with both values). A file only Swift declines is allowed in the app, which then reads it in
- * JavaScript, so those are listed and recorded rather than forbidden.
+ * when the harness fails; and for the list, when a case or a text rule differs (naming the case or
+ * the separator set and the first differing field, with both values). A file only Swift declines is
+ * allowed in the app, which then reads it in JavaScript, so those are listed and recorded rather
+ * than forbidden.
  *
  * Options:
  *   --feed market|funds|list  check one of them (default: all three); market or funds is needed
