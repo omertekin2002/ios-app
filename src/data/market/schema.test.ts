@@ -7,6 +7,7 @@ import {
   InvalidMarketDataError,
   parseMarketSnapshot,
   UnsupportedSchemaError,
+  type SpotPaceWindow,
 } from './schema.ts';
 
 function loadFixture(): any {
@@ -248,7 +249,7 @@ test("reads USD/TRY's spot pace with its headline and three windows as published
     windows: source.windows.map(windowOf),
   });
   assert.deepEqual(
-    snapshot.markets.USDTRY.spotTrend?.windows.map((window) => window.lookbackDays),
+    snapshot.markets.USDTRY.spotTrend?.windows.map((window: SpotPaceWindow) => window.lookbackDays),
     [365, 180, 30],
   );
   assert.equal(snapshot.markets.USDTRY.spotTrend?.annualizedPercent, 22.17994923529769);

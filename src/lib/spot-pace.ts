@@ -1,0 +1,93 @@
+/**
+ * Text for the spot screen's "Past pace" section: futuresyield's published pace of a market's spot
+ * over past windows (`spot_trend`), labelled as past pace and never as a forecast.
+ *
+ * Pure module: no React Native imports, so `node --test` can run it directly.
+ * Values are shown as published: nothing is recalculated, and nothing is compared with a yield.
+ * Numbers use the separators set in `separators.ts` (the device's), unless `separators` is given.
+ */
+
+import type { SpotPaceWindow, SpotTrend } from '../data/market/schema.ts';
+import { formatDays, formatPercent, formatPrice } from './format.ts';
+import { formatChartDate } from './price-chart.ts';
+import { numberSeparators, type NumberSeparators } from './separators.ts';
+
+export const SPOT_PACE_HEADING = 'Past pace';
+
+/** The line under the heading, so the pace never reads as advice. */
+export const SPOT_PACE_NOTE = "futuresyield's published pace of the spot over past windows. Not a forecast.";
+
+/** The `selection` futuresyield publishes when the headline is the fastest window it measured. */
+export const FASTEST_SELECTION = 'highest_daily_factor';
+
+/** Said under the headline when its `selection` is {@link FASTEST_SELECTION}. */
+export const FASTEST_NOTE = 'The fastest of the windows futuresyield measured.';
+
+/** A published yearly pace as the board writes annual yields, e.g. "26.18% / yr". */
+export function paceRateText(annualizedPercent: number, separators: NumberSeparators = numberSeparators()): string {
+  return `${formatPercent(annualizedPercent, 2, separators)} / yr`;
+}
+
+/** The headline, e.g. "26.18% / yr over the last 30 days". */
+export function spotPaceHeadline(trend: SpotTrend, separators: NumberSeparators = numberSeparators()): string {
+  return `${paceRateText(trend.annualizedPercent, separators)} over the last ${formatDays(trend.lookbackDays)}`;
+}
+
+/**
+ * {@link FASTEST_NOTE} when futuresyield chose the headline as its fastest window; `null` for any
+ * other or missing `selection`, which the screen shows without a note.
+ */
+export function spotPaceSelectionNote(trend: Pick<SpotTrend, 'selection'>): string | null {
+  return trend.selection === FASTEST_SELECTION ? FASTEST_NOTE : null;
+}
+
+/**
+ * What VoiceOver reads for the headline and its note, e.g. "26.18% a year over the last 30 days.
+ * The fastest of the windows futuresyield measured."
+ */
+export function spotPaceHeadlineLabel(trend: SpotTrend, separators: NumberSeparators = numberSeparators()): string {
+  const sentence = `${formatPercent(trend.annualizedPercent, 2, separators)} a year over the last ${formatDays(trend.lookbackDays)}.`;
+  const note = spotPaceSelectionNote(trend);
+  return note === null ? sentence : `${sentence} ${note}`;
+}
+
+/** A window's first line, e.g. "365 days · 20.19% / yr". */
+export function spotPaceWindowTitle(window: SpotPaceWindow, separators: NumberSeparators = numberSeparators()): string {
+  return `${formatDays(window.lookbackDays)} · ${paceRateText(window.annualizedPercent, separators)}`;
+}
+
+/**
+ * A window's second line: its published start and end, each date with the spot in the market's
+ * `price_digits`, e.g. "11 Dec 2025 42.6046 → 11 Dec 2026 51.2062".
+ */
+export function spotPaceWindowRange(
+  window: SpotPaceWindow,
+  priceDigits: number,
+  separators: NumberSeparators = numberSeparators(),
+): string {
+  const start = `${formatChartDate(window.startDate)} ${formatPrice(window.startSpot, priceDigits, separators)}`;
+  const end = `${formatChartDate(window.endDate)} ${formatPrice(window.endSpot, priceDigits, separators)}`;
+  return `${start} → ${end}`;
+}
+
+/**
+ * What VoiceOver reads for one window row, e.g. "365 days: 20.19% a year, from 42.6046 on 11 Dec 2025
+ * to 51.2062 on 11 Dec 2026."
+ */
+export function spotPaceWindowLabel(
+  window: SpotPaceWindow,
+  priceDigits: number,
+  separators: NumberSeparators = numberSeparators(),
+): string {
+  return (
+    `${formatDays(window.lookbackDays)}: ${formatPercent(window.annualizedPercent, 2, separators)} a year, ` +
+    `from ${formatPrice(window.startSpot, priceDigits, separators)} on ${formatChartDate(window.startDate)} ` +
+    `to ${formatPrice(window.endSpot, priceDigits, separators)} on ${formatChartDate(window.endDate)}.`
+  );
+}
+
+/** The caption naming the published `source`, e.g. "Source: Daily close via borsapy FX history vs. current spot."; `null` with none. */
+export function spotPaceSourceText(trend: Pick<SpotTrend, 'source'>): string | null {
+  if (trend.source === null) return null;
+  return /[.!?]$/.test(trend.source) ? `Source: ${trend.source}` : `Source: ${trend.source}.`;
+}

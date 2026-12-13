@@ -7,6 +7,7 @@ import { MarketFreshnessBanner } from '../../components/FreshnessBanner.tsx';
 import { MarketError, MarketLoading, MarketMessage } from '../../components/MarketStatus.tsx';
 import { SpotHeader } from '../../components/SpotHeader.tsx';
 import { SpotHistory } from '../../components/SpotHistory.tsx';
+import { SpotPace } from '../../components/SpotPace.tsx';
 import { useRefreshContractHistory } from '../../hooks/useContractHistory.tsx';
 import { useMarket } from '../../hooks/useMarket.tsx';
 import { marketOf, spotName } from '../../lib/alerts.ts';
@@ -22,9 +23,11 @@ function param(value: string | string[] | undefined): string {
 /**
  * A market's spot screen, opened from the board's spot alert button or a spot row in its Alerts
  * section: the spot price, its change and its published update time, then the "History" section (the
- * spot futuresyield published at each archived close), then the "Alert" section that sets one alert
- * on the published spot price. A market the current file doesn't list shows "This market is no longer
- * listed." with its saved alert, which can be removed, and no chart.
+ * spot futuresyield published at each archived close), then, when the market publishes one, the
+ * "Past pace" section (futuresyield's published pace of the spot over past windows, not a forecast),
+ * then the "Alert" section that sets one alert on the published spot price. A market the current file
+ * doesn't list shows "This market is no longer listed." with its saved alert, which can be removed,
+ * and no chart.
  */
 export default function SpotDetailScreen() {
   const { colors } = useTheme();
@@ -118,7 +121,9 @@ export default function SpotDetailScreen() {
         {spotUpdatedText(market)}
       </Text>
       <SpotHistory market={market.key} />
-      {/* Below the History chart, outside its touch area. */}
+      {/* Only when the market publishes a trend: no empty heading for EUR/TRY or XAU/TRY. */}
+      <SpotPace market={market} />
+      {/* Below the History chart and the pace, outside the chart's touch area. */}
       {alertTarget === null ? null : <AlertEditor target={alertTarget} reference={view.snapshot.generatedAt} />}
       <Text style={[styles.caption, { color: colors.text }]} testID="data-caption">
         Data from futuresyield, generated {formatTimestamp(view.snapshot.generatedAt)}.
