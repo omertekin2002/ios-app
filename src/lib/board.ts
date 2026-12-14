@@ -7,6 +7,7 @@
 
 import type { Contract, Market } from '../data/market/schema.ts';
 import { formatDays, formatPercent, formatPrice, formatSignedPercent, formatTimestamp } from './format.ts';
+import type { LastUpdateCue } from './last-update.ts';
 
 /** A contract's `status` that means it has a price. */
 export const AVAILABLE_STATUS = 'available';
@@ -25,11 +26,14 @@ function orNotAvailable(text: string, value: number | null): string {
  * The change is the contract's published `change_percent`, never computed from its prices.
  * With `earlierYield` (the row's "was" yield, from `lib/seen-yields.ts`), it follows the annual
  * yield: "annual yield 35.44%, was 35.12%, 30 days to maturity."
+ * With `lastUpdate` (the row's cue, from `lib/last-update.ts`), its spoken form ends the label:
+ * "… 30 days to maturity. Last update Friday 18:09."
  */
 export function contractAccessibilityLabel(
   contract: Contract,
   priceDigits: number,
   earlierYield: number | null = null,
+  lastUpdate: LastUpdateCue | null = null,
 ): string {
   const last = orNotAvailable(formatPrice(contract.last, priceDigits), contract.last);
   const change = orNotAvailable(formatSignedPercent(contract.changePercent), contract.changePercent);
@@ -44,7 +48,8 @@ export function contractAccessibilityLabel(
   const sentence =
     `${contract.label} contract: last price ${last}, price change ${change}, annual yield ${yieldText}${was}, ` +
     `${formatDays(contract.daysToMaturity)} to maturity.`;
-  return isAvailable(contract) ? sentence : `${sentence} Status: ${contract.status}.`;
+  const withStatus = isAvailable(contract) ? sentence : `${sentence} Status: ${contract.status}.`;
+  return lastUpdate === null ? withStatus : `${withStatus} ${lastUpdate.spoken}.`;
 }
 
 /** e.g. "USD/TRY spot 50.8367, change +0.10%." */

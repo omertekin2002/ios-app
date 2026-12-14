@@ -22,6 +22,14 @@ the annual yield. Only published values are shown, never a difference. The yield
 saved on the device (`vade.board.seen.v1`) as the board shows them; the first time a market shows in a
 visit, the saved ones become that visit's baseline, so a newer file later in the same visit is compared
 against the same baseline and a relaunch with the same file marks nothing.
+A row whose contract's published `updated_at` falls on an earlier Istanbul calendar day than the file's
+`market_date` says when it last traded, under its days to maturity: `Last update Fri 18:09` when that
+day is 1 to 6 days back, or `Last update 4 Dec 18:09` 7 or more days back, with the published time in
+Istanbul (UTC+3, whatever the device's time zone or the timestamp's offset; never a duration). It shows
+in the list and in Pinned, and VoiceOver ends the row's label with it ("Last update Friday 18:09.").
+A row shows none when `updated_at` is missing or unreadable, when `market_date` is empty or isn't a
+`YYYY-MM-DD` day, or when the update is on or after `market_date`; and a market where no contract has
+an update on `market_date` yet (before the open) marks no row at all.
 Under the spot price, a chart draws the chosen market's implied annual yield curve: one point per
 available contract with a published annual yield, by days to maturity, labelled with the lowest and
 highest yield and the first and last maturity. Tapping the curve selects the nearest contract (a touch
@@ -390,7 +398,8 @@ also polite live regions (`aria-live="polite"` on the web build).
   contract detail screen's lookup and rows (in their headed groups) in `contract-detail.ts`, and the
   fund detail screen's in `fund-detail.ts`, the wait before a screen reader announcement (one per
   settled change) in `announcer.ts`, which board rows show an earlier published yield ("was …% / yr", by
-  formatted text, never a difference) in `seen-yields.ts`, the "Past pace" section's headline, window
+  formatted text, never a difference) in `seen-yields.ts`, which board rows say when their contract last
+  traded ("Last update Fri 18:09", by Istanbul day against `market_date`) in `last-update.ts`, the "Past pace" section's headline, window
   rows, VoiceOver labels and source caption in `spot-pace.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
   section's rows in `contract-pins.ts`, the contract and spot alerts' threshold parsing, strict check of each
   snapshot, status lines, board rows and spot alert button in `alerts.ts`, which alerts a snapshot just
