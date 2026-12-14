@@ -10,6 +10,7 @@ import {
   formatDays,
   formatPercent,
   formatPrice,
+  formatPublishedNumber,
   formatSignedPercent,
   formatTimestamp,
   MISSING,
@@ -79,8 +80,10 @@ export type DetailGroup = {
 
 /**
  * The detail screen's rows in their groups, in order: "Prices" (last price to annualized premium),
- * "Yield and maturity" (the three yields, maturity date, days to maturity and status) and "Data"
- * (update time and price source). Prices use the market's `priceDigits`.
+ * "Session" (open, high, low, volume and the update time they belong to, which can be an earlier
+ * session than the file's), "Yield and maturity" (the three yields, maturity date, days to maturity
+ * and status) and "Data" (price source). Prices use the market's `priceDigits`; the volume keeps
+ * every published digit, so `0` reads as "0".
  */
 export function contractDetailGroups(contract: Contract, market: Market): DetailGroup[] {
   const digits = market.priceDigits;
@@ -98,6 +101,17 @@ export function contractDetailGroups(contract: Contract, market: Market): Detail
       ],
     },
     {
+      key: 'session',
+      heading: 'Session',
+      rows: [
+        row('open', 'Open', formatPrice(contract.open, digits)),
+        row('high', 'High', formatPrice(contract.high, digits)),
+        row('low', 'Low', formatPrice(contract.low, digits)),
+        row('volume', 'Volume', formatPublishedNumber(contract.volume)),
+        row('updated-at', 'Updated at', formatTimestamp(contract.updatedAt)),
+      ],
+    },
+    {
       key: 'yield-maturity',
       heading: 'Yield and maturity',
       rows: [
@@ -112,10 +126,7 @@ export function contractDetailGroups(contract: Contract, market: Market): Detail
     {
       key: 'data',
       heading: 'Data',
-      rows: [
-        row('updated-at', 'Updated at', formatTimestamp(contract.updatedAt)),
-        row('source', 'Source', text(contract.source)),
-      ],
+      rows: [row('source', 'Source', text(contract.source))],
     },
   ];
 }

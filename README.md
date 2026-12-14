@@ -89,9 +89,13 @@ device (`vade.history.<MARKET>.v1`, e.g. `vade.history.USDTRY.v1`; a refused wri
 section loads on its own: a spinner while it loads, "History unavailable." with "Try again" when the
 download fails with nothing saved, and the saved chart with "Couldn't refresh, showing a saved copy."
 when it fails with a saved copy; the rest of the screen never waits for it. Then, under a "Prices" heading last price, change, bid, ask,
-premium and annualized premium; under "Yield and maturity" daily, monthly and annual yield, maturity
-date, days to maturity and status; and under "Data" update time and price source, each exactly as
-published (a missing value shows "—"). A star in its header pins the
+premium and annualized premium; under "Session" open, high and low (in the market's price digits),
+volume (every published digit, with the device's separators; a volume of 0 shows "0") and the
+contract's update time, which can be an earlier session than the file's, so the values read next to
+the time they belong to; under "Yield and maturity" daily, monthly and annual yield, maturity
+date, days to maturity and status; and under "Data" the price source, each exactly as
+published (a missing value shows "—"). Nothing is computed from the session values: no range, no
+volume × price and no liquidity label, and `turnover_try` is not shown. A star in its header pins the
 contract (or unpins it); pins are saved on the device (`vade.contracts.pins.v1`, each a market key plus
 the contract's published symbol, e.g. `USDTRY` + `USDTRYZ2026`) and survive a relaunch. When the chosen
 market has at least one pin, a "Pinned" section above its contract list (headed "All contracts") shows
@@ -278,7 +282,7 @@ For VoiceOver, every screen reads in its visual order, and its sections are head
 jump between: on the board the spot price, the chart's title and the contract list ("Contracts", or
 "Pinned" and "All contracts"); on the Funds tab the list ("Funds", or "Pinned" and "All funds", while
 no search or filter narrows it); on a fund the name (read with its umbrella and risk as one element),
-"Price history", "Returns" and "Details"; and on a contract "History", "Alert", "Prices", "Yield and maturity" and
+"Price history", "Returns" and "Details"; and on a contract "History", "Alert", "Prices", "Session", "Yield and maturity" and
 "Data"; on a spot screen the spot price, "History", "Past pace" (when published) and "Alert" (and on the board "Alerts" while an alert is past its threshold). The headings use the section header style and wrap at large text sizes. Each filter chip
 says its group: "Risk class 3", "Fund type: Para Piyasası Şemsiye Fonu, 2 funds" (the visible chip
 still says "3" or "Para Piyasası"). When the query, a chip or the horizon changes, VoiceOver

@@ -22,6 +22,10 @@ const contract: Contract = {
   dailyYieldPercent: 0.08313723214516955,
   monthlyYieldPercent: 2.5244179054217053,
   source: 'TradingView via borsapy',
+  open: 52.15,
+  high: 52.15,
+  low: 52.093,
+  volume: 313576,
 };
 
 test('reads a row as one sentence with its values', () => {

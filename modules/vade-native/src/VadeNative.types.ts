@@ -87,6 +87,10 @@ export type NativeMarketContract = {
   dailyYieldPercent: number | null;
   monthlyYieldPercent: number | null;
   source: string | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  volume: number | null;
 };
 
 export type NativeMarketSpot = {

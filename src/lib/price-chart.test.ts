@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { parseFundsSnapshot, type Fund, type PricePoint } from '../data/funds/schema.ts';
-import { formatPublishedNumber } from './fund-detail.ts';
+import { formatPublishedNumber } from './format.ts';
 import {
   formatChartDate,
   hasEnoughPrices,
