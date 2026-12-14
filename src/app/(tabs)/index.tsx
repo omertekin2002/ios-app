@@ -25,6 +25,7 @@ import { useSeenYields } from '../../hooks/useSeenYields.ts';
 import { spotAlertButtonOf, triggeredAlertRowsOf } from '../../lib/alerts.ts';
 import { CONTRACTS_HEADER, pinnedContractRowsOf } from '../../lib/contract-pins.ts';
 import { formatTimestamp } from '../../lib/format.ts';
+import { lastUpdateCuesOf, type LastUpdateCue } from '../../lib/last-update.ts';
 import { marketTabsOf, selectedMarketOf } from '../../lib/market-select.ts';
 import { earlierYieldsOf } from '../../lib/seen-yields.ts';
 
@@ -34,6 +35,8 @@ type BoardContractRowProps = {
   priceDigits: number;
   /** The contract's earlier published yield to show, or `null` (see `lib/seen-yields.ts`). */
   earlierYield: number | null;
+  /** The contract's last-update cue, or `null` (see `lib/last-update.ts`). */
+  lastUpdate: LastUpdateCue | null;
   onOpen: (marketKey: string, symbol: string) => void;
 };
 
@@ -46,11 +49,20 @@ const BoardContractRow = memo(function BoardContractRow({
   contract,
   priceDigits,
   earlierYield,
+  lastUpdate,
   onOpen,
 }: BoardContractRowProps) {
   const { symbol } = contract;
   const onPress = useCallback(() => onOpen(marketKey, symbol), [onOpen, marketKey, symbol]);
-  return <ContractRow contract={contract} priceDigits={priceDigits} earlierYield={earlierYield} onPress={onPress} />;
+  return (
+    <ContractRow
+      contract={contract}
+      priceDigits={priceDigits}
+      earlierYield={earlierYield}
+      lastUpdate={lastUpdate}
+      onPress={onPress}
+    />
+  );
 });
 
 /** Whether `board_ready` has been logged in this process: it measures the launch, so only once. */
@@ -99,6 +111,8 @@ type BoardContractsProps = {
   priceDigits: number;
   /** Each contract's earlier published yield to show, by symbol; absent when it shows none. */
   earlierYields: ReadonlyMap<string, number>;
+  /** Each contract's last-update cue, by symbol; absent when it shows none. */
+  lastUpdates: ReadonlyMap<string, LastUpdateCue>;
   onOpen: (marketKey: string, symbol: string) => void;
 };
 
@@ -108,6 +122,7 @@ const BoardContracts = memo(function BoardContracts({
   contracts,
   priceDigits,
   earlierYields,
+  lastUpdates,
   onOpen,
 }: BoardContractsProps) {
   return (
@@ -119,6 +134,7 @@ const BoardContracts = memo(function BoardContracts({
           contract={contract}
           priceDigits={priceDigits}
           earlierYield={earlierYields.get(contract.symbol) ?? null}
+          lastUpdate={lastUpdates.get(contract.symbol) ?? null}
           onOpen={onOpen}
         />
       ))}
@@ -176,6 +192,12 @@ export default function FuturesBoardScreen() {
   const earlierYields = useMemo(
     () => earlierYieldsOf(seenBaseline, market?.contracts ?? []),
     [seenBaseline, market],
+  );
+  // Rows whose contract last traded on an earlier day than the file's market date say when.
+  const marketDate = snapshot?.marketDate ?? '';
+  const lastUpdates = useMemo(
+    () => lastUpdateCuesOf(market?.contracts ?? [], marketDate),
+    [market, marketDate],
   );
   const pinnedRows = useMemo(
     () => (market === null ? [] : pinnedContractRowsOf(market, pinnedContracts)),
@@ -237,7 +259,13 @@ export default function FuturesBoardScreen() {
       )}
       {/* With pins, the Pinned section ends with the list's "All contracts" heading. */}
       {pinnedRows.length > 0 ? (
-        <PinnedContracts market={market} rows={pinnedRows} earlierYields={earlierYields} onPress={openContract} />
+        <PinnedContracts
+          market={market}
+          rows={pinnedRows}
+          earlierYields={earlierYields}
+          lastUpdates={lastUpdates}
+          onPress={openContract}
+        />
       ) : (
         <SectionHeader title={CONTRACTS_HEADER} testID="contracts-header" />
       )}
@@ -246,6 +274,7 @@ export default function FuturesBoardScreen() {
         contracts={market.contracts}
         priceDigits={market.priceDigits}
         earlierYields={earlierYields}
+        lastUpdates={lastUpdates}
         onOpen={openContract}
       />
       <DataCaption generatedAt={snapshot.generatedAt} color={colors.text} />

@@ -128,3 +128,23 @@ test('reads the earlier published yield after the annual yield when the row show
     setNumberSeparators(DEFAULT_SEPARATORS);
   }
 });
+
+test('ends the row\'s label with the spoken last-update cue when the row shows one', () => {
+  const cue = { text: 'Last update Fri 18:09', spoken: 'Last update Friday 18:09' };
+  assert.equal(
+    contractAccessibilityLabel(contract, 4, null, cue),
+    'Dec 2026 contract: last price 52.1200, price change -0.07%, annual yield 35.44%, 30 days to maturity. ' +
+      'Last update Friday 18:09.',
+  );
+  // After the earlier yield and the status, as the label's last sentence.
+  assert.equal(
+    contractAccessibilityLabel({ ...contract, status: 'unavailable' }, 4, 35.12, {
+      text: 'Last update 4 Dec 18:09',
+      spoken: 'Last update 4 December 18:09',
+    }),
+    'Dec 2026 contract: last price 52.1200, price change -0.07%, annual yield 35.44%, was 35.12%, 30 days to maturity. ' +
+      'Status: unavailable. Last update 4 December 18:09.',
+  );
+  // No cue: the label is unchanged.
+  assert.equal(contractAccessibilityLabel(contract, 4, null, null), contractAccessibilityLabel(contract, 4));
+});

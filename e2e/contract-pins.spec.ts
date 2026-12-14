@@ -5,7 +5,8 @@ import { CONTRACT_PINS_KEY, type ContractPin } from '../src/data/market/contract
 import { contractAccessibilityLabel } from '../src/lib/board.ts';
 import { NO_LONGER_LISTED } from '../src/lib/contract-detail.ts';
 import { ALL_CONTRACTS_HEADER, PIN_NOT_LISTED, PINNED_HEADER, pinnedContractRowsOf } from '../src/lib/contract-pins.ts';
-import { expect, marketOf, test } from './fixture.ts';
+import { lastUpdateCuesOf } from '../src/lib/last-update.ts';
+import { expect, fixture, marketOf, test } from './fixture.ts';
 
 /** Stores `value` as the contract pins entry, as if an earlier session had saved it, then opens `url`. */
 async function seedPins(page: Page, value: string, url = '/') {
@@ -50,7 +51,8 @@ async function expectPinned(page: Page, key: string, stored: ContractPin[]) {
     const pinned = rows.nth(index);
     await expect(pinned).toHaveAttribute('role', 'button');
     if (row.kind === 'contract') {
-      const label = contractAccessibilityLabel(row.contract, market.priceDigits);
+      const cue = lastUpdateCuesOf(market.contracts, fixture.marketDate).get(row.contract.symbol) ?? null;
+      const label = contractAccessibilityLabel(row.contract, market.priceDigits, null, cue);
       await expect(pinned).toHaveAttribute('aria-label', label);
       // The same text as the full list's row for that contract.
       const listed = page.getByTestId('contract-row').and(page.getByLabel(label, { exact: true }));

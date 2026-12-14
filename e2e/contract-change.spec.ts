@@ -13,7 +13,8 @@ import { MARKET_URL } from '../src/data/market/fetch.ts';
 import { CONTRACT_PINS_KEY } from '../src/data/market/contract-pins.ts';
 import { contractAccessibilityLabel } from '../src/lib/board.ts';
 import { formatSignedPercent } from '../src/lib/format.ts';
-import { expect, marketOf, test } from './fixture.ts';
+import { lastUpdateCuesOf } from '../src/lib/last-update.ts';
+import { expect, fixture, marketOf, test } from './fixture.ts';
 
 const GREEN = 'rgb(52, 199, 89)';
 const RED = 'rgb(255, 59, 48)';
@@ -40,10 +41,13 @@ async function expectRowChanges(page: Page, key: string) {
   await expect(rows.getByTestId('contract-change')).toHaveText(
     market.contracts.map((contract) => formatSignedPercent(contract.changePercent)),
   );
+  // A row last updated on an earlier day than the market date ends its label with that cue (last-update.spec.ts).
+  const cues = lastUpdateCuesOf(market.contracts, fixture.marketDate);
   for (const [index, contract] of market.contracts.entries()) {
     const row = rows.nth(index);
     await expectChangeColor(row, contract.changePercent);
-    await expect(row).toHaveAttribute('aria-label', contractAccessibilityLabel(contract, market.priceDigits));
+    const cue = cues.get(contract.symbol) ?? null;
+    await expect(row).toHaveAttribute('aria-label', contractAccessibilityLabel(contract, market.priceDigits, null, cue));
   }
 }
 
