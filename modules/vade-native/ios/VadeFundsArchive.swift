@@ -586,6 +586,12 @@ enum VadeFundsBuilder {
       } catch {
         return .invalidJSON
       }
+      // A lone surrogate escape (`\ud800`) reads as U+FFFD here but stays as it is in JavaScript, so
+      // a name or code holding one would differ from what the app's own reader shows: hand the file
+      // to JavaScript.
+      guard !reader.sawLoneSurrogate else {
+        return .unsupported
+      }
       guard isObject, let fetchedAt, VadeTime.epochMs(fetchedAt) != nil, fundsIsList else {
         return .unsupported
       }

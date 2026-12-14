@@ -1,5 +1,5 @@
 // The `VadeNative` Expo module: the store's synchronous reads and writes, its downloads, the chart
-// view, the SF Symbol view and the Funds tab's list.
+// view, the SF Symbol view, the Funds tab's list and the alerts' local notifications.
 
 import ExpoModulesCore
 import os.log
@@ -8,8 +8,34 @@ import UIKit
 private let vadePerfLog = OSLog(subsystem: "io.github.omertekin2002.vade", category: "perf")
 
 public final class VadeNativeModule: Module {
+  /// Forwards `VadeNotifications.didTapAlert` as `onNotificationTap` while JavaScript listens.
+  private var notificationTapObserver: NSObjectProtocol?
+
   public func definition() -> ModuleDefinition {
     Name("VadeNative")
+
+    // A tapped notification left a path for `consumeNotificationPathSync`.
+    Events("onNotificationTap")
+
+    OnStartObserving {
+      guard self.notificationTapObserver == nil else {
+        return
+      }
+      self.notificationTapObserver = NotificationCenter.default.addObserver(
+        forName: VadeNotifications.didTapAlert,
+        object: nil,
+        queue: nil
+      ) { [weak self] _ in
+        self?.sendEvent("onNotificationTap", [:])
+      }
+    }
+
+    OnStopObserving {
+      if let observer = self.notificationTapObserver {
+        NotificationCenter.default.removeObserver(observer)
+        self.notificationTapObserver = nil
+      }
+    }
 
     Constant("marketURL") {
       return VadeStore.marketURL
@@ -152,6 +178,35 @@ public final class VadeNativeModule: Module {
       ) { outcome in
         promise.resolve(FundsIndexResultRecord(outcome))
       }
+    }
+
+    // MARK: - Local notifications (the alerts' "Notify me" switch)
+
+    // Never prompts: "granted", "denied" or "undetermined".
+    AsyncFunction("getNotificationPermission") { (promise: Promise) in
+      VadeNotifications.shared.permission { status in
+        promise.resolve(status)
+      }
+    }
+
+    // The system prompt the first time; the earlier answer afterwards.
+    AsyncFunction("requestNotificationPermission") { (promise: Promise) in
+      VadeNotifications.shared.requestPermission { status in
+        promise.resolve(status)
+      }
+    }
+
+    // Posts at once; the same id replaces an earlier notification. `path` (the alert's screen) goes in
+    // its `userInfo` for a tap to open. Resolves whether iOS accepted it.
+    AsyncFunction("postNotification") { (id: String, title: String, body: String, path: String?, promise: Promise) in
+      VadeNotifications.shared.post(id: id, title: title, body: body, path: path) { posted in
+        promise.resolve(posted)
+      }
+    }
+
+    // The screen path of a notification tapped while the app runs, once: the second call gets `null`.
+    Function("consumeNotificationPathSync") { () -> String? in
+      return VadeStore.shared.consumeNotificationPath()
     }
 
     // MARK: - Views

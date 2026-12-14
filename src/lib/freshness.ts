@@ -25,7 +25,7 @@ export const AGE_UNKNOWN = 'age unknown';
 export const DEFAULT_REFRESH_INTERVAL_MINUTES = 60;
 
 /** Türkiye is on UTC+3 all year (no daylight saving time since 2016). */
-const ISTANBUL_OFFSET_MS = 3 * 60 * 60 * 1000;
+export const ISTANBUL_OFFSET_MS = 3 * 60 * 60 * 1000;
 /** The refresh window in minutes after Istanbul midnight, inclusive: 09:20–23:20. */
 const WINDOW_START_MINUTE = 9 * 60 + 20;
 const WINDOW_END_MINUTE = 23 * 60 + 20;

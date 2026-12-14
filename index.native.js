@@ -70,7 +70,8 @@ const ROUTES = [
   {
     pattern: '/spot/[market]',
     tab: '/',
-    options: { title: 'Spot', headerLargeTitle: false, headerBackTitle: 'Board' },
+    // Back by swiping from the left edge only, so a sideways drag along the history chart reads it.
+    options: { title: 'Spot', headerLargeTitle: false, headerBackTitle: 'Board', fullScreenGestureEnabled: false },
     screen: () => require('./src/app/spot/[market]').default,
   },
   {
@@ -102,7 +103,7 @@ function NativeRoot() {
                 <ContractPinsProvider>
                   {/* The contract and spot alerts, checked against every snapshot MarketProvider delivers; they fetch nothing. */}
                   <AlertsProvider>
-                    {/* Each market's history archive, loaded when one of its contracts first opens (never by the board). */}
+                    {/* Each market's history archive, loaded when one of its contracts or its spot screen first opens (never by the board). */}
                     <ContractHistoryProvider>
                       <NativeAppShell tabs={TABS} routes={ROUTES} />
                     </ContractHistoryProvider>

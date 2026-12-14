@@ -1,7 +1,10 @@
 import { getLocales } from 'expo-localization';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from '../nav';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from '../nav';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
+
+import { vadeNotifications } from '../../modules/vade-native/src/index';
 
 import { AlertsProvider } from '../hooks/useAlerts.tsx';
 import { ContractHistoryProvider } from '../hooks/useContractHistory.tsx';
@@ -9,6 +12,7 @@ import { FundsProvider } from '../hooks/useFunds.tsx';
 import { MarketProvider } from '../hooks/useMarket.tsx';
 import { ContractPinsProvider, PinsProvider } from '../hooks/usePins.tsx';
 import { TextScaleProvider } from '../hooks/useTextScale.ts';
+import { isAlertPath } from '../lib/alert-path.ts';
 import { separatorsFromLocales, setNumberSeparators } from '../lib/separators.ts';
 
 // Every number on screen uses the device's decimal and grouping separators (on iOS, the region
@@ -26,8 +30,8 @@ try {
 const TABS_OPTIONS = { headerShown: false, title: 'Vade' } as const;
 
 /**
- * Back by swiping from the left edge only, here and on a fund: on iOS 26 a sideways drag anywhere
- * would also go back, and a drag along the history chart reads it instead.
+ * Back by swiping from the left edge only, here, on a spot screen and on a fund: on iOS 26 a sideways
+ * drag anywhere would also go back, and a drag along the history chart reads it instead.
  */
 const CONTRACT_OPTIONS = {
   title: 'Contract',
@@ -36,11 +40,15 @@ const CONTRACT_OPTIONS = {
   fullScreenGestureEnabled: false,
 } as const;
 
-/** A market's spot price and its spot alert, opened from the board. */
+/**
+ * A market's spot price, its history chart and its spot alert, opened from the board. Back by swiping
+ * from the left edge only, so a sideways drag along the history chart reads it.
+ */
 const SPOT_OPTIONS = {
   title: 'Spot',
   headerLargeTitle: false,
   headerBackTitle: 'Board',
+  fullScreenGestureEnabled: false,
 } as const;
 
 /**
@@ -53,6 +61,23 @@ const FUND_OPTIONS = {
   headerBackTitle: 'Funds',
   fullScreenGestureEnabled: false,
 } as const;
+
+/**
+ * Opens the alert's screen when one of its notifications is clicked (the browser's `Notification`
+ * here; on iOS, `src/nav/index.native.tsx` does this). A path that isn't an alert's screen does
+ * nothing beyond the window coming forward.
+ */
+function NotificationTaps() {
+  const router = useRouter();
+  useEffect(
+    () =>
+      vadeNotifications?.onTap((path) => {
+        if (isAlertPath(path)) router.push(path as Parameters<typeof router.push>[0]);
+      }),
+    [router],
+  );
+  return null;
+}
 
 export default function RootLayout() {
   const scheme = useColorScheme();
@@ -70,8 +95,9 @@ export default function RootLayout() {
               <ContractPinsProvider>
                 {/* The contract and spot alerts, checked against every snapshot MarketProvider delivers; they fetch nothing. */}
                 <AlertsProvider>
-                  {/* Each market's history archive, loaded when one of its contracts first opens (never by the board). */}
+                  {/* Each market's history archive, loaded when one of its contracts or its spot screen first opens (never by the board). */}
                   <ContractHistoryProvider>
+                    <NotificationTaps />
                     <Stack>
                       <Stack.Screen name="(tabs)" options={TABS_OPTIONS} />
                       <Stack.Screen name="contract/[market]/[symbol]" options={CONTRACT_OPTIONS} />

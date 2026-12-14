@@ -87,6 +87,10 @@ export type NativeMarketContract = {
   dailyYieldPercent: number | null;
   monthlyYieldPercent: number | null;
   source: string | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  volume: number | null;
 };
 
 export type NativeMarketSpot = {
@@ -95,11 +99,29 @@ export type NativeMarketSpot = {
   updatedAt: string | null;
 };
 
+/** One past window of the spot's published pace, as `parseMarketSnapshot` gives it. */
+export type NativeMarketSpotPaceWindow = {
+  lookbackDays: number;
+  startDate: string;
+  startSpot: number;
+  endDate: string;
+  endSpot: number;
+  annualizedPercent: number;
+};
+
+/** A market's published spot pace (`spot_trend`), as `parseMarketSnapshot` gives it. */
+export type NativeMarketSpotTrend = NativeMarketSpotPaceWindow & {
+  selection: string | null;
+  source: string | null;
+  windows: NativeMarketSpotPaceWindow[];
+};
+
 export type NativeMarket = {
   key: string;
   pair: string;
   priceDigits: number;
   spot: NativeMarketSpot;
+  spotTrend: NativeMarketSpotTrend | null;
   contracts: NativeMarketContract[];
 };
 
@@ -348,7 +370,58 @@ export interface VadeNativeModule {
     currentFetchedAt: string | null,
     timeoutMs: number,
   ): Promise<NativeFundsIndexResult>;
+
+  /** Whether iOS lets Vade post notifications. Never prompts. Never rejects. */
+  getNotificationPermission(): Promise<NotificationPermissionStatus>;
+  /**
+   * Asks iOS for permission to post notifications (the system prompt, only the first time; after
+   * that it resolves the current answer without prompting). Never rejects.
+   */
+  requestNotificationPermission(): Promise<NotificationPermissionStatus>;
+  /**
+   * Posts a local notification at once (no trigger). A notification with the same `id` replaces the
+   * earlier one. `path` (the alert's screen) goes in its `userInfo` as `vade.path`, for a tap to open.
+   * Resolves whether iOS accepted it; never rejects.
+   */
+  postNotification(id: string, title: string, body: string, path: string | null): Promise<boolean>;
+  /**
+   * The screen path of a notification tapped while the app runs, once (`null` after that, or with
+   * none). A tap that launches the app becomes the launch URL ({@link consumeInitialURLSync}) instead.
+   */
+  consumeNotificationPathSync?(): string | null;
+  /**
+   * Subscribes to `onNotificationTap`, sent when a tapped notification left a path for
+   * {@link consumeNotificationPathSync}. Every Expo module object is an event emitter.
+   */
+  addListener?(eventName: 'onNotificationTap', listener: () => void): { remove(): void };
 }
+
+// MARK: - Notifications
+
+/** Whether the system lets Vade post notifications: `undetermined` until the user has been asked. */
+export type NotificationPermissionStatus = 'granted' | 'denied' | 'undetermined';
+
+/**
+ * Local notifications, the same on iOS (the native module) and on the web build (the browser's
+ * `Notification` API, used by the end-to-end tests). `null` where neither is there.
+ */
+export type VadeNotifications = {
+  /** Whether notifications are allowed. Never prompts. Never rejects. */
+  getPermission(): Promise<NotificationPermissionStatus>;
+  /** Asks for permission (a system prompt only if not asked before). Never rejects. */
+  requestPermission(): Promise<NotificationPermissionStatus>;
+  /**
+   * Posts a notification now; the same `id` replaces an earlier one. Tapping it opens `path` (the
+   * alert's screen). Resolves whether it was posted. Never rejects.
+   */
+  post(id: string, title: string, body: string, path: string): Promise<boolean>;
+  /**
+   * Calls `listener` with the path of each notification the user taps from now on, and of one tapped
+   * since the app's launch link was read that no listener took yet. Each tap reaches one listener
+   * once. The path is unchecked: pass it through `isAlertPath` first. Returns the unsubscribe.
+   */
+  onTap(listener: (path: string) => void): () => void;
+};
 
 /** The part of AsyncStorage the app's caches use, served by the native store. */
 export type NativeKeyValueStorage = {

@@ -1,23 +1,14 @@
 import { useTheme } from '../nav';
-import { memo, useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ColorValue, type LayoutChangeEvent } from 'react-native';
+import { memo, useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { StyleSheet, Text, View, type ColorValue, type LayoutChangeEvent } from 'react-native';
 
 import type { ChartSelectKeyEvent } from '../../modules/vade-native/src/index';
-import { HISTORY_CURVE_PREFERENCE_KEY } from '../data/market/curve-preference.ts';
-import { useContractHistory } from '../hooks/useContractHistory.tsx';
-import { useCurvePreference } from '../hooks/useCurvePreference.ts';
 import { useTextScale } from '../hooks/useTextScale.ts';
 import {
-  contractHistoryOf,
   hasEnoughCloses,
-  HISTORY_HEADING,
-  HISTORY_LOADING,
   HISTORY_READOUT_HINT,
   HISTORY_STEP_HINT,
-  HISTORY_SWITCH_LABELS,
-  HISTORY_UNAVAILABLE,
   historyAccessibilityLabel,
-  historyCaption,
   historyLayout,
   historyReadoutOf,
   NOT_ENOUGH_CLOSES,
@@ -26,8 +17,6 @@ import {
   type HistoryMeasure,
 } from '../lib/contract-history.ts';
 import { chartLeftPadding, readoutLinesOf, readoutMinHeight } from '../lib/text-scale.ts';
-import { CurveSwitcher } from './CurveSwitcher.tsx';
-import { SectionHeader } from './SectionHeader.tsx';
 import {
   axisLabelsOf,
   ChartCanvas,
@@ -43,96 +32,25 @@ import {
 /** Height of the chart itself, at every text size, as on a fund's price chart; the width follows the screen. */
 const CHART_HEIGHT = 160;
 
-type Props = {
-  /** The market key, e.g. `USDTRY`: its archive is loaded when this section first shows. */
-  market: string;
-  /** The contract's published symbol, e.g. `USDTRYZ2026`. */
-  symbol: string;
-};
-
-/**
- * The contract detail screen's "History" section on iOS, drawn by the native Core Animation chart
- * (`VadeChartView`) instead of SVG: the same layout, labels, colours, read-out, Yield/Price switch
- * and VoiceOver behaviour as the web build's `ContractHistory.tsx`.
- *
- * The native view follows a finger at display rate, steps through the closes with a published value
- * for VoiceOver itself, and reports the picked close only when it changes: only the read-out line
- * re-renders for it, and the chart view gets no props. Switching contract or Yield/Price changes
- * `resetKey`, clearing the selection in place without tearing down the view.
- */
-export const ContractHistory = memo(function ContractHistory({ market, symbol }: Props) {
-  const { colors } = useTheme();
-  const { view, refresh } = useContractHistory(market);
-  const { curve, loaded: curveLoaded, select: selectCurve } = useCurvePreference(HISTORY_CURVE_PREFERENCE_KEY);
-  const history = view.kind === 'ready' ? view.history : null;
-  const savedCopy = view.kind === 'ready' && view.savedCopy;
-  const shown = useMemo(
-    () => (history === null ? null : contractHistoryOf(history, symbol, curve)),
-    [history, symbol, curve],
-  );
-  const caption = useMemo(
-    () => (history === null || shown === null ? [] : historyCaption(history, shown.series, savedCopy)),
-    [history, shown, savedCopy],
-  );
-  const retry = useCallback(() => void refresh(), [refresh]);
-
-  let body: ReactNode;
-  // The remembered view is read before the chart shows, so it never opens on the wrong one first.
-  if (view.kind === 'loading' || !curveLoaded) {
-    body = (
-      <View style={styles.state} testID="history-loading">
-        <ActivityIndicator accessibilityLabel={HISTORY_LOADING} />
-      </View>
-    );
-  } else if (view.kind === 'unavailable') {
-    body = (
-      <View style={styles.state} testID="history-unavailable">
-        <Text style={[styles.message, { color: colors.text }]}>{HISTORY_UNAVAILABLE}</Text>
-        <Pressable
-          onPress={retry}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
-          testID="history-retry">
-          <Text style={[styles.retryText, { color: colors.primary }]}>Try again</Text>
-        </Pressable>
-      </View>
-    );
-  } else if (shown !== null) {
-    body = (
-      <HistoryChart
-        resetKey={`${market}/${symbol}/${curve}`}
-        series={shown.series}
-        measure={shown.measure}
-        caption={caption}
-      />
-    );
-  }
-
-  return (
-    <View testID="contract-history">
-      <SectionHeader title={HISTORY_HEADING} testID="detail-heading-history" />
-      {curveLoaded ? (
-        <CurveSwitcher
-          curve={curve}
-          onSelect={selectCurve}
-          accessibilityLabels={HISTORY_SWITCH_LABELS}
-          testIDPrefix="history-curve"
-        />
-      ) : null}
-      {body}
-    </View>
-  );
-});
-
-type HistoryChartProps = {
-  /** Identifies the contract and Yield/Price view: changing it clears the selection. */
+export type HistoryChartProps = {
+  /** Identifies what is charted (the contract and its Yield/Price view, or the spot): changing it clears the selection. */
   resetKey: string;
   series: ContractHistorySeries;
   measure: HistoryMeasure;
   caption: readonly string[];
 };
 
-const HistoryChart = memo(function HistoryChart({ resetKey, series, measure, caption }: HistoryChartProps) {
+/**
+ * A "History" section's chart on iOS (a contract's, or a market's spot), drawn by the native Core
+ * Animation chart (`VadeChartView`) instead of SVG: the same layout, labels, colours, read-out and
+ * VoiceOver behaviour as the web build's `HistoryChart.tsx`, then the caption.
+ *
+ * The native view follows a finger at display rate, steps through the closes with a published value
+ * for VoiceOver itself, and reports the picked close only when it changes: only the read-out line
+ * re-renders for it, and the chart view gets no props. A new `resetKey` (another contract, the other
+ * Yield/Price view) clears the selection in place without tearing down the view.
+ */
+export const HistoryChart = memo(function HistoryChart({ resetKey, series, measure, caption }: HistoryChartProps) {
   const { colors } = useTheme();
   const { fontScale, chartLabels: labels, windowWidth } = useTextScale();
   // The window less the container's side padding, so the first frame already draws the chart.
@@ -166,7 +84,7 @@ const HistoryChart = memo(function HistoryChart({ resetKey, series, measure, cap
     return readoutMinHeight(fontScale, readoutLinesOf(texts, width, fontScale));
   }, [readouts, width, fontScale]);
 
-  // Clear the JS selection whenever the contract or Yield/Price view changes, so switching
+  // Clear the JS selection whenever what is charted changes, so switching
   // Yield -> Price -> Yield never revives the old readout after the native chart cleared it.
   useLayoutEffect(() => {
     selection.select(resetKey, null);
@@ -314,10 +232,6 @@ const styles = StyleSheet.create({
   readout: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   hint: { fontSize: 13, opacity: 0.5 },
   chart: { height: CHART_HEIGHT },
-  state: { paddingHorizontal: 20, paddingVertical: 12, alignItems: 'flex-start', gap: 8 },
   message: { fontSize: 15, opacity: 0.7, paddingVertical: 4 },
-  retry: { paddingVertical: 4 },
-  retryText: { fontSize: 15, fontWeight: '600' },
-  pressed: { opacity: 0.6 },
   caption: { fontSize: 12, opacity: 0.6, paddingTop: 4 },
 });

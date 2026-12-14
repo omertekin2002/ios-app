@@ -121,6 +121,11 @@ public final class VadeStore: @unchecked Sendable {
   private var fundsRevision = 0
 
   private var pendingInitialURL: String?
+  /// Whether JavaScript has read the launch URL (`consumeInitialURL`); a tap after that goes to
+  /// `pendingNotificationPath` instead.
+  private var initialURLRead = false
+  /// A tapped notification's screen path, for the running shell to take once.
+  private var pendingNotificationPath: String?
   private var initialSafeAreaInsets: EdgeInsetsValue?
   /// The JavaScript bundle, mapped and paged in at launch; dropped once the board is on screen.
   private var prewarmedBundleData: Data?
@@ -314,9 +319,37 @@ public final class VadeStore: @unchecked Sendable {
   public func consumeInitialURL() -> String? {
     lock.lock()
     defer { lock.unlock() }
+    initialURLRead = true
     let url = pendingInitialURL
     pendingInitialURL = nil
     return url
+  }
+
+  /**
+   A tapped notification's screen `path` (already checked by `VadeNotifications.alertPath`). Before
+   JavaScript has read the launch URL (a tap that launched the app), it becomes that URL, as
+   `vade://<path>`, so the first frame opens the screen; returns `false`. After that, it waits for the
+   running shell (`consumeNotificationPath`, replacing an earlier one not yet taken); returns `true`,
+   and the caller tells JavaScript.
+   */
+  public func openNotificationPath(_ path: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    if !initialURLRead {
+      pendingInitialURL = "vade://" + String(path.drop(while: { $0 == "/" }))
+      return false
+    }
+    pendingNotificationPath = path
+    return true
+  }
+
+  /// The screen path of a notification tapped while the app runs, once: later calls return `nil`.
+  public func consumeNotificationPath() -> String? {
+    lock.lock()
+    defer { lock.unlock() }
+    let path = pendingNotificationPath
+    pendingNotificationPath = nil
+    return path
   }
 
   /// The window's safe-area insets, in points, as the scene delegate measured them.

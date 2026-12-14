@@ -1,0 +1,10 @@
+{
+  "fetchedAt": "2026-12-03T07:15:32Z",
+  "priceDates": ["2026-12-01", "2026-12-02", "2026-12-03"],
+  "funds": [
+    {"code": "DUP", "name": "First DUP", "returns": {"1y": 1}, "prices": [1, 2, 3]},
+    {"code": "ONE", "name": "Only one", "returns": {"1y": 2}},
+    {"code": "DUP", "name": "Second DUP", "returns": {"1y": 3}, "prices": [4, 5, 6]},
+    {"code": "DUP", "name": "Third DUP", "returns": {"1y": 1}}
+  ]
+}

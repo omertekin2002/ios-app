@@ -36,6 +36,7 @@ import {
 import {
   InvalidMarketDataError,
   parseMarketSnapshot,
+  readSpotPaceWindow,
   UnsupportedSchemaError,
   type MarketSnapshot,
 } from '../data/market/schema.ts';
@@ -52,6 +53,13 @@ export function historyFeed(marketKey: string): string {
 
 /** The markets the board is built around; each must stay in the file. */
 export const REQUIRED_MARKETS = ['USDTRY', 'EURTRY', 'XAUTRY'] as const;
+
+/**
+ * The markets whose spot pace (`spot_trend`) the spot screen's "Past pace" section shows: only USD/TRY
+ * publishes one (EUR/TRY and XAU/TRY publish `null`). The app reads it leniently, so a changed shape
+ * would hide the section without an error; the check fails instead.
+ */
+export const SPOT_TREND_MARKETS = ['USDTRY'] as const;
 
 /** The live file had 1,078 funds on 2026-12-04. Funds open and close, so leave plenty of room. */
 export const MIN_FUNDS = 800;
@@ -169,6 +177,55 @@ function marketChecks(snapshot: MarketSnapshot): string[] {
   return problems;
 }
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * A window futuresyield lists but couldn't measure: `{ "lookback_days": 365, "daily_factor": null }`
+ * (`fetch_spot_trend` in its `scripts/update_data.py`). The app skips it, as it should.
+ */
+function isUnmeasuredWindow(window: unknown): boolean {
+  return isObject(window) && window.daily_factor === null;
+}
+
+/**
+ * The spot pace the lenient reader drops: a market in {@link SPOT_TREND_MARKETS} that publishes none,
+ * any market's published (non-null) `spot_trend` the reader reads as `null`, and published windows
+ * it skips (other than ones futuresyield marks unmeasured).
+ */
+function spotTrendChecks(json: unknown, snapshot: MarketSnapshot): string[] {
+  const problems: string[] = [];
+  const rawMarkets = isObject(json) && isObject(json.markets) ? json.markets : {};
+  for (const [key, market] of Object.entries(snapshot.markets)) {
+    const raw = rawMarkets[key];
+    const published = isObject(raw) ? raw.spot_trend : undefined;
+    const required = (SPOT_TREND_MARKETS as readonly string[]).includes(key);
+    if (published === undefined || published === null) {
+      if (required) problems.push(`market ${key} publishes no spot_trend, so its Past pace section is hidden`);
+      continue;
+    }
+    if (market.spotTrend === null) {
+      problems.push(
+        `market ${key} publishes a spot_trend the app can't read (a headline field, selection, source or windows ` +
+          'has another shape), so its Past pace section is hidden',
+      );
+      continue;
+    }
+    // Each window on its own, so a kept placeholder can't hide a measured window the reader skips.
+    const listed = isObject(published) && Array.isArray(published.windows) ? published.windows : [];
+    listed.forEach((window, index) => {
+      if (isUnmeasuredWindow(window) || readSpotPaceWindow(window) !== null) return;
+      const lookback = isObject(window) ? window.lookback_days : undefined;
+      problems.push(
+        `market ${key}: the app can't read measured spot_trend window ${index}` +
+          (typeof lookback === 'number' ? ` (${lookback}-day lookback)` : ''),
+      );
+    });
+  }
+  return problems;
+}
+
 /** Checks a parsed `market.json` against the app's reader and the board's needs. */
 export function checkMarketFeed(json: unknown, now: Date = new Date()): FeedReport {
   const report: FeedReport = { feed: MARKET_FEED, problems: [], notes: [] };
@@ -181,7 +238,7 @@ export function checkMarketFeed(json: unknown, now: Date = new Date()): FeedRepo
     report.problems.push(problem);
     return report;
   }
-  report.problems.push(...marketChecks(snapshot));
+  report.problems.push(...marketChecks(snapshot), ...spotTrendChecks(json, snapshot));
   report.notes.push(
     `schema_version ${snapshot.schemaVersion}, generated_at ${snapshot.generatedAt}` +
       (age(snapshot.generatedAt, now) === null ? '' : ` (${age(snapshot.generatedAt, now)})`),
@@ -190,6 +247,13 @@ export function checkMarketFeed(json: unknown, now: Date = new Date()): FeedRepo
     const contracts = snapshot.markets[key]?.contracts ?? [];
     const withYield = contracts.filter((contract) => contract.annualizedYieldPercent !== null).length;
     report.notes.push(`${key}: ${contracts.length} contracts, ${withYield} with an annual yield`);
+    const trend = snapshot.markets[key]?.spotTrend ?? null;
+    if (trend !== null) {
+      report.notes.push(
+        `${key}: spot pace ${trend.annualizedPercent}% / yr over a ${trend.lookbackDays}-day lookback ` +
+          `(${trend.selection ?? 'no selection'}), ${trend.windows.length} windows`,
+      );
+    }
   }
   return report;
 }

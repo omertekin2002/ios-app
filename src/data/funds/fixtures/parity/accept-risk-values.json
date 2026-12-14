@@ -1,0 +1,18 @@
+{
+  "fetchedAt": "2026-12-03T07:15:32Z",
+  "funds": [
+    {"code": "R01", "name": "Integer", "risk": 3},
+    {"code": "R02", "name": "Integer written 4.0", "risk": 4.0},
+    {"code": "R03", "name": "Exponent", "risk": 7e0},
+    {"code": "R04", "name": "Fraction", "risk": 2.5},
+    {"code": "R05", "name": "String", "risk": "4"},
+    {"code": "R06", "name": "Missing"},
+    {"code": "R07", "name": "Null", "risk": null},
+    {"code": "R08", "name": "Negative zero", "risk": -0},
+    {"code": "R09", "name": "Overflow", "risk": 1e400},
+    {"code": "R10", "name": "Boolean", "risk": true},
+    {"code": "R11", "name": "Object", "risk": {"value": 3}},
+    {"code": "R12", "name": "Huge integer", "risk": 1e300},
+    {"code": "R13", "name": "Tiny fraction", "risk": 5e-324}
+  ]
+}

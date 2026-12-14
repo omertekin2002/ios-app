@@ -81,6 +81,26 @@ export function formatPercent(
   return `${localizeNumber(formatted, separators)}%`;
 }
 
+/**
+ * A published number with every digit it was published with, grouped by thousands, e.g.
+ * `1097694261.28` → "1,097,694,261.28" and `3.807574` → "3.807574". Never rounds: the digits come
+ * from the number's shortest round-trip form. A number JavaScript writes with an exponent (below
+ * 1e-6 or from 1e21) is returned in that form. {@link MISSING} for null or a non-finite number.
+ * Written with `separators`, e.g. "1.097.694.261,28" and "3,807574" with `,` as decimal separator.
+ */
+export function formatPublishedNumber(
+  value: number | null | undefined,
+  separators: NumberSeparators = numberSeparators(),
+): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING;
+  const text = String(value);
+  if (text.includes('e')) return localizeNumber(text, separators);
+  const negative = text.startsWith('-');
+  const [whole = '', fraction] = (negative ? text.slice(1) : text).split('.');
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return localizeNumber(`${negative ? '-' : ''}${grouped}${fraction === undefined ? '' : `.${fraction}`}`, separators);
+}
+
 /** "1 day", "30 days". Returns {@link MISSING} for null or non-finite input. */
 export function formatDays(value: number | null | undefined): string {
   if (!isFiniteNumber(value)) return MISSING;

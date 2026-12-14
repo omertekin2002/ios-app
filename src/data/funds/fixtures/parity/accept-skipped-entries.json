@@ -1,0 +1,20 @@
+{
+  "fetchedAt": "2026-12-03T07:15:32Z",
+  "priceDates": ["2026-12-01", "2026-12-02", "2026-12-03"],
+  "funds": [
+    {"code": "AAA", "name": "Kept first", "prices": [1, 2, 3]},
+    {"name": "No code"},
+    {"code": "", "name": "Empty code"},
+    {"code": "NNM"},
+    {"code": "ENM", "name": ""},
+    {"code": 42, "name": "Number code"},
+    {"code": "NLN", "name": null},
+    {"code": ["ARR"], "name": "Array code"},
+    17,
+    "a string",
+    null,
+    true,
+    ["AAB", "In a list"],
+    {"code": "AAC", "name": "Kept last"}
+  ]
+}

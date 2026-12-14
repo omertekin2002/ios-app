@@ -1,0 +1,58 @@
+name: Native parity
+
+# Checks that the iOS app's Swift readers and the app's TypeScript readers agree on every fixture:
+# the market parser (modules/vade-native/ios/VadeMarketParser.swift against parseMarketSnapshot in
+# src/data/market/schema.ts) and the funds archive (VadeFundsArchive.swift against
+# parseFundsSnapshot in src/data/funds/schema.ts and sortFundsBy in src/lib/funds.ts), and the Funds
+# list built on the archive (VadeFundsListModel and VadeFundsText against src/lib/funds.ts and pins.ts,
+# on the cases in src/data/funds/fixtures/list/cases.json).
+# `npm run check:parity` compiles the Swift harness (modules/vade-native/parity) with the app's
+# readers from where they are, runs both sides on each feed's sample and src/data/*/fixtures/parity,
+# and fails when they read different values or orders, or Swift accepts a file the TypeScript reader
+# rejects. Swift isn't on the Ubuntu runner (ci.yml), so it runs on macOS.
+
+on:
+  pull_request:
+    paths:
+      - 'modules/**'
+      - 'src/data/market/**'
+      - 'src/data/funds/**'
+      - 'src/lib/funds.ts'
+      - 'src/lib/format.ts'
+      - 'src/lib/pins.ts'
+      - 'src/lib/contract-pins.ts'
+      - 'src/lib/separators.ts'
+      - 'src/lib/funds-list-parity.ts'
+      - 'scripts/check-native-parity.ts'
+      - 'package.json'
+      - '.github/workflows/parity.yml'
+  push:
+    branches: [main, agent/improvements]
+  workflow_dispatch:
+
+concurrency:
+  group: parity-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    # The same image and Xcode as the iOS build (ios.yml), so both compile with the same Swift.
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      # The check needs only Node (it runs schema.ts with Node's type stripping), not npm ci.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Show the toolchain
+        run: |
+          swiftc --version
+          node --version
+      - name: Compare the Swift and TypeScript market and funds readers and the Funds list
+        run: npm run check:parity

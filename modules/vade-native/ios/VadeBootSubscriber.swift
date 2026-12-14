@@ -1,7 +1,8 @@
 // Starts Vade's native store as early as the app delegate allows, so the startup state is in memory
 // and the market download is under way before JavaScript runs. Also takes what the scene delegate
 // learns at launch (a cold-start URL, the window's safe-area insets) and hands it to the store,
-// where JavaScript reads it synchronously.
+// where JavaScript reads it synchronously, and sets the notification center's delegate so a tapped
+// alert notification that launches the app opens its screen.
 
 import Darwin
 import UIKit
@@ -39,6 +40,9 @@ public class VadeBootSubscriber: ExpoAppDelegateSubscriber {
   ) -> Bool {
     // Normally a no-op by now; it boots the store if the app delegate didn't announce itself.
     Self.boot(milestone: "didFinishLaunchingMs")
+    // iOS hands a notification tap that launched the app to the delegate set by the end of this call.
+    // Only sets the delegate: no permission request, no reads.
+    VadeNotifications.shared.installDelegate()
     return true
   }
 

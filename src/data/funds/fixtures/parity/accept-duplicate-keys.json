@@ -1,0 +1,18 @@
+{
+  "fetchedAt": "not a time",
+  "priceDates": "replaced below",
+  "funds": "replaced below",
+  "fetchedAt": "2026-12-03T07:15:32Z",
+  "priceDates": ["2026-12-01", "2026-12-02"],
+  "funds": [{"code": "OLD", "name": "From the first funds list"}],
+  "funds": [
+    {"code": 1, "code": "D01", "name": "Code repeated: last wins", "risk": 2, "risk": "3"},
+    {"code": "D02", "code": null, "name": "Code repeated, last not a string"},
+    {"code": "D03", "name": "First name", "name": "Last name", "umbrella": "First", "umbrella": "Last"},
+    {"code": "D04", "name": "Returns repeated", "returns": {"1m": 1, "3m": 2}, "returns": {"6m": 3}},
+    {"code": "D05", "name": "Return keys repeated", "returns": {"1y": 1, "1y": null, "3y": null, "3y": 4}},
+    {"code": "D06", "name": "Prices repeated", "prices": [1, 2], "prices": [3, 4]},
+    {"code": "D07", "name": "Prices repeated, last not a list", "prices": [5, 6], "prices": "none"},
+    {"code": "D08", "name": "Size repeated", "size": 10, "size": 20, "risk": 9.5, "risk": 6}
+  ]
+}

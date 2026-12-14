@@ -1,12 +1,13 @@
 /**
- * futuresyield's history archive for the contract detail screen, one file per market: the cached
+ * futuresyield's history archive for the contract detail and spot screens, one file per market: the cached
  * copy at once, then a background refresh, and a refresh on demand (pull to refresh, "Try again")
  * that joins the one already running.
  *
  * `ContractHistoryProvider` holds every market's archive once, in the root layout, so all contracts
  * of a market share one download while the app runs; `useContractHistory(market)` reads one. The
- * provider starts idle: a market's archive is not read or downloaded until a contract of that market
- * opens, so using only the board never fetches it.
+ * provider starts idle: a market's archive is not read or downloaded until a contract of that market,
+ * or its spot screen, opens, so using only the board never fetches it. The spot screen and the
+ * market's contract screens share the same archive and download.
  *
  * On iOS with the native engine (`modules/vade-native`), the cache uses the native store
  * (`data/sync-store`) and downloads run off the JavaScript thread via `VadeNative.fetchConditional`
@@ -214,7 +215,7 @@ export function useContractHistory(market: string): UseContractHistory {
 }
 
 /**
- * Refreshes a market's archive without starting it, for the detail screen's pull to refresh (its
+ * Refreshes a market's archive without starting it, for a detail or spot screen's pull to refresh (its
  * "History" section has already started it). Must be called under {@link ContractHistoryProvider}.
  */
 export function useRefreshContractHistory(): (market: string) => Promise<void> {
