@@ -933,6 +933,10 @@ struct NativeMarketContractValue {
   var dailyYieldPercent: Double?
   var monthlyYieldPercent: Double?
   var source: String?
+  var open: Double?
+  var high: Double?
+  var low: Double?
+  var volume: Double?
 }
 
 struct NativeMarketSpotValue {
@@ -1218,7 +1222,11 @@ enum VadeMarketParser {
       annualizedPremiumPercent: annualizedPremiumPercent,
       dailyYieldPercent: dailyYieldPercent,
       monthlyYieldPercent: monthlyYieldPercent,
-      source: source
+      source: source,
+      open: lenientNumber(contract["open"]),
+      high: lenientNumber(contract["high"]),
+      low: lenientNumber(contract["low"]),
+      volume: lenientNumber(contract["volume"])
     )
   }
 
@@ -1251,6 +1259,12 @@ enum VadeMarketParser {
       return nil
     }
     return number
+  }
+
+  /// `lenientNumber`: optional extra data, so never a reason to decline. A finite number itself;
+  /// absent, `null` or anything else gives `nil`.
+  private static func lenientNumber(_ value: VadeJSONValue?) -> Double? {
+    return finiteNumber(value)
   }
 
   /// `numberOrNull`: `null` or a finite number (the key must be there). Outer `nil` means invalid.
@@ -1366,6 +1380,10 @@ enum MarketObjects {
           "dailyYieldPercent": orNull(contract.dailyYieldPercent),
           "monthlyYieldPercent": orNull(contract.monthlyYieldPercent),
           "source": orNull(contract.source),
+          "open": orNull(contract.open),
+          "high": orNull(contract.high),
+          "low": orNull(contract.low),
+          "volume": orNull(contract.volume),
         ]
       },
     ]
@@ -1464,6 +1482,10 @@ extension MarketObjects {
     object.setProperty("dailyYieldPercent", value: contract.dailyYieldPercent)
     object.setProperty("monthlyYieldPercent", value: contract.monthlyYieldPercent)
     object.setProperty("source", value: contract.source)
+    object.setProperty("open", value: contract.open)
+    object.setProperty("high", value: contract.high)
+    object.setProperty("low", value: contract.low)
+    object.setProperty("volume", value: contract.volume)
     return object
   }
 

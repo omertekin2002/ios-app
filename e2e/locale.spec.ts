@@ -10,6 +10,7 @@ import path from 'node:path';
 import { FUNDS_URL } from '../src/data/funds/fetch.ts';
 import type { Fund } from '../src/data/funds/schema.ts';
 import { contractAccessibilityLabel, spotAccessibilityLabel } from '../src/lib/board.ts';
+import { contractDetailGroups } from '../src/lib/contract-detail.ts';
 import { curveAccessibilityLabel, curvePointsOf } from '../src/lib/curve.ts';
 import { formatSignedPercent } from '../src/lib/format.ts';
 import { findFund, fundDetailRows } from '../src/lib/fund-detail.ts';
@@ -96,6 +97,21 @@ test('the Funds tab counts funds with Turkish grouping', async ({ page }) => {
   await expect(page.getByTestId('fund-return')).toHaveText([aal!.returnText]);
   expect(aal!.returnText).toBe('39,11%');
   await expect(page.getByTestId('fund-row')).toHaveAttribute('aria-label', aal!.accessibilityLabel);
+});
+
+test('a contract\'s Session rows use Turkish separators without changing a digit', async ({ page }) => {
+  const usd = marketOf('USDTRY');
+  const first = usd.contracts[0]!;
+  await page.goto(`/contract/USDTRY/${first.symbol}`);
+
+  await expect(page.getByTestId('detail-value-open')).toHaveText('52,1500');
+  await expect(page.getByTestId('detail-value-low')).toHaveText('52,0930');
+  await expect(page.getByTestId('detail-value-volume')).toHaveText('313.576');
+  const session = inTurkish(() => contractDetailGroups(first, usd)).find((group) => group.key === 'session')!;
+  for (const row of session.rows) {
+    await expect(page.getByTestId(`detail-value-${row.key}`)).toHaveText(row.value);
+    await expect(page.getByTestId(`detail-row-${row.key}`)).toHaveAttribute('aria-label', row.accessibilityLabel);
+  }
 });
 
 test('a fund\'s size, price, returns and price chart use Turkish separators with every published digit', async ({

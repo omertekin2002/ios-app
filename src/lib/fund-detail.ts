@@ -7,9 +7,9 @@
 
 import type { Fund, FundsSnapshot } from '../data/funds/schema.ts';
 import { detailRow, type DetailGroup, type DetailRow } from './contract-detail.ts';
-import { formatPercent, MISSING } from './format.ts';
+import { formatPercent, formatPublishedNumber, MISSING } from './format.ts';
 import { fundByCode, RETURN_HORIZONS } from './funds.ts';
-import { localizeNumber, numberSeparators, type NumberSeparators } from './separators.ts';
+import { numberSeparators, type NumberSeparators } from './separators.ts';
 
 /** Shown when a detail link names a fund the current file does not list. */
 export const FUND_NO_LONGER_LISTED = 'This fund is no longer listed.';
@@ -51,26 +51,6 @@ export function fundDetailHeader(fund: Fund): FundDetailHeader {
     risk,
     accessibilityLabel: `${fund.name}. ${spokenUmbrella}. ${spokenRisk}.`,
   };
-}
-
-/**
- * A published number with every digit it was published with, grouped by thousands, e.g.
- * `1097694261.28` → "1,097,694,261.28" and `3.807574` → "3.807574". Never rounds: the digits come
- * from the number's shortest round-trip form. A number JavaScript writes with an exponent (below
- * 1e-6 or from 1e21) is returned in that form. {@link MISSING} for null or a non-finite number.
- * Written with `separators`, e.g. "1.097.694.261,28" and "3,807574" with `,` as decimal separator.
- */
-export function formatPublishedNumber(
-  value: number | null | undefined,
-  separators: NumberSeparators = numberSeparators(),
-): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return MISSING;
-  const text = String(value);
-  if (text.includes('e')) return localizeNumber(text, separators);
-  const negative = text.startsWith('-');
-  const [whole = '', fraction] = (negative ? text.slice(1) : text).split('.');
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return localizeNumber(`${negative ? '-' : ''}${grouped}${fraction === undefined ? '' : `.${fraction}`}`, separators);
 }
 
 /** The fund size in TRY, e.g. "1,097,694,261.28 TRY", or "—". */

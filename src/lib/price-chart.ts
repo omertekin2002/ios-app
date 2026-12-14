@@ -9,7 +9,7 @@
  */
 
 import type { PricePoint } from '../data/funds/schema.ts';
-import { formatPublishedNumber } from './fund-detail.ts';
+import { formatPublishedNumber } from './format.ts';
 import {
   MIN_LABEL_GAP,
   plotAreaOf,

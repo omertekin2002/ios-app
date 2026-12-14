@@ -7,7 +7,6 @@ import {
   findFund,
   formatFundSize,
   formatLatestPrice,
-  formatPublishedNumber,
   fundDetailGroups,
   fundDetailHeader,
   fundDetailRows,
@@ -146,39 +145,6 @@ test('every fixture fund has a row for every value, and none throws', () => {
 });
 
 // formatting
-
-test('formatPublishedNumber keeps every published digit and groups thousands', () => {
-  assert.equal(formatPublishedNumber(1097694261.28), '1,097,694,261.28');
-  assert.equal(formatPublishedNumber(16023622094.86), '16,023,622,094.86');
-  assert.equal(formatPublishedNumber(3.807574), '3.807574');
-  assert.equal(formatPublishedNumber(1.1821), '1.1821');
-  assert.equal(formatPublishedNumber(0.11831), '0.11831');
-  assert.equal(formatPublishedNumber(1000), '1,000');
-  assert.equal(formatPublishedNumber(999), '999');
-  assert.equal(formatPublishedNumber(0), '0');
-  assert.equal(formatPublishedNumber(-1234567.5), '-1,234,567.5');
-  assert.equal(formatPublishedNumber(1e-7), '1e-7');
-  for (const missing of [null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) {
-    assert.equal(formatPublishedNumber(missing), '—');
-  }
-});
-
-test('formatPublishedNumber with `,` for decimals and `.` for grouping keeps every published digit', () => {
-  assert.equal(formatPublishedNumber(1097694261.28, TR), '1.097.694.261,28');
-  assert.equal(formatPublishedNumber(3.803447, TR), '3,803447');
-  assert.equal(formatPublishedNumber(0.11831, TR), '0,11831');
-  assert.equal(formatPublishedNumber(1000, TR), '1.000');
-  assert.equal(formatPublishedNumber(999, TR), '999');
-  assert.equal(formatPublishedNumber(0, TR), '0');
-  assert.equal(formatPublishedNumber(-1234567.5, TR), '-1.234.567,5');
-  assert.equal(formatPublishedNumber(1234.123456789012, TR), '1.234,123456789012');
-  assert.equal(formatPublishedNumber(1e-7, TR), '1e-7');
-  assert.equal(formatPublishedNumber(1.5e-7, TR), '1,5e-7');
-  assert.equal(formatPublishedNumber(1.2345e21, TR), '1,2345e+21');
-  for (const missing of [null, undefined, Number.NaN, Number.NEGATIVE_INFINITY]) {
-    assert.equal(formatPublishedNumber(missing, TR), '—');
-  }
-});
 
 test('formatFundSize and formatLatestPrice with `,` for decimals and `.` for grouping', () => {
   assert.equal(formatFundSize(1097694261.28, TR), '1.097.694.261,28 TRY');

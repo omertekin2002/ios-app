@@ -74,6 +74,10 @@ test('keeps every contract in published order with its values unchanged', () => 
       dailyYieldPercent: source.daily_yield_percent,
       monthlyYieldPercent: source.monthly_yield_percent,
       source: source.source,
+      open: source.open,
+      high: source.high,
+      low: source.low,
+      volume: source.volume,
     });
   });
 });
@@ -213,6 +217,47 @@ test('keeps published null detail fields as null, never 0', () => {
   assert.equal(contract.dailyYieldPercent, null);
   assert.equal(contract.monthlyYieldPercent, null);
   assert.equal(contract.source, null);
+});
+
+test('reads every contract\'s published session values unchanged, a volume of 0 as 0', () => {
+  const raw = loadFixture();
+  const snapshot = parseMarketSnapshot(raw);
+  let zeroVolumes = 0;
+  let nullVolumes = 0;
+  for (const key of ['USDTRY', 'EURTRY', 'XAUTRY']) {
+    snapshot.markets[key].contracts.forEach((contract, index) => {
+      const source = raw.markets[key].contracts[index];
+      assert.equal(contract.open, source.open ?? null);
+      assert.equal(contract.high, source.high ?? null);
+      assert.equal(contract.low, source.low ?? null);
+      assert.equal(contract.volume, source.volume ?? null);
+      if (source.volume === 0) zeroVolumes += 1;
+      if (source.volume === null) nullVolumes += 1;
+    });
+  }
+  const first = snapshot.markets.USDTRY.contracts[0];
+  assert.deepEqual([first.open, first.high, first.low, first.volume], [52.15, 52.15, 52.093, 313576]);
+  // The fixture publishes a volume of 0.0 (kept as 0, not read as missing) and null volumes.
+  assert.ok(zeroVolumes > 0 && nullVolumes > 0, 'the fixture has a 0 and a null volume');
+});
+
+test('reads missing, null or malformed session values as null and still reads the file', () => {
+  const raw = loadFixture();
+  const contracts = raw.markets.USDTRY.contracts;
+  for (const field of ['open', 'high', 'low', 'volume']) delete contracts[0][field];
+  Object.assign(contracts[1], { open: null, high: null, low: null, volume: null });
+  Object.assign(contracts[2], { open: '52.15', high: true, low: [52], volume: { value: 4 } });
+  Object.assign(contracts[3], { open: Number.POSITIVE_INFINITY, high: Number.NaN, low: Number.NEGATIVE_INFINITY, volume: Number.NaN });
+
+  const usd = parseMarketSnapshot(raw).markets.USDTRY;
+  for (const index of [0, 1, 2, 3]) {
+    const contract = usd.contracts[index];
+    assert.deepEqual([contract.open, contract.high, contract.low, contract.volume], [null, null, null, null], `contract ${index}`);
+    assert.equal(contract.last, contracts[index].last, `contract ${index} keeps its other values`);
+  }
+  // A malformed session value never rejects the file, even when it comes from a non-finite literal.
+  const text = JSON.stringify(loadFixture()).replace('"volume":313576', '"volume":1e400');
+  assert.equal(parseMarketSnapshot(JSON.parse(text)).markets.USDTRY.contracts[0].volume, null);
 });
 
 /** A published spot pace window as the reader returns it. */

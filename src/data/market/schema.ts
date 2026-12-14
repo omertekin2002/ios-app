@@ -94,6 +94,16 @@ export type Contract = {
   monthlyYieldPercent: number | null;
   /** Where the price came from, e.g. `TradingView via borsapy`. */
   source: string | null;
+  /**
+   * The session values below belong to the contract's `updated_at`, which can be an earlier session
+   * than the file's. Optional extra data, read leniently: absent, `null`, or anything but a finite
+   * number reads as `null`, never as a reason to reject the file (see {@link lenientNumber}).
+   */
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  /** The published traded volume, unrounded; `0` stays `0`. */
+  volume: number | null;
 };
 
 /** The file declares a `schema_version` this app does not read. */
@@ -197,6 +207,11 @@ function timestamp(obj: JsonObject, key: string, path: string): string {
 /** An optional number: absent or `null` gives `null`; any other value must be a finite number. */
 function numberOrAbsent(obj: JsonObject, key: string, path: string): number | null {
   return obj[key] === undefined ? null : numberOrNull(obj, key, path);
+}
+
+/** Optional extra data: a finite number itself; absent, `null` or anything else gives `null`. Never throws. */
+function lenientNumber(value: unknown): number | null {
+  return isFiniteNumber(value) ? value : null;
 }
 
 /** An optional string: absent or `null` gives `null`; any other value must be a non-empty string. */
@@ -327,6 +342,10 @@ function readContract(value: unknown, path: string): Contract {
     dailyYieldPercent: numberOrAbsent(contract, 'daily_yield_percent', path),
     monthlyYieldPercent: numberOrAbsent(contract, 'monthly_yield_percent', path),
     source: stringOrAbsent(contract, 'source', path),
+    open: lenientNumber(contract.open),
+    high: lenientNumber(contract.high),
+    low: lenientNumber(contract.low),
+    volume: lenientNumber(contract.volume),
   };
 }
 
