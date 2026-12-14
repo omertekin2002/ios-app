@@ -47,6 +47,45 @@
         "daily_percent": 0.05489856121083658,
         "monthly_percent": 1.6601345174581672,
         "annualized_percent": 22.17994923529769,
+        "selection": "highest_daily_factor",
+        "windows": [
+          {
+            "lookback_days": 365,
+            "start_date": "2025-12-01",
+            "start_spot": 42.4519,
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 365,
+            "daily_factor": 1.0004939473608114,
+            "daily_percent": 0.04939473608114309,
+            "monthly_percent": 1.4925044789763975,
+            "annualized_percent": 19.75122432682963
+          },
+          {
+            "lookback_days": 180,
+            "start_date": "2026-06-04",
+            "start_spot": 46.0546,
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 180,
+            "daily_factor": 1.0005489856121084,
+            "daily_percent": 0.05489856121083658,
+            "monthly_percent": 1.6601345174581672,
+            "annualized_percent": 22.17994923529769
+          },
+          {
+            "lookback_days": 30,
+            "start_date": "2026-11-01",
+            "start_spot": 50.0921,
+            "end_date": "2026-12-01",
+            "end_spot": 50.83667,
+            "days": 30,
+            "daily_factor": 1.0004919420819327,
+            "daily_percent": 0.04919420819327058,
+            "monthly_percent": 1.4864020474283812,
+            "annualized_percent": 19.663650419369084
+          }
+        ],
         "source": "Daily close via borsapy FX history vs. current spot"
       },
       "contracts": [

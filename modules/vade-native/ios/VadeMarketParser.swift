@@ -941,11 +941,35 @@ struct NativeMarketSpotValue {
   var updatedAt: String?
 }
 
+/// One past window of the spot's published pace (`schema.ts`'s `SpotPaceWindow`).
+struct NativeMarketSpotPaceWindowValue {
+  var lookbackDays: Double
+  var startDate: String
+  var startSpot: Double
+  var endDate: String
+  var endSpot: Double
+  var annualizedPercent: Double
+}
+
+/// A market's published spot pace (`schema.ts`'s `SpotTrend`): the headline window's fields, then the rest.
+struct NativeMarketSpotTrendValue {
+  var lookbackDays: Double
+  var startDate: String
+  var startSpot: Double
+  var endDate: String
+  var endSpot: Double
+  var annualizedPercent: Double
+  var selection: String?
+  var source: String?
+  var windows: [NativeMarketSpotPaceWindowValue]
+}
+
 struct NativeMarketValue {
   var key: String
   var pair: String
   var priceDigits: Double
   var spot: NativeMarketSpotValue
+  var spotTrend: NativeMarketSpotTrendValue?
   var contracts: [NativeMarketContractValue]
 }
 
@@ -1072,7 +1096,74 @@ enum VadeMarketParser {
       }
       contracts.append(contract)
     }
-    return NativeMarketValue(key: key, pair: pair, priceDigits: priceDigits, spot: spot, contracts: contracts)
+    return NativeMarketValue(
+      key: key,
+      pair: pair,
+      priceDigits: priceDigits,
+      spot: spot,
+      spotTrend: spotTrend(market["spot_trend"]),
+      contracts: contracts
+    )
+  }
+
+  /**
+   `readSpotTrend`: optional extra data, so never a reason to decline. `nil` when `spot_trend` is
+   absent, `null`, not an object, or when the headline's fields, `selection`, `source` (absent, `null`
+   or a non-empty string) or `windows` (absent, `null` or a list) have the wrong shape; a window with
+   the wrong shape is skipped.
+   */
+  private static func spotTrend(_ value: VadeJSONValue?) -> NativeMarketSpotTrendValue? {
+    guard case .object(let trend)? = value, let headline = spotPaceWindow(trend) else {
+      return nil
+    }
+    guard let selection = stringOrAbsent(trend["selection"]), let source = stringOrAbsent(trend["source"]) else {
+      return nil
+    }
+    var windows: [NativeMarketSpotPaceWindowValue] = []
+    switch trend["windows"] {
+    case nil, .null?:
+      break
+    case .array(let entries)?:
+      for entry in entries {
+        if case .object(let object) = entry, let window = spotPaceWindow(object) {
+          windows.append(window)
+        }
+      }
+    default:
+      return nil
+    }
+    return NativeMarketSpotTrendValue(
+      lookbackDays: headline.lookbackDays,
+      startDate: headline.startDate,
+      startSpot: headline.startSpot,
+      endDate: headline.endDate,
+      endSpot: headline.endSpot,
+      annualizedPercent: headline.annualizedPercent,
+      selection: selection,
+      source: source,
+      windows: windows
+    )
+  }
+
+  /// `readSpotPaceWindow`: `nil` when a field it shows has the wrong shape.
+  private static func spotPaceWindow(_ window: VadeJSONObject) -> NativeMarketSpotPaceWindowValue? {
+    guard case .number(let lookbackDays)? = window["lookback_days"], isInteger(lookbackDays), lookbackDays > 0,
+      let startDate = calendarDate(window["start_date"]),
+      let startSpot = finiteNumber(window["start_spot"]),
+      let endDate = calendarDate(window["end_date"]),
+      let endSpot = finiteNumber(window["end_spot"]),
+      let annualizedPercent = finiteNumber(window["annualized_percent"])
+    else {
+      return nil
+    }
+    return NativeMarketSpotPaceWindowValue(
+      lookbackDays: lookbackDays,
+      startDate: startDate,
+      startSpot: startSpot,
+      endDate: endDate,
+      endSpot: endSpot,
+      annualizedPercent: annualizedPercent
+    )
   }
 
   private static func spot(_ spot: VadeJSONObject) -> NativeMarketSpotValue? {
@@ -1140,6 +1231,15 @@ enum VadeMarketParser {
   /// `string`: a non-empty string.
   private static func nonEmptyString(_ value: VadeJSONValue?) -> String? {
     guard case .string(let string)? = value, !string.isEmpty else {
+      return nil
+    }
+    return string
+  }
+
+  /// `isCalendarDate`: a `YYYY-MM-DD` date that exists (`VadeTime.epochMs` reads exactly those when
+  /// the text is ten bytes long, and rejects 30 February).
+  private static func calendarDate(_ value: VadeJSONValue?) -> String? {
+    guard case .string(let string)? = value, string.utf8.count == 10, VadeTime.epochMs(string) != nil else {
       return nil
     }
     return string
@@ -1242,6 +1342,7 @@ enum MarketObjects {
       "key": market.key,
       "pair": market.pair,
       "priceDigits": market.priceDigits,
+      "spotTrend": market.spotTrend.map { spotTrendDictionary($0) as Any } ?? NSNull(),
       "spot": [
         "last": market.spot.last,
         "changePercent": orNull(market.spot.changePercent),
@@ -1267,6 +1368,31 @@ enum MarketObjects {
           "source": orNull(contract.source),
         ]
       },
+    ]
+  }
+
+  private static func spotTrendDictionary(_ trend: NativeMarketSpotTrendValue) -> [String: Any] {
+    return [
+      "lookbackDays": trend.lookbackDays,
+      "startDate": trend.startDate,
+      "startSpot": trend.startSpot,
+      "endDate": trend.endDate,
+      "endSpot": trend.endSpot,
+      "annualizedPercent": trend.annualizedPercent,
+      "selection": orNull(trend.selection),
+      "source": orNull(trend.source),
+      "windows": trend.windows.map { spotPaceWindowDictionary($0) },
+    ]
+  }
+
+  private static func spotPaceWindowDictionary(_ window: NativeMarketSpotPaceWindowValue) -> [String: Any] {
+    return [
+      "lookbackDays": window.lookbackDays,
+      "startDate": window.startDate,
+      "startSpot": window.startSpot,
+      "endDate": window.endDate,
+      "endSpot": window.endSpot,
+      "annualizedPercent": window.annualizedPercent,
     ]
   }
 }
@@ -1306,6 +1432,11 @@ extension MarketObjects {
     spot.setProperty("changePercent", value: market.spot.changePercent)
     spot.setProperty("updatedAt", value: market.spot.updatedAt)
     object.setProperty("spot", spot)
+    if let trend = market.spotTrend {
+      object.setProperty("spotTrend", Self.spotTrend(trend, in: runtime))
+    } else {
+      object.setProperty("spotTrend", value: JavaScriptValue.null())
+    }
     let contracts = runtime.createArray(length: market.contracts.count)
     for (index, contract) in market.contracts.enumerated() {
       contracts[index] = Self.contract(contract, in: runtime).takeValue()
@@ -1333,6 +1464,37 @@ extension MarketObjects {
     object.setProperty("dailyYieldPercent", value: contract.dailyYieldPercent)
     object.setProperty("monthlyYieldPercent", value: contract.monthlyYieldPercent)
     object.setProperty("source", value: contract.source)
+    return object
+  }
+
+  @JavaScriptActor
+  private static func spotTrend(_ trend: NativeMarketSpotTrendValue, in runtime: JavaScriptRuntime) -> JavaScriptObject {
+    let object = runtime.createObject()
+    object.setProperty("lookbackDays", value: trend.lookbackDays)
+    object.setProperty("startDate", value: trend.startDate)
+    object.setProperty("startSpot", value: trend.startSpot)
+    object.setProperty("endDate", value: trend.endDate)
+    object.setProperty("endSpot", value: trend.endSpot)
+    object.setProperty("annualizedPercent", value: trend.annualizedPercent)
+    object.setProperty("selection", value: trend.selection)
+    object.setProperty("source", value: trend.source)
+    let windows = runtime.createArray(length: trend.windows.count)
+    for (index, window) in trend.windows.enumerated() {
+      windows[index] = Self.spotPaceWindow(window, in: runtime).takeValue()
+    }
+    object.setProperty("windows", value: windows.takeValue())
+    return object
+  }
+
+  @JavaScriptActor
+  private static func spotPaceWindow(_ window: NativeMarketSpotPaceWindowValue, in runtime: JavaScriptRuntime) -> JavaScriptObject {
+    let object = runtime.createObject()
+    object.setProperty("lookbackDays", value: window.lookbackDays)
+    object.setProperty("startDate", value: window.startDate)
+    object.setProperty("startSpot", value: window.startSpot)
+    object.setProperty("endDate", value: window.endDate)
+    object.setProperty("endSpot", value: window.endSpot)
+    object.setProperty("annualizedPercent", value: window.annualizedPercent)
     return object
   }
 }

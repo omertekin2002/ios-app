@@ -31,6 +31,11 @@ export type Market = {
   /** Number of fraction digits for this market's prices. */
   priceDigits: number;
   spot: Spot;
+  /**
+   * The spot's published past pace (`spot_trend`), or `null` when the market publishes none (EUR/TRY
+   * and XAU/TRY today). Optional extra data, read leniently: see {@link readSpotTrend}.
+   */
+  spotTrend: SpotTrend | null;
   /** Sorted by maturity, as published. */
   contracts: Contract[];
 };
@@ -39,6 +44,33 @@ export type Spot = {
   last: number;
   changePercent: number | null;
   updatedAt: string | null;
+};
+
+/** How far the spot moved over one past window, as futuresyield published it. */
+export type SpotPaceWindow = {
+  /** The window's length, e.g. 365. */
+  lookbackDays: number;
+  /** ISO date (YYYY-MM-DD) of the window's first close, as published. */
+  startDate: string;
+  startSpot: number;
+  /** ISO date (YYYY-MM-DD) of the window's last value, as published. */
+  endDate: string;
+  endSpot: number;
+  /** The window's pace as a yearly rate, in percent. */
+  annualizedPercent: number;
+};
+
+/**
+ * The spot's published past pace: a headline window (the fields of {@link SpotPaceWindow}) chosen by
+ * futuresyield from the windows it measured, how it chose it, and those windows.
+ */
+export type SpotTrend = SpotPaceWindow & {
+  /** How futuresyield picked the headline, e.g. `highest_daily_factor`; `null` when not published. */
+  selection: string | null;
+  /** Where the closes came from, e.g. `Daily close via borsapy FX history vs. current spot`. */
+  source: string | null;
+  /** The windows futuresyield measured, in published order; empty when the file lists none. */
+  windows: SpotPaceWindow[];
 };
 
 export type Contract = {
@@ -199,6 +231,83 @@ function readSpot(value: unknown, path: string): Spot {
   };
 }
 
+const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Whether `value` is a `YYYY-MM-DD` date that exists (no 30 February), read from the text alone. */
+function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const match = CALENDAR_DATE.exec(value);
+  if (match === null) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = month === 2 ? (leap ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31;
+  return day <= days;
+}
+
+/**
+ * A spot pace window, or `null` when any field it shows has the wrong shape: `lookback_days` an
+ * integer > 0, both dates `YYYY-MM-DD` dates that exist, both spots and `annualized_percent` finite
+ * numbers. Never throws.
+ */
+export function readSpotPaceWindow(value: unknown): SpotPaceWindow | null {
+  if (!isObject(value)) return null;
+  const lookbackDays = value.lookback_days;
+  const startDate = value.start_date;
+  const startSpot = value.start_spot;
+  const endDate = value.end_date;
+  const endSpot = value.end_spot;
+  const annualizedPercent = value.annualized_percent;
+  if (
+    !Number.isInteger(lookbackDays) ||
+    (lookbackDays as number) <= 0 ||
+    !isCalendarDate(startDate) ||
+    !isFiniteNumber(startSpot) ||
+    !isCalendarDate(endDate) ||
+    !isFiniteNumber(endSpot) ||
+    !isFiniteNumber(annualizedPercent)
+  ) {
+    return null;
+  }
+  return { lookbackDays: lookbackDays as number, startDate, startSpot, endDate, endSpot, annualizedPercent };
+}
+
+/** An optional string: absent or `null` gives `null`, a non-empty string itself, anything else `undefined` (bad). */
+function lenientString(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null;
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+/**
+ * A market's `spot_trend`, read leniently because it is optional extra data: `null` when it is
+ * absent, `null`, not an object, or when the headline's fields, `selection`, `source` (each absent,
+ * `null` or a non-empty string) or `windows` (absent, `null` or a list) have the wrong shape. A window
+ * with the wrong shape is skipped. It never throws, so a broken trend never hides the rest of the
+ * market. Values stay as published (`days`, `daily_factor` and the other fields are not read).
+ */
+export function readSpotTrend(value: unknown): SpotTrend | null {
+  if (!isObject(value)) return null;
+  const headline = readSpotPaceWindow(value);
+  const selection = lenientString(value.selection);
+  const source = lenientString(value.source);
+  if (headline === null || selection === undefined || source === undefined) return null;
+  const published = value.windows;
+  let windows: SpotPaceWindow[];
+  if (published === undefined || published === null) {
+    windows = [];
+  } else if (Array.isArray(published)) {
+    windows = published.flatMap((entry) => {
+      const window = readSpotPaceWindow(entry);
+      return window === null ? [] : [window];
+    });
+  } else {
+    return null;
+  }
+  return { ...headline, selection, source, windows };
+}
+
 function readContract(value: unknown, path: string): Contract {
   const contract = object(value, path);
   return {
@@ -243,6 +352,7 @@ export function readMarket(expectedKey: string, value: unknown, path: string): M
     pair: string(market, 'pair', path),
     priceDigits: nonNegativeInteger(market, 'price_digits', path),
     spot: readSpot(market.spot, join(path, 'spot')),
+    spotTrend: readSpotTrend(market.spot_trend),
     contracts: contracts.map((contract, index) => readContract(contract, `${contractsPath}[${index}]`)),
   };
 }

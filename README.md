@@ -128,8 +128,8 @@ it with Remove.
 board's spot price a "Spot alert" button (with a bell; "Alert: above 51.0000" once one is set, and for
 VoiceOver "Spot alert for USD/TRY" or "Spot alert for USD/TRY, above 51.0000") opens the market's spot
 screen (`/spot/USDTRY`, titled "USD/TRY spot"): the spot price, its change and its published update time,
-then a "History" section, then the same "Alert" section as a contract, whose field asks for a price
-("Enter a spot price, e.g. 51.5."). The History section charts the spot futuresyield published with each
+then a "History" section, then (for a market that publishes one) a "Past pace" section, then the same
+"Alert" section as a contract, whose field asks for a price ("Enter a spot price, e.g. 51.5."). The History section charts the spot futuresyield published with each
 archived session of the market (`spot.last` of each readable day in the same history archive as the
 contract screens, late-captured closes included, a non-finite value a gap, never 0), in the archive's
 latest `price_digits` with the device's separators, labelled with the lowest and highest price and the
@@ -145,7 +145,25 @@ Yield/Price switch. Opening the spot screen loads the archive through `ContractH
 shares the cache and the download with the market's contract screens (the board still downloads none),
 and its pull to refresh refreshes the archive too. The section has the same loading, "History
 unavailable." with "Try again", saved copy and "Not enough archived closes yet." states as a contract's,
-and the spot header and Alert section never wait for them. Like the contract and fund screens, the
+and the spot header and Alert section never wait for them.
+
+The "Past pace" section shows the spot's pace futuresyield publishes over past windows
+(`markets.<key>.spot_trend`; only USD/TRY publishes one, so EUR/TRY and XAU/TRY show no section and no
+heading). A line under the heading says it is futuresyield's published pace over past windows, not a
+forecast. Then the headline as the board writes annual yields, "26.18% / yr over a 30-day lookback",
+over its published start and end ("11 Nov 2026 50.2368 → 11 Dec 2026 51.2062"), with "The fastest of
+the windows futuresyield measured." when its `selection` is `highest_daily_factor` (any other or
+missing selection shows no note); one row per published window in published order, "365-day lookback ·
+20.19% / yr" over "11 Dec 2025 42.6046 → 11 Dec 2026 51.2062" (the spot in the market's `price_digits`
+with the device's separators; each date, and the start price with its arrow, stay on one line), each
+read by VoiceOver as one element ("365-day lookback: 20.19% a year, from 42.6046 on 11 Dec 2025 to
+51.2062 on 11 Dec 2026."); and the published `source` as a caption. `lookback_days` is named as a
+lookback, not a duration: futuresyield starts a window at the last close on or before that many days
+back, so a weekend or holiday stretches the span (the dates show by how much). A window futuresyield
+couldn't measure (published as `{"lookback_days": 365, "daily_factor": null}`) is left out. Values are shown as published: nothing is recomputed or subtracted from a yield,
+and there is no carry or expected spot. The trend is read leniently (`readSpotTrend` in `schema.ts`, and
+the same rules in Swift; dates must be `YYYY-MM-DD` dates that exist): a missing, `null` or malformed trend reads as none and a malformed window is
+skipped, so it never turns the board into an error. Like the contract and fund screens, the
 spot screen goes back by the left-edge swipe only. The spot header itself stays a VoiceOver heading, not a button. Spot alerts are saved with the
 contract alerts in `vade.alerts.v1` and checked by the same rules on every loaded snapshot: strict
 comparison, the spot's `updated_at` (or the file's `generated_at` when that is null), and a market the
@@ -261,7 +279,7 @@ jump between: on the board the spot price, the chart's title and the contract li
 "Pinned" and "All contracts"); on the Funds tab the list ("Funds", or "Pinned" and "All funds", while
 no search or filter narrows it); on a fund the name (read with its umbrella and risk as one element),
 "Price history", "Returns" and "Details"; and on a contract "History", "Alert", "Prices", "Yield and maturity" and
-"Data"; on a spot screen the spot price, "History" and "Alert" (and on the board "Alerts" while an alert is past its threshold). The headings use the section header style and wrap at large text sizes. Each filter chip
+"Data"; on a spot screen the spot price, "History", "Past pace" (when published) and "Alert" (and on the board "Alerts" while an alert is past its threshold). The headings use the section header style and wrap at large text sizes. Each filter chip
 says its group: "Risk class 3", "Fund type: Para Piyasası Şemsiye Fonu, 2 funds" (the visible chip
 still says "3" or "Para Piyasası"). When the query, a chip or the horizon changes, VoiceOver
 announces the result once the list settles (about 0.75 s after the last change, so a typed word
@@ -293,7 +311,8 @@ also polite live regions (`aria-live="polite"` on the web build).
   `HistoryChart` (the chart, its read-out line and caption, with the same touch read-out and adjustable
   chart as `PriceChart`; `HistoryChart.native.tsx` on iOS) and `HistoryStatus` (the loading and
   unavailable states), `LineChartSvg` (the dated line chart `PriceChart` and `HistoryChart` both draw), `PinButton` (the detail screens' star), `HorizonPicker` (the Funds tab's return horizon), `FundFilters` (the Funds
-  tab's fund type and risk chips), `TabIcons`, and `MarketStatus` for the loading and error states).
+  tab's fund type and risk chips), `SpotPace` (a spot screen's "Past pace" section), `TabIcons`, and
+  `MarketStatus` for the loading and error states).
 - `src/hooks/`: React hooks that wire the pure logic to the platform (`useMarket.tsx`: AsyncStorage,
   `fetch`, AppState, held once in `MarketProvider` so every screen shares one snapshot and one
   refresh; `useMarketPreference`: the remembered market; `useCurvePreference`: a remembered Yield/Price choice, the board's or the history chart's; `useSeenYields`: the board's per-visit baseline of the yields last shown, latched per market and saved as each snapshot shows, only while the board is focused and the app is in the foreground; `useFunds.tsx`: the fund data, held once in
@@ -367,7 +386,8 @@ also polite live regions (`aria-live="polite"` on the web build).
   contract detail screen's lookup and rows (in their headed groups) in `contract-detail.ts`, and the
   fund detail screen's in `fund-detail.ts`, the wait before a screen reader announcement (one per
   settled change) in `announcer.ts`, which board rows show an earlier published yield ("was …% / yr", by
-  formatted text, never a difference) in `seen-yields.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
+  formatted text, never a difference) in `seen-yields.ts`, the "Past pace" section's headline, window
+  rows, VoiceOver labels and source caption in `spot-pace.ts`, the Funds tab's Pinned section's rows and the pin button's text in `pins.ts`, the board's Pinned
   section's rows in `contract-pins.ts`, the contract and spot alerts' threshold parsing, strict check of each
   snapshot, status lines, board rows and spot alert button in `alerts.ts`, which alerts a snapshot just
   moved past and their notifications' text, ids and paths in `alert-notifications.ts`, the path a tapped notification may open in `alert-path.ts`, the live-feed contract check in `feed-contract.ts`, and how
@@ -420,7 +440,9 @@ it runs `npm run check:feeds`.
 That downloads the live files with the app's own fetches and runs them through its readers and
 `src/lib/feed-contract.ts`: `market.json` must be accepted (schema version 4), keep USD/TRY, EUR/TRY
 and XAU/TRY in `markets` and `market_order`, each with contracts and at least one published annual
-yield; `funds.json`, which has no schema version, must be accepted, list at least 800 funds with
+yield, and publish a spot pace (`spot_trend`) for USD/TRY that the reader reads whole (a trend the
+lenient reader drops, or a measured window it skips, fails here instead of quietly hiding the "Past pace"
+section); `funds.json`, which has no schema version, must be accepted, list at least 800 funds with
 almost none skipped, and keep each field (1-month and 1-year return, risk, umbrella, size, latest
 price, a chartable price history) on at least a floor share of funds, set well below the live
 values, so a renamed key fails instead of showing "—" everywhere. futuresyield's history archive
